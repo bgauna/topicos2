@@ -2,7 +2,7 @@
 
 ## Context
 
-I-003 diseña el Core sobre [proposal](proposal.md) y las nueve especificaciones aprobadas en `2d533b3ed1209e6fd8cf6da5365da334e85d4c03`. El repositorio parte sin aplicación ni datos. La [consigna](../../../docs/sources/trabajo-final-topicos-ii-2026.pdf), los [requisitos](../../../docs/requirements.md) y los [ADR aceptados](../../../docs/architecture/adr/README.md) conservan autoridad. AP-021 a AP-026 aprueban la línea base y autorizan este diseño. Las decisiones DT-I son propuestas para revisión, las PN-I requieren decisión expresa de Briant + Fernando y las garantías aprobadas permanecen vigentes.
+I-003 diseña el Core sobre [proposal](proposal.md) y las nueve especificaciones aprobadas en `2d533b3ed1209e6fd8cf6da5365da334e85d4c03`. El repositorio parte sin aplicación ni datos. La [consigna](../../../docs/sources/trabajo-final-topicos-ii-2026.pdf), los [requisitos](../../../docs/requirements.md) y los [ADR aceptados](../../../docs/architecture/adr/README.md) conservan autoridad. AP-021 a AP-026 aprueban la línea base y autorizan este diseño. Las decisiones DT-I son propuestas para revisión, las PN-I-001 a PN-I-005 fueron aprobadas mediante AP-027 a AP-031 y están consolidadas en este diseño y las garantías aprobadas permanecen vigentes.
 
 ## Goals / Non-Goals
 
@@ -30,26 +30,28 @@ Cada workspace Node separa adaptadores HTTP, casos de uso y repositorios. Modelo
 
 ### DT-I-002 · Modelo relacional y conservación
 
-UUID generados por el servicio emisor y transmitidos de forma opaca. PK UUID salvo indicación. Columnas enumeradas obligatorias salvo marca «?». Instantes `timestamptz` comparados en PostgreSQL, fecha del evento ingresada con offset y zona IANA de presentación, API ISO 8601 UTC. PostgreSQL conserva la precisión temporal. Cantidades enteras positivas, sumas con tipos suficientemente amplios y dominio acotado antes de escribir. Dinero como entero de unidades menores propuesto, con moneda y escala aprobadas, `bigint`/BigInt y decimal textual en JSON. Sin coma flotante. La alternativa NUMERIC y cadena exacta permite escalas variables, con mayor complejidad de límites y normalización. PN-I-001 condiciona política y escala.
+UUID generados por el servicio emisor y transmitidos de forma opaca. PK UUID salvo indicación. Columnas enumeradas obligatorias salvo marca «?». Instantes `timestamptz` comparados en PostgreSQL, fecha del evento ingresada con offset y zona IANA de presentación, API ISO 8601 UTC. PostgreSQL conserva la precisión temporal. Cantidades enteras positivas, sumas con tipos suficientemente amplios y dominio acotado antes de escribir. Dinero en centavos ARS, escala fija dos, `bigint`/BigInt interno y decimal textual en JSON según DT-I-006. NUMERIC se evaluó para escalas variables, innecesarias en el Core.
 
 | Base / entidad | Campos esenciales, restricciones e índices propuestos |
 | --- | --- |
 | Identity · user | id, email normalizado único, password_hash bcrypt, role enum CLIENT/EVENT_OWNER/ADMIN, enabled boolean, auth_version bigint, created_at, updated_at. Índice de listado por fecha/id. Rol y credencial como atributos para un rol y una credencial por cuenta. |
 | Catalog · event | id, owner_id externo, title, description, category, organizer, venue, starts_at, display_tz, state enum DRAFT/PUBLISHED/CANCELLED/FINISHED, revision bigint positiva. Índices owner_id/id y state/starts_at/id. |
 | Catalog · participant | PK event_id/position, nombre, FK local event. DOM identificable en revisión, sin servicio separado. |
-| Catalog · event_intent | id, event_id FK, generation bigint, operation, requester_id, payload y digest, phase, next_attempt_at, last_error?, command_ids y resultados por paso. Único event_id/generation y una intención activa por evento. Índice phase/next_attempt_at. |
-| Ticketing · event_sale | PK event_id externo. generation, prepared_revision?, authorized_revision?, gate CLOSED/OPEN, open_evidence?, owner_id externo. CHECK OPEN exige preparación y autorización de la misma revisión. |
+| Catalog · event_intent | PK operation_id UUID del solicitante, event_id FK, generation candidata, expected_revision, operation, requester_id, rol y versión verificados, authorized_at, payload/digest, phase, next_attempt_at?, last_error?, command_ids y resultados. Índice phase/next_attempt_at y una intención activa por evento. La secuencia técnica del evento es monotónica y distinta de su revisión comercial y la generación efectiva. |
+| Ticketing · event_sale | PK event_id externo, generation no nula, gate CLOSED/OPEN no nula, prepared_revision?, authorized_revision?, open_evidence?, owner_id externo. OPEN exige las dos revisiones expresamente no nulas e iguales y evidencia no nula de publicación y habilitación para esa generación. |
 | Ticketing · sale_command | PK command_id, event_id FK, generation, phase, digest, result, applied_at. Índice por event_id/generation. Un comando de fase por generación. |
-| Ticketing · zone | id, event_id FK, zone_code, mode NUMBERED/GENERAL, price_minor, currency, scale, price_revision, capacity?, reserved_count y sold_count. Único event_id/zone_code. CHECK modo GENERAL exige capacidad y no negativos con suma ≤ capacidad. Modo NUMBERED usa filas de asiento y no comparte contador de cupo. |
+| Ticketing · zone | PK id, event_id FK, zone_code, mode, price_minor, currency ARS, scale 2, price_revision no nulos. Único event_id/zone_code. GENERAL requiere capacity, reserved_count y sold_count no nulos, no negativos, suma exacta dentro de capacidad. NUMBERED exige los tres nulos y usa ocupaciones. |
 | Ticketing · seat | id, zone_id FK, seat_code, enabled, reservado/vendido derivado de la ocupación exclusiva. Único zone_id/seat_code. Consistencia de modalidad y evento por claves locales compuestas. |
 | Ticketing · reservation | id, event_id FK, customer_id externo, state HELD/CONFIRMED/EXPIRED, created_at, expires_at, transitioned_at?. Índice parcial expires_at/id para HELD. CHECK expires_at > created_at. |
-| Ticketing · reservation_line | id, reservation_id/zone_id FK, seat_id? FK, quantity, price_revision, unit_minor, currency, scale. CHECK quantity > 0 y quantity = 1 si numerado. Claves locales compuestas para pertenencia a evento/zona y modo. |
-| Ticketing · seat_occupancy | PK seat_id FK, reservation_line_id único FK, estado HELD/SOLD, purchase_line_id? único FK y coherente con SOLD. Garantía persistente de una ocupación incompatible a la vez. Expiración borra solo HELD de su reserva. Venta convierte la misma fila. |
-| Ticketing · payment_attempt | id, reservation_id FK, attempt_ref UUID, outcome APPROVED/REJECTED, decided_at. Único reservation_id/attempt_ref. Resultado inmutable. |
-| Ticketing · purchase | id, reservation_id FK único, approved_attempt_id FK único, event_id y customer_id, total_minor, currency, scale, confirmed_at. Índices customer_id/confirmed_at/id y event_id/confirmed_at/id. FK compuesta garantiza intento de la reserva. |
+| Ticketing · reservation_line | PK id, reservation_id/event_id/zone_id/mode, quantity, price_revision, unit_minor, currency ARS, scale 2 no nulos, seat_id opcional. Claves locales compuestas verifican evento de la reserva, pertenencia y modalidad de zona, y asiento de la misma zona cuando se exige. NUMBERED exige asiento no nulo y quantity=1. GENERAL exige asiento nulo y quantity>0. |
+| Ticketing · seat_occupancy | PK seat_id FK, reservation_line_id único FK no nulo, estado HELD/SOLD no nulo, purchase_line_id único opcional. HELD exige compra nula, SOLD exige compra no nula. FK compuestas aseguran que la línea reservó el mismo asiento y que la línea vendida corresponde a dicho compromiso. |
+| Ticketing · payment_attempt | PK id, reserva local, attempt_ref UUID, digest semántico, contract_version, simulation_case, outcome APPROVED/REJECTED y decided_at, todos no nulos. Único reservation_id/attempt_ref. Identidad, digest y resultado inmutables, conservados con el historial de la reserva incluso después de podar la clave HTTP. |
+| Ticketing · purchase | PK id, reservation_id único, approved_attempt_id único, event_id, customer_id, total_minor, currency ARS, scale 2 y confirmed_at, todos no nulos. FKs compuestas comprueban mismo evento y Cliente que la reserva, y correspondencia del intento con la reserva. La aprobación del intento se comprueba en la transacción. Índices customer_id/confirmed_at/id y event_id/confirmed_at/id. |
 | Ticketing · purchase_line / ticket | purchase_line con id, purchase_id y reservation_line_id único, quantity, unit_minor, line_minor, currency, scale y descripción histórica. Ticket con id, purchase_line_id, unit_ordinal y estado ACTIVE, único purchase_line_id/unit_ordinal. Se preserva identidad histórica aun si cambian datos comerciales. |
 | Ticketing · idempotency | PK actor_id/operation/key, digest, created_at, completed_at?, retain_until?, state, result_code?, result_ref?, result_snapshot?. Índice retain_until. La fila de compra persiste después de la poda de la clave. |
 | Catalog y Ticketing · outbox | PK event_id, tipo, versión, aggregate_id, revision?, occurred_at, correlation_id, causation_id?, payload, state, next_attempt_at, attempts, claim_token?, lease_until?, sent_at?. Índice parcial state/next_attempt_at/event_id para pendientes. |
+
+Idempotencia COMPLETED exige código, resultado sanitizado o referencia, completed_at y retain_until, posteriores al inicio y con retención coherente. La reclamación se mantiene dentro de la transacción. Outbox CLAIMED exige token y lease no nulos y sent_at nulo. PENDING carece de token, lease y despacho. SENT exige sent_at y confirmación de JetStream, sin token ni lease activo. Los CHECK se expresan por fila con ramas de nulabilidad explícitas. FKs compuestas necesitan claves únicas referenciables y evitan escapes por columnas opcionales salvo ramas donde la referencia queda intencionalmente ausente. La correspondencia de cantidades entre filas, resultado APPROVED, aplicación de guardas e inmutabilidad se verifican en la transacción. [Restricciones de PostgreSQL](https://www.postgresql.org/docs/current/ddl-constraints.html)
 
 Se limita cada reserva a un evento, una moneda y escala coherentes, con varias unidades según inventario. Los datos referenciados por historial se conservan. Retiro de configuración mediante deshabilitación donde haya referencias. Sin purga automática de usuarios, compras, tickets, intentos ni comandos recientes. Outbox no despachado se conserva hasta publicar o reparar; retención operativa de despachados se revisa antes de introducir poda. Los datos privados nunca salen en eventos salvo referencia opaca indispensable. Las transacciones de Ticketing verifican invariantes entre filas y los CHECK/UNIQUE/FK protegen las invariantes representables en PostgreSQL.
 
@@ -95,7 +97,7 @@ Las relaciones con outbox en los diagramas son asociación lógica por agregado.
 | Propietario / estado inicial | Operación, guarda y resultado durable | Repetición o rechazo |
 | --- | --- | --- |
 | Catalog DRAFT | Propietario o Administrador autorizado prepara inventario. Con preparación confirmada, publica PUBLISHED en transacción local con outbox y solicita habilitación. | Si preparación falla conserva DRAFT; si apertura es incierta puede verse PUBLISHED sin compra. |
-| Catalog PUBLISHED | Cierre confirmado en Ticketing permite finalizar FINISHED o CANCELLED bajo reglas autorizadas. Cambios críticos conservan PUBLISHED con puerta cerrada hasta coordinar nueva revisión. | Fallo incierto conserva progreso pendiente. Sin política, ventas confirmadas bloquean CANCELLED. DRAFT puede cancelarse sin ventas tras confirmar puerta cerrada. |
+| Catalog PUBLISHED | Cierre temporal conserva PUBLISHED y cierra puerta. FINISH o CANCEL finalizan tras acuse autorizado. Cambios críticos mantienen puerta cerrada hasta coordinar revisión preparada. | Cancelación con ventas registra rechazo terminal, deja puerta, estado y compromisos intactos y libera la intención activa. DRAFT puede cancelarse si no existen ventas y se confirma cierre. |
 | Ticketing CLOSED / OPEN | Preparar mantiene CLOSED. Abrir solo generación y revisión preparadas, después de publicación comercial. Cerrar muta bajo guarda exclusiva y avanza generación. | Comando repetido devuelve registro durable. La revisión vieja no reabre. |
 | Reserva HELD | Compra válida antes del límite convierte a CONFIRMED. Expiración al alcanzar límite pasa a EXPIRED y libera una vez. | Estados terminales. Releer bajo guarda. Vencida sin procesar puede ocupar temporalmente capacidad. |
 | Intento ausente | Simulador local decide APPROVED o REJECTED dentro de la transacción de confirmación. Se registra resultado, y en aprobación válida se confirma en la misma transacción. | Reenvío recupera outcome, nuevo intento requiere identidad distinta y vigencia. |
@@ -114,10 +116,10 @@ Puerta `FOR SHARE` para reserva, compra y expiración. Compras compatibles puede
 | Preparar inventario · Ticketing | Puerta exclusiva, comando y recursos modificados ordenados. Revisar generación, configuración, propietario y compromisos. | Guardar preparación, puerta cerrada y resultado durable localmente. Rollback conserva configuración anterior. Versión optimista sola no serializa venta. |
 | Reservar asiento · Ticketing | Puerta compartida OPEN para revisión publicada preparada, zona compartida, asiento y ocupación exclusivos. Verificar habilitación, propiedad del inventario y precio, medir reloj tras guarda. | Crear reserva y ocupación con PK seat_id. Conflicto real de cupo/asiento es rechazo definitivo. Lectura previa más inserción sin cerco no protege cierre. |
 | Reservar cupo o varias unidades · Ticketing | Puerta compartida y guardas de todas las zonas/asientos en orden. Actualización de contadores condicionada a capacidad, modalidad y cantidades. | Una sola transacción admite todas las unidades o revierte todas. CHECK protege no negativos y suma. Actualización condicional sola no coordina cambios de configuración y otros recursos. |
-| Intento simulado y confirmación · Ticketing | Puerta compartida, clave, reserva exclusiva, inventario y luego intento. Revalidar titular, vigencia efectiva, estado y precio. Resultado idempotente previo se consulta sin ejecutar nueva confirmación aun si puerta cerrada. | Rechazo persiste intento y respuesta sin convertir compromiso. Aprobación cambia reserva, ocupa venta, crea compra única y tickets, resultado y outbox. Todo rollback ante fallo. Sin llamadas remotas. Duplicados controlados por clave y compra única independiente. |
+| Recuperación / intento nuevo · Ticketing | Puerta compartida, clave y reserva exclusiva; leer intento existente bajo la guarda de reserva, sin mutarlo. Si es recuperación, no exigir puerta abierta ni vigencia. Si es nuevo, adquirir las guardas de inventario en orden, comprobar estado y reloj efectivo, luego insertar el intento. | Rechazo persiste intento y resultado sin convertir compromiso. Aprobación cambia reserva, ocupa venta, crea compra única y tickets, resultado y outbox. Rollback revierte todo. Repetición no simula ni escribe inventario. |
 | Expirar · Ticketing | Puerta compartida, incluso CLOSED, reserva exclusiva, zonas y asientos. Revalidar HELD y reloj después de bloqueos. | EXPIRED y liberar solo su compromiso. No tocar SOLD. Lote con candidatas sin guardas previas evita invertir el orden. |
 | Cambiar configuración, capacidad o precio · Ticketing | Puerta exclusiva primero, luego zonas y asientos afectados. Capacidad nueva ≥ compromiso. Precio avanza revisión. Cambios críticos pasan por cierre y preparación. | Rechazar cambios incompatibles. No mutar líneas reservadas o compradas con instantánea acordada. CHECK y versión impiden divergencias. Bloquear solo zona permitiría carreras con reconfiguración global. |
-| Abrir / cerrar · Ticketing | Puerta exclusiva y comando. Abrir exige generación vigente, preparación y prueba de publicación. Cerrar exige generación nueva o repetición reconocida. Para cancelación leer existencia de ventas bajo exclusión. | Resultado y puerta en mismo commit. Cerrar serializa respecto a reservas y confirmaciones. No usar proyección ni evento asíncrono como permiso. |
+| Abrir / cerrar · Ticketing | Puerta exclusiva y comando. Abrir exige generación vigente, preparación y prueba de publicación. CANCEL comprueba ventas bajo la misma guarda antes de tocar puerta o generación efectiva. | Un rechazo durable conserva estado, generación y compromisos. El cierre válido serializa respecto de reserva y compra. Acuse histórico no concede permiso. |
 | Reclamación / limpieza · Ticketing | Compra toma fila de clave tras puerta. Inserción por unicidad o lectura bloqueada de fila existente. Limpieza toma únicamente claves completadas vencidas y revalida retención bajo bloqueo. | Si existe el resultado compatible se reproduce. Si diferente y retenida devuelve 409. No hay estado huérfano. La poda no altera compra. Lease previo fue descartado para compra porque el pago es local y exigiría un cerco adicional. |
 | Mutación comercial y outbox · Catalog | Fila event exclusiva, intención vigente y revisión esperada. Publicación pendiente se inserta antes de commit en la misma base. | El estado previo queda si revierte. Reintento de coordinación consulta la intención. No abrir transacción durante HTTP. |
 | Compra y outbox · Ticketing | Guardas de confirmación. Inserción de outbox como parte de la compra, sin llamadas a JetStream. | Sin commit no existe un hecho publicable. Publicación diferida aunque NATS esté caído. |
@@ -146,51 +148,74 @@ Evidencia CA-RF-009-01 a 04: probar los dos órdenes con PostgreSQL real, transa
 
 ### DT-I-005 · Contrato idempotente e intentos (OBS-003)
 
-POST de confirmación exige `Idempotency-Key` de 1 a 128 caracteres ASCII visibles. Alcance usuario autenticado, operación versionada y clave. Hash SHA-256 sobre representación canónica de entradas Zod normalizadas, con orden de propiedades fijo, arrays conservados si el orden tiene significado, defaults explícitos, UUID normalizados y rechazo de campos desconocidos. Incluye reserva y `attemptRef`, excluye credenciales y headers de transporte. La propuesta técnica de intento usa `attemptRef` opaco generado una vez por el cliente, distinto para un nuevo intento de pago. Vincular el mismo attemptRef a su resultado incluso si cambia la clave. PN-I-002 requiere aceptar el contrato observable de reintento.
+AP-028 resuelve PN-I-002. POST de confirmación exige `Idempotency-Key` de 1 a 128 caracteres ASCII visibles, con alcance usuario y operación versionada, y un `attemptRef` UUID generado por el cliente una vez por intento y único dentro de la reserva. Compra tiene ID propio y reserva única. Zod valida UUID, versión del contrato y `simulationCase`. SHA-256 sobre representación canónica con orden fijo, UUID normalizados y campos desconocidos rechazados. El digest semántico persistido junto al intento cubre reserva, attemptRef, versión y simulationCase. La clave HTTP se excluye del digest. El digest detecta incompatibilidades incluso tras podar la clave.
 
-La reclamación es local a la transacción, visible tras commit junto al resultado y efectos. Un segundo solicitante espera la restricción única dentro del presupuesto. Si sigue bloqueado devuelve un resultado provisional propuesto 409 `OPERATION_IN_PROGRESS`, distinto de `IDEMPOTENCY_CONFLICT`. El rollback elimina la reclamación. Un resultado confirmado devuelve status y resultado mínimo sanitizado o referencia a compra bajo autorización vigente. Retención inicial 24 horas desde completar, vencimiento basado en PostgreSQL. La poda por lotes revalida el vencimiento bajo guarda. Antes de reclamar no hay estado; después de reclamar y antes de confirmar, el fallo revierte todo; después de commit y antes de responder, recuperar por la misma clave o por referencia de intento/compra.
+Tras autorización vigente y titularidad, tomar puerta compartida sin exigir aún OPEN, reclamar o recuperar clave y tomar reserva exclusiva. Comparar primero la clave retenida. Si es compatible y COMPLETED, reproducir su resultado. Consultar intento persistido bajo guarda de reserva y recuperar su resultado si es compatible, incluso con puerta cerrada o reserva vencida. En caso de conflicto, terminar sin nuevos efectos de negocio. Solo para un intento nuevo verificar compra existente, evento elegible, reserva HELD, recursos e instante efectivo después de las guardas. Ejecutar el simulador local, guardar el intento y el resultado idempotente en esa transacción. Si aprueba, confirmar compra, inventario, tickets y outbox en el mismo commit. Si rechaza, preservar reserva y fecha. Sin red dentro de la transacción. Un intento nuevo deliberado tras rechazo usa otra clave y otro attemptRef.
 
-| Clave y contenido | Reserva / intento / compra | Respuesta, efecto y recuperación |
-| --- | --- | --- |
-| Ausente, solicitud nueva | Vigente y habilitada, intento nuevo, sin compra | Simular una vez. Aprobación crea compra, tickets y outbox. Rechazo conserva reserva. |
-| Retenida compatible, en curso | Otro solicitante ejecutando | Esperar hasta presupuesto o 409 provisional. Repetir misma clave y contenido. |
-| Retenida incompatible | Resultado o reclamación confirmada de otro contenido | HTTP 409 Conflict. Sin efectos. |
-| Retenida compatible, completada | Intento aprobado o rechazado | Reproducir resultado original bajo titularidad. Sin nuevo intento. |
-| Clave distinta, mismo attemptRef | Intento registrado | Recuperar el mismo resultado; si los datos del intento discrepan, conflicto. |
-| Clave nueva y attemptRef nuevo tras rechazo | Reserva vigente, habilitada y sin compra | Permitir nuevo intento bajo PN-I-002. No confundir con retransmisión. |
-| Clave nueva/vencida, compra existente | Reserva ya confirmada | Sin otra compra. Devuelve conflicto de negocio o recuperación de la compra para el mismo intento identificable. |
-| Clave nueva, reserva vencida o puerta cerrada | Sin compra previa recuperable | Rechazo definitivo sin simulación nueva ni efectos. |
+El simulador académico v1 acepta exclusivamente APPROVAL_PATH y DECLINE_PATH y aplica una tabla fija del backend que produce APPROVED o REJECTED. La UI identifica el flujo como simulado. La entrada selecciona un caso académico, sin datos bancarios ni proveedores externos. En pruebas se usa una dependencia local sustituible para controlar fallos y resultados. Antes de commit, rollback elimina reclamación, intento y mutaciones; reenviar la misma versión y caso aplica la misma regla. Tras commit, el resultado persistido es inmutable y una recuperación jamás simula de nuevo.
 
-Trazabilidad CA-RF-011-02, CA-RF-012-02, CA-RF-014-01 a 06 y CA-RNF-003-01 y 02. Pruebas con dos sesiones, pérdida de respuesta y poda. La unicidad por reserva permanece aun si cambian ambas claves.
+La reclamación de clave ocurre dentro de la transacción y desaparece ante rollback. La retención inicial de 24 h comienza al completar. Limpiar solo claves completadas vencidas bajo guarda propia. Un competidor espera el resultado dentro del presupuesto o recibe 409 OPERATION_IN_PROGRESS. Si se pierde la respuesta tras commit o el commit es incierto, consultar al titular o repetir exactamente el envío original.
+
+| Caso | Resultado y efecto |
+| --- | --- |
+| Clave retenida compatible y completada | Reproducir resultado bajo autorización vigente, sin efectos nuevos. |
+| Clave retenida incompatible | 409 IDEMPOTENCY_CONFLICT, sin efectos nuevos. |
+| Mismo intento compatible con otra clave o tras poda | Reproducir compra o 422 PAYMENT_REJECTED, sin mutar la reserva. |
+| Mismo intento con digest distinto | 409 ATTEMPT_CONFLICT, sin efectos nuevos. |
+| Intento nuevo y compra existente de otro intento | 409 RESERVATION_ALREADY_PURCHASED. |
+| Intento nuevo y puerta cerrada o evento terminal | 409 SALE_DISABLED, sin simulación. |
+| Intento nuevo, puerta abierta y reserva vencida | 409 RESERVATION_EXPIRED, sin simulación. |
+| Intento nuevo tras rechazo con reserva vigente y puerta habilitada | Evaluar simulación una vez. 201 si confirma o 422 si rechaza. |
+| Dos intentos nuevos en carrera | Serializar en reserva. Si uno confirma, el otro recibe conflicto de compra existente. Si el primero rechaza, reevaluar guardas para el segundo. |
+| Pérdida de respuesta, intento no encontrado o ejecución en curso | Conservar incertidumbre. Consultar o reenviar los mismos identificadores. No inferir rechazo ni ofrecer un intento nuevo. |
+
+Evidencia futura CA-RF-011-01/02, CA-RF-012-02, CA-RF-014-01 a 06 y CA-RNF-003-01/02: aprobación, rechazo, reenvío compatible e incompatible, doble intento, pérdida de respuesta, poda y rollback. Un índice único por reserva conserva la invariante aunque se pierdan identificadores del navegador.
 
 ### DT-I-006 · Precio histórico (OBS-004)
 
-Ticketing es fuente de precio y conserva su revisión bajo las guardas que protegen la admisión. Se propone congelar el precio aceptado al crear la reserva. Si cambió la revisión presentada, pedir al cliente que confirme con datos actualizados, sin apartar inventario ni cobrar en ese intento. Congelar al confirmar exigiría consentimiento adicional y podría modificar el importe ya ofrecido. PN-I-001 reserva esa política para Briant + Fernando.
+AP-027 resuelve PN-I-001. Ticketing congela el precio ARS de escala dos en el instante efectivo de aceptación de la reserva bajo las guardas de DT-I-003. La cotización identifica evento, zona o asiento, cantidad, importe y price_revision. Si la revisión cambió, responder 409 PRICE_QUOTE_STALE sin apartar unidades. El Cliente consulta la cotización actual y acepta nuevamente. Cambios posteriores solo afectan nuevas reservas. Confirmar y reabrir preservan la instantánea.
 
-Persistir por línea precio unitario, cantidad, moneda, escala y subtotal exacto por multiplicación entera con límites. Total por suma de líneas de la misma moneda y escala. Compra copia instantánea aprobada. No redondear importes representables. Rechazar precisión fuera de la escala aprobada en vez de truncar; cualquier redondeo comercial requiere política expresa. Probar revisión antes de reservar, cambio durante vigencia, igualdad del precio acordado al confirmar, cambio posterior y lectura de historial. Mantener dato monetario suficiente para evolución de III.
+JSON transmite precios como cadenas canónicas con dos decimales, sin signo, exponente, separadores ni ceros iniciales superfluos. Por ejemplo, 10000.00 ARS representa 1000000 centavos. Separar parte entera y decimal, convertir dígitos a BigInt, multiplicar la parte entera por 100 y sumar centavos. Serializar por cociente y resto con dos dígitos. PostgreSQL bigint conserva centavos y las columnas monetarias protegen ARS y escala 2. Antes de persistir, validar precio unitario, cantidad entera positiva dentro del límite de inventario y de su columna, cada subtotal, suma acumulada y total contra el máximo 9223372036854775807 centavos. Calcular exactamente con BigInt y rechazar formato, escala o desborde. El formato sintáctico por sí solo no autoriza precio cero. La política sobre gratuidad y cualquier mínimo comercial adicional queda fuera de esta decisión.
+
+La reserva y sus líneas preservan revisión, precio por unidad, cantidad, moneda y escala. La compra copia esa evidencia y sus subtotales y total exactos, sin truncamiento ni redondeo comercial. Verificar cotización obsoleta, cambio durante reserva y cierre, historial posterior, rechazo de límites y round-trip JSON. Trazar RF-008, RF-010, RF-025, RN-009, CA-RF-010-01 y OBS-004.
 
 ### DT-I-007 · Identidad, privilegios y fronteras (OBS-005)
 
 Identity registra solo Clientes y emite JWT corto, duración inicial propuesta 15 minutos, con RS256, `kid`, `iss`, `aud`, `sub`, `iat`, `exp` y versión de autorización. Identidad de usuario verificada por Gateway y por servicio receptor en llamadas delegadas. Claves privadas solo en Identity, públicas entregadas por configuración de confianza. Algoritmo en allowlist, tolerancia temporal propuesta 30 s para desajuste, prohibir selección dinámica de fuentes de clave por claims. Rotar publicando clave nueva antes de firmar y conservar la anterior hasta vencer tokens más margen. bcrypt con costo inicial propuesto 12, validar límite efectivo de bytes antes de hashear. Configurar secretos mediante mecanismos del entorno y comparar credenciales con respuesta genérica. El cierre de sesión local elimina el token de memoria, sin refresh ni revocación global nueva.
 
-Por propuesta, cada operación protegida contrasta con Identity autoritativo rol, enabled y versión por llamada autenticada, sin caché. Identity aplica su guarda local al promover. Catalog verifica propietario con su dato y Ticketing valida titular de reserva/ticket y propiedad bajo su referencia autorizada. Un cambio de rol o cuenta invalida privilegios para operaciones comprobadas después del cambio y las de resultado ambiguo se niegan temporalmente. Una operación ya autorizada puede estar en curso cuando cambia un rol. PN-I-003 explicita ese punto de decisión para aprobación; un cerco instantáneo de revocación requiere otro protocolo y revisión de alcance. Ante Identity indisponible, 503 sin ejecutar operación protegida, catálogo público puede seguir disponible. Administración de estados de cuenta solo según política aprobada.
+AP-029 resuelve PN-I-003. Gateway autentica criptográficamente el JWT. El propietario receptor verifica credencial de servicio y JWT, consulta Identity autoritativo sin caché para enabled, rol y auth_version y comprueba titularidad o facultad sobre el recurso bajo sus propias guardas. El punto de autorización queda superado cuando ambas verificaciones son válidas y antes del primer efecto de negocio. Un cambio aprobado de rol o estado incrementa auth_version en la misma transacción de Identity. Una versión obsoleta exige nuevo inicio de sesión mediante 401 AUTH_VERSION_STALE; el rol del JWT no da autoridad autónoma. Si Identity no puede responder autoritativamente, 503 sin iniciar efectos. Una operación que ya pasó el punto puede completar; una solicitud nueva, incluso para consultar un resultado o reenviar, vuelve a verificar. Se mantienen RS256, 15 minutos, 30 segundos de tolerancia, bcrypt costo 12 y JWT en memoria como parámetros técnicos de diseño. No se amplían facultades administrativas de cuenta.
 
 Gateway descarta headers de identidad y de servicio entrantes y conserva únicamente identificadores de trazabilidad validados. Usa credenciales internas rotables por par origen/destino, ACL de operaciones y TLS en entornos que crucen un límite de confianza. El servicio verifica credencial interna y JWT, sin aceptar un rol aportado por cabecera. Comandos de coordinación aceptan únicamente a Catalog autenticado, con sujeto y referencia de autorización cuando corresponda, y rutas no expuestas por el Gateway. Compose local puede usar HTTP interno en red aislada y credenciales de desarrollo inyectadas. Alternativas descartadas: JWT como autorización permanente, confiar solo en red y compartir clave de firma simétrica con todos los verificadores. Evidencia CA-RF-003-01 a 03, CA-RF-004-02, CA-RF-023-01, CA-RNF-013-01: probar JWT válido, manipulado, vencido, ausente, rol insuficiente, recurso ajeno, cuenta deshabilitada, token previo a promoción, fallo Identity, cabecera falsa y acceso directo. Contraseñas y tokens no aparecen en respuestas de error ni bitácora.
 
 ### DT-I-008 · Coordinación Catalog–Ticketing y cierre (OBS-006)
 
-Catalog guarda una intención por evento en su transacción y asigna generación monotónica. Comandos `PrepareInventory`, `OpenSale`, `CloseSale` identificados por UUID estable y digest de cuerpo normalizado. Ticketing conserva resultado durable junto a la mutación de puerta. Repetir ID y digest devuelve el resultado histórico y su generación, sin repetir efectos. ID incompatible retorna conflicto. Revisiones viejas se rechazan para nuevas ejecuciones. Dentro de la misma generación solo se avanza del paso de preparación a apertura, sin reaplicar preparación tras apertura. La apertura exige revisión preparada y prueba autenticada de PUBLISHED. La región de exclusión de puerta protege admisión y compra.
+REV-018 y PRE-003. Catalog recibe operationId UUID generado antes del envío por Event Owner propietario o Administrador dentro de sus facultades. Guarda actor, rol, auth_version, authorized_at, recurso, tipo, revisión esperada y digest canónico tras el punto de autorización. Asigna generación candidata monotónica mediante secuencia técnica separada de revisión comercial y generación efectiva. Tipos: PUBLISH (desde DRAFT), TEMPORARY_CLOSE (conserva PUBLISHED), FINISH, CANCEL, CRITICAL_INVENTORY_CHANGE y REOPEN (desde PUBLISHED). Una intención activa por evento. Misma identidad y digest recupera la intención; contenido incompatible devuelve 409 OPERATION_CONFLICT. Tras timeout o reinicio el coordinador reanuda el mismo registro autorizado, sin crear una nueva decisión de usuario. Toda consulta nueva vuelve a verificar privilegios y recurso.
 
-Para cierre, Catalog guarda motivo e intención autorizada, ordena cerrar con una generación nueva y finaliza el estado comercial tras acuse. Si es cancelación, Ticketing puede comprobar ventas bajo guarda exclusiva y rechazar la cancelación en el mismo punto de decisión, sin reposición. Cerrar no toca reservas existentes. Por defecto conservador, las unidades apartadas permanecen hasta vencimiento natural y ninguna confirmación nueva pasa con puerta cerrada. PN-I-004 y PN-I-005 reservan la política de cancelación con ventas y liberación anticipada. Antes de reapertura, confirmar preparación y revisión comercial vigente. Una compra confirmada antes de cerrar queda en el historial.
+PrepareInventory, OpenSale y CloseSale llevan UUID de comando estable, operationId, generación, tipo, revisión esperada y digest. Ticketing comprueba emisor Catalog, fase, revisión vigente y pertenencia a la intención. Preparar conserva CLOSED, abrir exige revisión preparada y evidencia PUBLISHED de esa generación. Repetir ID y digest devuelve el acuse histórico y un estado actual separado. Comando atrasado sin aplicación previa o digest incompatible se rechaza. Cierre temporal conserva PUBLISHED; FINISH y CANCEL finalizan tras acuse. Cambios críticos coordinan cierre, preparación compatible y reapertura autorizada.
 
-Un timeout se presenta como pendiente, con ID de operación y consulta de progreso. El coordinador reanuda desde la intención persistida, consulta comando o reenvía el mismo ID, y solo avanza con acuse durable. Catalog muestra PUBLISHED como no comprable si falta confirmación de puerta. La operación de inventario consulta estado decisivo propietario. Llamadas HTTP entre commits locales. Preferir coordinación persistida por Catalog a 2PC, sondeo eventual o compensación que deshaga compras. Evidencia CA-RF-005-02 y CA-RF-026-02, reserva/compra concurrente, comando repetido, apertura atrasada, reinicio, rollback y ausencia de reposición.
+AP-030 y PRE-004. CANCEL toma la puerta FOR UPDATE y comprueba ventas confirmadas antes de mutar estado o generación efectiva. Si una compra ganó, se registra el rechazo durable 409 EVENT_HAS_CONFIRMED_SALES. Catalog termina la intención y libera el bloqueo por intención activa, sin cambiar revisión comercial ni estado. Ticketing conserva puerta, generación efectiva, compromisos, ventas y tickets. El registro técnico de rechazo y la secuencia candidata sirven para recuperación sin efectos comerciales. Si CANCEL gana sin ventas, cierra bajo guarda, devuelve acuse durable y Catalog finaliza. La coordinación realiza llamadas entre commits. Ante timeout se informa progreso pendiente y se consulta o repite el mismo comando, sin asumir rollback.
+
+AP-031. Mientras CLOSED se permiten expiraciones y recuperación autorizada de resultados previos. Se bloquean nuevas reservas y confirmaciones. Una reapertura válida exige PUBLISHED, revisión actual preparada y generación efectiva correspondiente. Las reservas anteriores compatibles conservan fecha, recursos, modalidad, cantidades, precio ARS y escala dos. La generación anterior de la reserva o una revisión nueva de precios no bastan para rechazarla. Un cambio incompatible de configuración se rechaza bajo guarda.
+
+| Caso | Transición y efectos |
+| --- | --- |
+| HELD durante cierre | Conserva compromiso, expires_at y precio. Se rechaza la confirmación nueva. |
+| Expiración durante cierre | Reposición única, sin compra nueva. |
+| Reapertura con HELD vigente y compatible | Permite confirmar tras comprobar titularidad, guardas, vigencia y ausencia de compra incompatible. |
+| Reapertura tras el vencimiento | Rechazar aunque el worker aún no haya liberado. |
+| Cambio de precio durante cierre | Solo afecta reservas nuevas. Confirmación posterior usa instantánea. |
+| Cambio de modalidad, recurso o cantidad incompatible | Se rechaza la configuración sin invalidar compromisos. |
+| CANCELLED o FINISHED | No puede reabrir ni confirmar nuevas compras. |
+| Apertura anterior | No reaplica efectos. Acuse histórico nunca acredita la puerta actual. |
+
+Pruebas futuras CA-RF-005-02 y CA-RF-026-02, cierre contra compra/reserva, cancelación rechazada repetida, ausencia de bloqueo residual, apertura atrasada y expiración antes o después de reapertura.
 
 ```mermaid
 sequenceDiagram
     actor O as Event Owner
     participant C as Catalog
     participant T as Ticketing
-    O->>C: Publicar evento propio
+    O->>C: PUT PUBLISH con operationId estable
     C->>C: Persistir intención y generación
     C->>T: PrepareInventory con ID estable
     alt Inventario inválido
@@ -223,10 +248,19 @@ sequenceDiagram
         C->>T: CloseSale con generación superior
     end
     Note over T: Si compra gana se conserva. Si cierre gana se rechaza la compra nueva.
-    T-->>C: Acuse durable de cierre
-    C->>C: Finalizar cambio comercial
-    C->>T: Apertura atrasada de revisión anterior
-    T-->>C: Rechazo sin reabrir
+    alt CANCEL y compra ya confirmada
+        T-->>C: Rechazo durable, puerta y generación intactas
+        C->>C: Terminar intención sin mutación comercial
+    else Cierre válido
+        T-->>C: Acuse durable de cierre
+        C->>C: Aplicar cambio autorizado
+        C->>T: Apertura atrasada de generación previa
+        T-->>C: Rechazo sin reabrir
+        opt Reapertura válida de PUBLISHED
+            C->>T: Preparar y abrir generación vigente
+            T-->>C: Acuse sin cambiar vencimiento o precio previo
+        end
+    end
 ```
 
 ### DT-I-009 · Contratos HTTP, validación y resiliencia
@@ -238,16 +272,17 @@ Rutas propuestas bajo `/api/v1` en Gateway y `/internal/v1` en red privada. JSON
 | POST /auth/register | Identity P visitante | Email y contraseña; rol fijado a Cliente, rechazar campos privilegiados | 201 usuario mínimo. 400 inválido, 409 colisión, sin reenvío automático. RF-024. |
 | POST /auth/login | Identity P visitante | Credenciales válidas y cuenta habilitada | 200 JWT y expiración. 401 genérico, sin secretos. RF-001, RF-023. |
 | GET /events, /events/{id} | Catalog P pública | UUID/cursor; catálogo de publicados | 200 datos públicos. 404 recurso no visible. Habilitación separada, puede quedar desconocida por fallo de Ticketing. RF-005, RF-025. |
-| GET /events/{id}/availability | Ticketing P pública, recurso publicado | UUID, consulta de inventario permitido | 200 zonas/asientos y versión orientativa. 404/503. RN-011. |
-| POST /events/{id}/reservations | Ticketing P Cliente | UUID, líneas positivas por zona/asiento, revisión de cotización según PN-I-001; guardas del titular y puerta | 201 reserva y vencimiento. 409 indisponible, cierre o revisión de precio discrepa. Sin reenvío automático de creación. RF-008 y RF-009. |
+| GET /events/{id}/availability | Gateway P visitante o Cliente; Catalog autoriza visibilidad y Ticketing compone inventario | UUID, verificar PUBLISHED en Catalog antes de consultar inventario | 200 disponibilidad orientativa si OPEN, CLOSED/PENDING sin ocupación ni oferta reservable, UNKNOWN si Ticketing no confirma. 404 DRAFT, terminal o inexistente. 503 si Catalog es inaccesible. RF-005, RF-007, RN-011. |
+| POST /events/{id}/reservations | Ticketing P Cliente | UUID, líneas positivas por zona/asiento, cantidad y revisión de cotización aceptada; guardas del titular y puerta | 201 reserva, expires_at y precio congelado. 409 indisponible o cierre, o PRICE_QUOTE_STALE con nueva consulta y aceptación. Sin reenvío automático de creación. RF-008, RF-009. |
 | GET /reservations/{id} | Ticketing P Cliente titular | UUID, dueño | 200 estado, vencimiento y compra si existe. 404 ajeno/inexistente. RF-009, RF-010. |
-| POST /reservations/{id}/confirmation | Ticketing P Cliente titular | UUID, attemptRef, clave idempotente, guardas de vigencia, puerta y titular | 201 compra, 422 pago rechazado, 409 según matriz. Resultado incierto se recupera con misma clave. RF-010 a RF-014. |
+| POST /reservations/{id}/confirmation | Ticketing P Cliente titular | UUID, attemptRef, simulationCase, versión y clave. Guardas y digest de DT-I-005. | 201 compra, 422 rechazo simulado, 409 según estado. Reconciliar con la misma identidad. RF-010 a RF-014. |
+| GET /reservations/{id}/attempts/{attemptRef} | Ticketing P Cliente titular | UUID y titularidad vigente; solo lectura incluso con puerta cerrada o reserva vencida | 200 APPROVED con compra o REJECTED; 404 ATTEMPT_NOT_FOUND para intento ausente de reserva propia o 404 genérico para reserva ajena/inexistente. Ausencia no acredita rollback. RF-010, RF-014, RN-003. |
 | GET /me/tickets, /me/tickets/{id} | Ticketing P Cliente titular | Cursor/UUID y filtro por sujeto | 200 historial y ticket, 404 ajeno/inexistente. RF-003, RF-010, RF-027. |
 | GET /owner/events, /owner/events/{id} | Catalog P Owner o Admin autorizado | Cursor e ID, verificar pertenencia | 200 gestión propia o facultad administrativa. 404 fuera de alcance. RF-005. |
 | POST /owner/events, PATCH /owner/events/{id} | Catalog P Owner o Admin autorizado | Datos mínimos y revisión esperada al editar; actor propietario o responsable autorizado | 201/200, 202 si coordinación pendiente, 409 revisión, 400 inválido. Política de fechas y cambios críticos exige protocolo. RF-005, RF-025. |
 | PUT /owner/events/{id}/inventory | Ticketing P Owner o Admin autorizado, vía composición Catalog si crítico | Revisión, zonas, asientos, cupos y precio exacto; actor y puerta | 200 configuración o 202 coordinación. 409 compromisos incompatibles. PUT con revisión evita repetir mutación. RF-006, RF-007. |
-| POST /owner/events/{id}/publication, /closure | Catalog P Owner o Admin autorizado | Revisión, motivo de cierre y operación identificada en intento durable | 202 con ID de progreso, 409 transición incompatible, 403 facultad insuficiente. RF-005, RN-011. |
-| GET /event-operations/{id} | Catalog P Owner o Admin autorizado | UUID y acceso al evento | 200 fase técnica y habilitación confirmada; 404 ajeno o inexistente. RF-005. |
+| PUT /owner/events/{eventId}/operations/{operationId} | Catalog P Owner propietario o Admin con facultad aprobada | UUID estable, tipo explícito, revisión esperada y payload por tipo. Zod y autorización vigente. | 202 pendiente, 200 acuse durable compatible, 409 OPERATION_CONFLICT o EVENT_HAS_CONFIRMED_SALES. Repetir mismo ID o consultar. RF-005, RF-026, RN-011. |
+| GET /owner/events/{eventId}/operations/{operationId} | Catalog P Owner propietario o Admin autorizado sobre la operación | UUID de evento e intención, autorización vigente por recurso | 200 progreso, acuse histórico y puerta actual si comprobable. 404 ajeno o inexistente. RF-005, RF-026. |
 | GET /admin/users, /admin/users/{id} | Identity P Admin | Cursor/UUID, autorización actual | 200 vista sanitizada de cuenta/rol, 403 o 404. RF-026. |
 | PATCH /admin/users/{id}/role | Identity P Admin | Rol e identidad válida. Core permite promoción autorizada Cliente a Event Owner | 200 cambio persistido, reenvío equivalente sin nuevo cambio, 409 transición no permitida. RF-004, RF-026. |
 | GET /admin/events, /admin/sales, /admin/operations | Catalog/Ticketing/Gateway P Admin | Paginación y filtros de IDs autorizados | 200 consultas. Diagnóstico agregado permite marcar datos parciales, sin alterar ventas. RF-026. |
@@ -257,6 +292,8 @@ Rutas propuestas bajo `/api/v1` en Gateway y `/internal/v1` en red privada. JSON
 | GET /internal/v1/operational-status | Servicios I Gateway | ACL interna | 200 estado resumido de dependencias y atrasos sin datos sensibles. |
 
 Códigos técnicos propuestos: 400 entrada inválida, 401 autenticación, 403 rol insuficiente, 404 inexistente u oculto por titularidad, 409 conflictos (obligatorio para idempotencia incompatible), 422 pago simulado rechazado, 503 dependencia no disponible, 504 timeout de Gateway con código `RESULT_UNKNOWN` si pudo haber commit, 500 interno sanitizado. Cuerpo común `code, message, requestId`, detalles de validación únicamente nombres seguros. La autorización y disponibilidad se deciden en propietario. Las formas exactas pasarán a OpenAPI y Swagger UI.
+
+REV-020. Catalog verifica PUBLISHED para lectura pública. Gateway consulta a Ticketing por ruta interna GET /internal/v1/events/{id}/public-inventory con ACL exclusiva de Gateway y evidencia del estado y revisión comercial comprobados. Ticketing rechaza accesos directos sin credencial de composición. CLOSED/PENDING no expone ocupaciones ni oferta reservable. Catalog inaccesible implica 503 sin inventario. Ticketing inaccesible permite ficha pública con disponibilidad UNKNOWN. DRAFT y terminales no exponen inventario público; la aparición histórica de fichas terminales sigue fuera de este contrato. GET /owner/events/{id}/inventory ofrece lectura privada con autorización del propietario o facultad aprobada de Administrador. La lectura no decide elegibilidad para reservar o comprar.
 
 Gateway valida parámetros, query, cuerpo, tamaño y headers públicos con Zod. Cada propietario repite validación de su frontera HTTP o mensajería, autentica, autoriza y valida reglas de dominio antes de mutar. El esquema de estructura no reemplaza restricciones de persistencia. Contratos internos versionados y cambios aditivos durante despliegues solapados. Configuración Zod al arranque, fallar sin imprimir secretos ante ausencia o valor inválido de puertos, DB, NATS, claves, TTL o límites.
 
@@ -279,11 +316,48 @@ Reclamar lote corto identificado por token y lease, commit y publicar fuera de t
 
 Middleware inicial Express toma tiempo monotónico con `process.hrtime.bigint()` antes de autenticar y asigna Request ID y Correlation ID validados. Un finalizador común administra resultado HTTP preparado y emite una vez Pino antes de escribir headers o cuerpo, también en rechazo de autenticación, autorización, Zod, negocio, 404 y error. Las rutas devuelven resultado al finalizador y middleware de errores convierte excepciones, incluso proxy y timeouts. `finish` o `close` pueden medir transporte por separado. La alternativa basada solo en `finish` incumple RNF-009.
 
+La bitácora incluye identificadores de correlación en recuperación y coordinación, excluye la clave idempotente y cuerpos de pago y no sustituye consultas de estado persistente.
+
 Log estructurado con servicio, método, nombre de ruta seguro sin parámetros sensibles, código, resultado, duración, clasificación de error y ambos IDs. Lista explícita de campos permitidos, más redacción Pino como segunda defensa. Nunca cabeceras de credenciales, tokens, contraseñas, cuerpos completos, URLs con query sensible ni datos privados. En salud operativa se exponen por API admin diagnósticos sanitizados, servicios disponibles, cantidad y antigüedad de pendientes, retraso de expiración y fallos por clase. Verificar tiempos con reloj controlado y orden antes del envío de respuesta, fallos y ausencia de secretos. CA-RNF-009-01 y CA-RNF-013-01.
 
 ### DT-I-012 · Web y mockups
 
-SPA Vue 3/Vite/JS con navegación basada en History API y fallback de la SPA, composable para URL, sesión y solicitudes, estado reactivo local, cliente HTTP común y componentes de formularios, listados, mensajes y selector de asiento/cupo. JWT en memoria, al recargar se vuelve a autenticar. Logout local elimina JWT. Sin dependencias nuevas. Los roles guían navegación; Gateway y propietarios verifican permisos. Los resultados se leen en APIs reales. Ante pérdida de respuesta de compra, mantener la identidad del intento en memoria durante el flujo y repetir la misma clave; tras recarga consultar reserva y tickets del titular. Si la compra sigue incierta no mostrar éxito ni sugerir un nuevo intento hasta reconciliar. Mostrar carga, error de red, acceso denegado, indisponibilidad, vencimiento, rechazo y coordinación pendiente. La hora visual usa el expires_at de API como referencia y el backend decide.
+SPA Vue 3/Vite/JS con History API, composables, cliente HTTP común y estado local. JWT exclusivamente en memoria. REV-015 y PRE-001: antes de confirmar, guardar en sessionStorage de la pestaña usuario de referencia, reserva, attemptRef, clave, cuerpo canónico mínimo y estado incierto. Límite local 24 h. No guardar credenciales ni datos bancarios. Tras recarga se requiere sesión nueva, comprobar mismo usuario y consultar reserva e intento autorizados. Ante resultado terminal o cierre de sesión explícito, eliminar registro. Con usuario diferente, no consultar el registro ajeno. Si falta almacenamiento o el intento no aparece, consultar datos persistentes permitidos de reserva, intento si se conoce y tickets/compra. No inferir rechazo o ausencia de ejecución. Si hay identificadores originales y el resultado sigue incierto, consultar o reenviar el mismo envío. No ofrecer otro intento deliberado mientras se desconozca el resultado. El almacenamiento de pestaña no asegura recuperación entre pestañas, sesiones, dispositivos, ni después de borrar datos. Unicidad por reserva sigue en backend.
+
+La UI distingue resultado simulado aprobado/rechazado, conflicto, operación en curso, resultado incierto, vencimiento, evento no habilitado, cotización desactualizada y coordinación pendiente. Un rechazo confirmado puede habilitar otro intento explícito mientras siga vigente; una respuesta perdida no habilita ese paso. La UI nunca muestra compra confirmada sin evidencia de API y el reloj visual no decide expiración.
+
+```mermaid
+sequenceDiagram
+    participant W as Web
+    participant T as Ticketing
+    W->>W: Guardar identidad no secreta en sessionStorage
+    W->>T: Confirmar intento simulado
+    Note over W,T: Respuesta perdida o recarga
+    W->>W: Nueva sesión y comprobación de usuario
+    W->>T: Consultar intento autorizado
+    alt Resultado persistido
+        T-->>W: Compra confirmada o pago rechazado
+        W->>W: Mostrar resultado y limpiar registro
+    else Ausente o incierto
+        W->>T: Reenviar el mismo intento si se conocen sus identidades
+    end
+```
+
+```mermaid
+sequenceDiagram
+    participant W as Web
+    participant G as Gateway
+    participant C as Catalog
+    participant T as Ticketing
+    W->>G: Consultar disponibilidad
+    G->>C: Verificar visibilidad comercial
+    alt PUBLISHED comprobado
+        G->>T: Composición interna autenticada
+        T-->>G: Disponibilidad orientativa o estado de puerta
+    else Evento no visible o fuente inaccesible
+        G-->>W: 404 o 503 sin exponer inventario
+    end
+```
 
 | Actor | Pantallas de mockup y recorrido funcional que se verificará |
 | --- | --- |
@@ -305,6 +379,8 @@ Compose con gateway y web como puntos publicados, Identity, Catalog, Ticketing, 
 | Concurrencia | Dos conexiones y barreras observables antes y después de guardas. Probar asiento único, exceso de cupos, asiento o zona distintos compatibles, cierres contra ventas, vencimiento y confirmación que espera. Probar dos claves y dos intentos sobre una reserva. Afirmar estado persistente y no depender solo de sleeps. |
 | GitHub Actions | PR y ramas de integración conforme a DEV, Node fijo y npm ci con lockfile. Lint, formato, unidad, HTTP, validación OpenAPI y compatibilidad, integración con contenedores. Publicar reportes y marcar fallo del job si falla una comprobación. Sin umbral inventado ni k6 completo. |
 
+Pruebas técnicas adicionales: Zod y BigInt en límites de formato y acumulación; inserciones inválidas de NULL y referencias cruzadas; simulador reproducible, rollback, reenvío y poda; Web con recarga, otro usuario, sin almacenamiento y resultado ausente; ciclo cierre, expiración y reapertura con precio intacto; carrera compra/cancelación y rechazo terminal sin bloqueo residual; recuperación comercial, acuse histórico y permisos Owner/Admin; visibilidad de DRAFT, evento cerrado, terminal y caídas separadas de Catalog y Ticketing. Testcontainers verifica persistencia real. Estas evidencias no amplían el inventario de escenarios aprobados.
+
 El entorno y CI cubren CA-RNF-015-01 a CA-RNF-017-01 según sus identificadores individuales, EA-001 y EA-005. La primera ejecución de contenedores y suites sigue pendiente.
 
 ### Seguimiento OBS
@@ -313,10 +389,10 @@ El entorno y CI cubren CA-RNF-015-01 a CA-RNF-017-01 según sus identificadores 
 | --- | --- | --- |
 | OBS-001 · sobreventa, contadores, deadlock | DT-I-003. Guardas compartidas/exclusivas, CHECK/UNIQUE y orden global. Comparados revisión optimista, actualización condicional, aislamiento fuerte y 2PC. Abordado en diseño propuesto. | PostgreSQL real con carreras, distintos recursos, rollback, wait y reintento. Revisión técnica pendiente. |
 | OBS-002 · vencer mientras espera | DT-I-004. clock_timestamp después de guardas, comparación estricta y worker recuperable. Alternativa now descartada. Abordado en diseño propuesto. | Ambos órdenes, igualdad, bloqueo, reproceso y rollback, CA-RF-009-01 a 04. |
-| OBS-003 · operación duplicada o huérfana | DT-I-005. Clave y resultado en la misma transacción sin lease de compra. Comparada reclamación anticipada. | Dos solicitudes, respuesta perdida, hash incompatible y retención vencida. PN-I-002 y pruebas pendientes. |
-| OBS-004 · precio cambia o historial muta | DT-I-006. Instantánea exacta, recomendación de congelar en reserva. Alternativa reconfirmar. Parcial, condicionado a política. | Cambios antes/durante/después y verificación de historia. PN-I-001. |
-| OBS-005 · JWT con privilegio obsoleto | DT-I-007. Validación criptográfica más comprobación fresca, falla cerrada. Comparados JWT autónomo y verificación central. | Supertest con token previo a cambio y fallo Identity. PN-I-003 y validación práctica pendientes. |
-| OBS-006 · cancelación y cierre concurrente | DT-I-008. Comando versionado, guarda exclusiva y acuse durable. Alternativas 2PC y estado eventual descartadas. Política pendiente. | Cierre contra reserva/compra, apertura atrasada, timeout y ausencia de reposición. PN-I-004 y PN-I-005. |
+| OBS-003 · operación duplicada o huérfana | DT-I-005, AP-028, REV-015/016. Resultado y clave en una transacción, attemptRef y digest inmutables. | Diseño consolidado. Probar rollback, recarga, repetición, hash y retención; operación pendiente. |
+| OBS-004 · precio cambia o historial muta | DT-I-006, AP-027. ARS escala dos, precio congelado, revisión y límites exactos. | Diseño consolidado. Probar precio y cambios, cotización obsoleta, límites e historial. |
+| OBS-005 · JWT con privilegio obsoleto | DT-I-007, AP-029. Identidad fresca, punto de autorización, versión y recuperación durable. | Diseño consolidado. Probar cambio de rol, fallo y operación ya autorizada. |
+| OBS-006 · cancelación y cierre concurrente | DT-I-008, AP-030/031, REV-017/018. Cierre versionado, rechazo durable intacto y reapertura compatible. | Diseño consolidado. Probar carreras, cierre/reapertura, cancelación y acuse histórico. |
 
 OBS-007 y OBS-008 permanecen en II. OBS-009 a OBS-012 permanecen en III. Los mecanismos requieren revisión, implementación y pruebas antes de cerrar controles.
 
@@ -324,7 +400,7 @@ OBS-007 y OBS-008 permanecen en II. OBS-009 a OBS-012 permanecen en III. Los mec
 
 Los nombres identifican el escenario en el delta vinculado. Las referencias de CA y RN corresponden a los bloques aprobados. Las pruebas describen evidencia futura y las decisiones técnicas están sujetas a revisión. Se conservan las nueve capacidades, 44 requisitos, 111 escenarios, 19 RF, 15 RNF, ocho RN y 70 CA de I, con 61 CA asociados a escenarios.
 
-| Capacidad y requisito | Escenarios del delta | Propietario y contrato | Diseño y decisiones pendientes | RN, CA y OBS del bloque | Evidencia futura |
+| Capacidad y requisito | Escenarios del delta | Propietario y contrato | Diseño y políticas relacionadas | RN, CA y OBS del bloque | Evidencia futura |
 | --- | --- | --- | --- | --- | --- |
 | [administrative-operations](specs/administrative-operations/spec.md) · Gestión autorizada del Core | Gestión administrativa permitida; Cliente sin facultades administrativas; Event Owner sin facultades administrativas | Gateway / Identity / Catalog / Ticketing · Rutas admin y propietario | DT-I-001/007/009 · Revisión técnica | RN-007, CA-RF-026-01, CA-RF-002-01 | Supertest, permisos e historial |
 | [administrative-operations](specs/administrative-operations/spec.md) · Consulta de actividad | Consulta de ventas; Consulta de información operativa | Gateway / Identity / Catalog / Ticketing · Rutas admin y propietario | DT-I-001/007/009 · Revisión técnica | RN-007, CA-RF-026-01 | Supertest, permisos e historial |
@@ -393,12 +469,19 @@ Puesta en marcha inicial sin legado. Preparar contratos compatibles y bases prop
 
 ## Open Questions
 
-Las decisiones siguientes condicionan las partes de implementación que dependen de ellas. El resto del diseño se conserva para revisión. Parámetros técnicos DT-I requieren aprobación del diseño y medición futura. Las siguientes políticas necesitan decisión expresa de Briant + Fernando.
+Las cinco políticas de I-003 están aprobadas. Las propuestas técnicas consolidadas y el diseño completo quedan pendientes de revisión definitiva. La admisión de entradas gratuitas o un mínimo comercial adicional y la exposición histórica de fichas terminales quedan fuera del alcance de estas decisiones; no se define un comportamiento comercial nuevo. La exactitud monetaria y la privacidad de la consulta de inventario se mantienen independientemente de esas definiciones.
 
-| ID y origen | Problema y alternativas | Recomendación | Impacto, riesgos y evidencia | Aprobación |
-| --- | --- | --- | --- | --- |
-| PN-I-001 · OBS-004 y REV-012 | Congelar en reserva o reconfirmar precio al pagar. Moneda y escala comercial no fijadas. | Congelar el precio al aceptar la reserva, confirmar revisión obsoleta antes de apartar y acordar moneda y escala. | RF-008, RF-010, RF-025, RN-009. Afecta contrato, instantánea y cantidades. Probar cambio antes y después, totales e historial. | Política y parámetros comerciales por Briant + Fernando. |
-| PN-I-002 · AMB-003/004 y OBS-003 | Clave de transporte como único intento o attemptRef separado. | attemptRef estable más clave idempotente. Nuevo intento explícito tras rechazo mientras siga vigente. | RF-011, RF-014, RN-003. Afecta contrato de reenvío. Probar pérdida de respuesta, retrospectiva e intentos concurrentes. | Contrato observable por Briant + Fernando. |
-| PN-I-003 · OBS-005 | Verificación vigente por solicitud o un cerco de revocación para operaciones ya iniciadas. Facultad de deshabilitar sigue sin autorizar. | Verificación fresca y fail closed; definir si una operación ya autorizada puede completar. Mantener fuera las operaciones nuevas de cuenta. | RF-001, RF-003, RF-004 y RF-023. Cambiar punto de revocación altera fronteras y recuperación. Pruebas de cambio de rol y caída de Identity. | Política de cuenta y revocación por Briant + Fernando. |
-| PN-I-004 · OBS-006 y AMB-002 | Cancelar con ventas confirmadas o conservar prohibición hasta política comercial. | Mantener la operación inhabilitada en I. Conservar ventas e historial. | RF-005, RF-026, RN-011. Habilitar exige decidir efectos comerciales explícitos; pruebas concurrentes y sin reposición. | Vigencia de la restricción para I por Briant + Fernando. |
-| PN-I-005 · OBS-006 y AMB-002/003 | Tras cierre dejar vencer reservas o liberar anticipadamente. | Vencimiento natural y puerta cerrada impidiendo confirmaciones nuevas. | RF-009, RF-010, RN-004, RN-011. Liberación anticipada exige política, reglas de transición y nuevas pruebas. | Tratamiento comercial por Briant + Fernando. |
+### Reconciliación de políticas y auditoría
+
+| AP / PN / REV | DT-I y capacidad | Requisito normativo y CA de referencia | OBS y evidencia futura |
+| --- | --- | --- | --- |
+| AP-027 / PN-I-001 | 002/003/006/009/012/013 · reservas y compras | Reserva temporal autorizada; Confirmación y emisión autorizadas. CA-RF-008-01, CA-RF-010-01, CA-RF-025-01 | OBS-004. Precio, cotización, overflow e historial. |
+| AP-028 / PN-I-002 / REV-015/016 | 002/003/005/009/012/013 · compras y Web | Simulación de rechazo y nuevo intento; Alcance y compatibilidad de la clave. CA-RF-011-01/02, CA-RF-014-01 a 06, CA-RNF-023-01 | OBS-003. Recarga, mismo intento, resultado determinista, poda y cambio de usuario. |
+| AP-029 / PN-I-003 | 002/007/008/009/011/012/013 · identidad e integración | Autorización efectiva por rol y recurso. CA-RF-003-01 a 03, CA-RF-004-02, CA-RF-023-01 | OBS-005. Versión obsoleta, fallo Identity, autorización previa e intención reanudada. |
+| AP-030 / PN-I-004 / REV-018 | 002/003/008/009/013 · catálogo y administración | Cierre comercial sin pérdida de compromisos. CA-RF-005-02, CA-RF-026-02 | OBS-006. Compra contra cancelación, acuse histórico y rechazo sin efectos. |
+| AP-031 / PN-I-005 / REV-017 | 002/003/004/006/008/009/012/013 · reservas, catálogo y compras | Expiración con liberación única; Confirmación y emisión autorizadas. CA-RF-009-01 a 04, CA-RF-010-01 | OBS-001/002/004/006. Cierre, expiración, reapertura, precio histórico. |
+| AP-032/033/034 / REV-019 | 002/003/006/013 · inventario y service-integration | Exclusividad y capacidad comprometida; Propiedad y aislamiento de datos. CA-RF-012-01/02, CA-RF-013-01, CA-RNF-002-01 | OBS-001. Inserciones negativas y validación de guardas. |
+| AP-032/033/034 / REV-020 | 001/002/008/009/012 · catálogo y Web | Publicación y oferta efectiva; Recorrido funcional del Cliente. CA-RF-005-01/02, CA-RF-027-01 | OBS-006. Consultas públicas/privadas y fallo parcial. |
+| AP-033 / REV-021 | Bitácora, sin cambio de especificación | EA-006, trazabilidad documental | Incorporación posterior de I-003 en a6b5f16. |
+
+La revisión no altera DT-I-010 ni agrega eventos o consumidores. La matriz original conserva 44 requisitos, 111 escenarios y 70 CA maestros. Las pruebas complementarias de esta consolidación son evidencia futura, no escenarios añadidos al delta.
