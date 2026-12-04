@@ -1,6 +1,6 @@
 # Índice de la bitácora de desarrollo
 
-**Regularización P-006.** Al concluir P-006, la bitácora contenía **8 archivos de entrada**, **9 interacciones numeradas** y **2 intercambios de apoyo** guardados en P-005.1, además de este índice y la plantilla. I-001, I-001.1, I-002, I-002.1, I-003 e I-003.1 incorporan seis entradas e interacciones numeradas adicionales. P-004 y P-004.1 comparten un archivo y un informe original consolidado. Consulta [EA-006](../requirements.md#ea-006), [AGENTS.md](../../AGENTS.md) y el [cierre](../preparation/closure.md).
+**Regularización P-006.** Al concluir P-006, la bitácora contenía **8 archivos de entrada**, **9 interacciones numeradas** y **2 intercambios de apoyo** guardados en P-005.1, además de este índice y la plantilla. I-001, I-001.1, I-002, I-002.1, I-003, I-003.1 e I-004 incorporan siete entradas e interacciones numeradas adicionales. P-004 y P-004.1 comparten un archivo y un informe original consolidado. Consulta [EA-006](../requirements.md#ea-006), [AGENTS.md](../../AGENTS.md) y el [cierre](../preparation/closure.md).
 
 | Interacción | Objetivo | Estado y evidencia documental | Prompt | Respuesta original | Revisión humana y pendientes | Commit que incorporó artefactos |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -19,8 +19,9 @@
 | [I-001.1](I-001.1.md) | Elaborar la propuesta del Core y continuar [I-001](I-001.md). | Propuesta reconocida por OpenSpec. 1/4 artefactos. | Completo. | Registrada en I-001.1. | Propuesta y cierre aprobados mediante AP-009 a AP-011 en [I-002](I-002.md). | `62fa1df` incorporó la ejecución documentada. |
 | [I-002](I-002.md) | Elaborar las nueve especificaciones autorizadas del Core. | 2/4 artefactos y validación estricta correcta. | Completo. | Registrada en I-002. | Cierre técnico aprobado por AP-024 en [I-003](I-003.md). | `d357487` incorporó I-002. |
 | [I-002.1](I-002.1.md) | Reconciliar REV-007 a REV-012 con la consigna y los ADR. | AP-015 a AP-020 registradas. Correcciones confirmadas y verificadas en 2/4. | Completo. | Aplicación y fase A originales archivadas. | Cierre técnico aprobado por AP-024. REV-013/014 tratados en [I-003](I-003.md). | `2d533b3` incorporó I-002.1. |
-| [I-003](I-003.md) | Diseñar técnicamente el Core. | 3/4, design válido y OBS abordados mediante propuesta. | Completo. | Registrada. | Diseño pendiente de aprobación definitiva. Políticas aprobadas y auditoría en [I-003.1](I-003.1.md). | `a6b5f16` incorporó I-003. |
-| [I-003.1](I-003.1.md) | Consolidar PN-I-001 a PN-I-005 y corregir la auditoría de I-003. | AP-027 a AP-034 y PRE-001 a PRE-006 documentadas. 3/4, validación estricta correcta. | Completo. | Ambas fases y confirmación archivadas. | Diseño consolidado pendiente de Briant + Fernando. | Sin commit. |
+| [I-003](I-003.md) | Diseñar técnicamente el Core. | 3/4, design válido y OBS abordados mediante propuesta. | Completo. | Registrada. | Cierre aprobado por AP-040 en [I-004](I-004.md). | `a6b5f16` incorporó I-003. |
+| [I-003.1](I-003.1.md) | Consolidar PN-I-001 a PN-I-005 y corregir la auditoría de I-003. | AP-027 a AP-034 y PRE-001 a PRE-006 documentadas. 3/4, validación estricta correcta. | Completo. | Ambas fases y confirmación archivadas. | Cierre aprobado por AP-040 en [I-004](I-004.md). | `1dcbd1e` incorporó I-003.1. |
+| [I-004](I-004.md) | Precisar el diseño y planificar tareas por fases. | 4/4, 23 grupos, 0/56 tareas. REV-026 regularizada. | Completo. | A/B/C archivadas. | Tasks pendiente de revisión de Briant + Fernando. | Sin commit. |
 
 ## Aprobación retrospectiva y transición a Etapa I
 

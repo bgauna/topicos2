@@ -16,3 +16,4 @@ Briant + Fernando aceptaron los doce ADR de P-002 en P-003. Las políticas DF y 
 | [ADR-010](ADR-010.md) | Observabilidad y bitácora HTTP | Aceptado | I, III |
 | [ADR-011](ADR-011.md) | Testing e integración continua | Aceptado | I–III |
 | [ADR-012](ADR-012.md) | Arquitectura frontend con Vue | Aceptado | I–III |
+| [ADR-013](ADR-013.md) | Precio, visibilidad y recuperación de operaciones del Core | Aceptado para el diseño del Core | I |
