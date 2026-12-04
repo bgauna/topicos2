@@ -4,7 +4,7 @@ Trabajo Final de Tópicos II — 2026. Responsables: **Briant + Fernando**.
 
 Proyecto de una plataforma de venta de entradas para eventos. El Cliente consulta eventos, reserva y compra tickets. El Event Owner administra y publica sus eventos. El Administrador gestiona usuarios, roles y operaciones autorizadas. El objetivo es mantener la integridad del inventario bajo concurrencia y ampliar el sistema con recomendaciones, devoluciones y venta masiva.
 
-**Estado actual:** cierre documental de la Fase 0 preparado para revisión humana. OpenSpec 2.2.0 está configurado para Codex y todavía no hay changes. El motor Docker respondió en la verificación, pero falta activar Node.js 24.22.3 en una terminal convencional. El repositorio contiene documentación y configuración preparatoria. Las aplicaciones, APIs, bases, despliegues y pipelines corresponden a incrementos futuros. [Cierre de Fase 0](docs/preparation/closure.md) · [Verificación del entorno](docs/preparation/environment.md)
+**Estado actual.** La Fase 0 está cerrada. En la rama `docs/core-ticketing-specification`, la Etapa I se planifica mediante SDD con OpenSpec en el change activo `core-ticketing`. La validación documental reconoce cuatro artefactos, nueve capacidades y 56 tareas pendientes en 23 grupos. La aprobación definitiva de la planificación, la implementación y las pruebas operativas están pendientes. La integración documental hacia `stage/core-ticketing` queda pendiente y `main` conserva la base estable. Las etapas II y III corresponden a incrementos posteriores. [Cierre de Fase 0](docs/preparation/closure.md) · [Verificación del entorno](docs/preparation/environment.md)
 
 ## Arquitectura y etapas
 
@@ -27,7 +27,7 @@ Cada etapa se gestiona como un solo change de OpenSpec. Consulta el [panorama de
 
 ## Estructura
 
-**Presente:** `docs/` contiene la consigna, requisitos, arquitectura, bitácora y preparación. [openspec/](openspec/) contiene la configuración y los directorios de especificaciones y changes aún vacíos. [.agents/skills/](.agents/skills/) contiene la integración de Codex. En la raíz están esta guía, las instrucciones y la configuración básica de desarrollo.
+**Presente:** `docs/` contiene la consigna, requisitos, arquitectura, bitácora y preparación. [OpenSpec](openspec/) contiene la configuración y el [change activo `core-ticketing`](openspec/changes/core-ticketing/). `openspec/specs/` es el destino de las especificaciones principales tras su incorporación autorizada. [.agents/skills/](.agents/skills/) contiene la integración de Codex. En la raíz están esta guía, las instrucciones y la configuración básica de desarrollo.
 
 **Objetivo conceptual** según [ADR-002](docs/architecture/adr/ADR-002.md):
 
@@ -45,7 +45,7 @@ Estas rutas futuras se materializarán mediante tareas autorizadas. La estructur
 ## Preparar el entorno
 
 1. Desde la raíz, activa **Node.js 24.22.3** con tu gestor de versiones o con la distribución oficial disponible para tu sistema. [.nvmrc](.nvmrc) fija la versión, y su lectura depende del gestor. Con un gestor compatible que ya tenga la versión instalada, usa `nvm use` si reconoce `.nvmrc`; en Windows con nvm-windows, indica la versión explícitamente con `nvm use 24.22.3`. El archivo por sí solo no instala ni cambia Node.js.
-2. Comprueba la versión efectiva en una terminal convencional. En PowerShell, `Get-Command node` y `where.exe node` ayudan a identificar qué ejecutable tiene prioridad. El runtime interno de Codex sirve como alternativa temporal para comprobaciones, y la preparación del proyecto requiere Node.js 24.22.3 disponible fuera de Codex.
+2. Comprueba la versión efectiva en una terminal convencional. En PowerShell, `Get-Command node` y `where.exe node` ayudan a identificar qué ejecutable tiene prioridad. La instalación de Node.js 24.22.3 se comprobó en I-005. La disponibilidad de Docker se comprueba por equipo antes de iniciar el trabajo con contenedores. [Registro de I-005](docs/preparation/environment.md#i-005--verificación-de-solo-lectura)
 3. Comprueba Git, npm, Docker CLI, Docker Compose, el motor de Docker y OpenSpec 2.2.0 con los comandos de abajo. Usa `openspec.cmd` si Windows restringe el shim de PowerShell. La guía de contribución explica cómo usar las skills y la configuración existente.
 
 ```text

@@ -57,3 +57,24 @@ La identificación de LTS y la disponibilidad del binario se comprobaron en el [
 ## Acciones que quedaron pendientes en P-005
 
 Activa Node.js **24.22.3** en una terminal convencional y vuelve a ejecutar `node --version`, `npm --version`, `openspec --version` y `openspec list`. Antes de las tareas que usen contenedores vuelve a comprobar el motor con `docker info` y `docker ps`. Esta comprobación no descargó ni ejecutó imágenes de prueba.
+
+## I-005 · Verificación de solo lectura
+
+El 4 de diciembre de 2026 se verificó el repositorio de I-005 en `C:\Users\Apuntes\Documents\topicos2`, Windows NT `10.0.26300.0`. El registro preserva las comprobaciones anteriores de P-005 y P-005.1. La consulta actual seleccionó `C:\Program Files\nodejs\node.exe`, `C:\Program Files\nodejs\npm.ps1`, `C:\Users\Apuntes\AppData\Roaming\npm\openspec.ps1`, `C:\Program Files\Git\cmd\git.exe` y el cliente `docker.exe` de Docker Desktop. `where.exe node` confirmó la prioridad del ejecutable de la instalación del sistema.
+
+| Comando | Código | Resultado |
+| --- | ---: | --- |
+| `node --version` | 0 | v24.22.3, coincide con `.nvmrc`. |
+| `npm --version` | 0 | 11.5.1. |
+| `openspec --version` | 0 | 2.2.0. |
+| `git --version` | 0 | 2.49.0.windows.1. |
+| `docker --version` | 0 | Cliente 28.0.4. |
+| `docker compose version` | 0 | Compose v2.34.0-desktop.1. |
+| `docker context show` | 0 | `desktop-linux`. |
+| `docker version` | 0 | Cliente y motor 28.0.4. Servidor Docker Desktop 4.40.0, motor Linux. |
+| `docker info` | 0 | El motor respondió en el contexto `desktop-linux`. |
+| `docker ps` | 0 | El motor respondió y devolvió una lista vacía. |
+
+El informe de continuidad anterior registró `docker ps` con código 1 y un error de conexión al canal `dockerDesktopLinuxEngine`. En I-005 el motor respondió a las consultas. La ejecución efectiva de contenedores sigue pendiente.
+
+Antes de iniciar G02, repetir `docker version`, `docker info`, `docker ps` y `docker compose version`, y ejecutar `docker run --rm hello-world` en una interacción autorizada. Registrar comando, resultado y código de salida antes de iniciar el grupo. La comprobación de `hello-world` puede descargar la imagen. El arranque y la persistencia de PostgreSQL y JetStream reales corresponden a G02. Las aplicaciones funcionales y sus pruebas corresponden a los grupos propietarios. [Condición de entrada a G02](../../openspec/changes/core-ticketing/tasks.md#2-entorno-propietario-y-arranque)
