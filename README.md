@@ -4,7 +4,7 @@ Trabajo Final de Tópicos II — 2026. Responsables: **Briant + Fernando**.
 
 Proyecto de una plataforma de venta de entradas para eventos. El Cliente consulta eventos, reserva y compra tickets. El Event Owner administra y publica sus eventos. El Administrador gestiona usuarios, roles y operaciones autorizadas. El objetivo es mantener la integridad del inventario bajo concurrencia y ampliar el sistema con recomendaciones, devoluciones y venta masiva.
 
-**Estado actual.** La Fase 0 está cerrada y la planificación de la Etapa I está aprobada e integrada en `stage/core-ticketing` mediante el PR documental #3. El change activo es `core-ticketing`. En `feature/core-g01` están las fundaciones del monorepo y el workflow inicial. Las tareas 1.1 y 1.2 están verificadas. La tarea 1.3 espera evidencia de ejecución en GitHub Actions. Las etapas II y III corresponden a incrementos posteriores. [Cierre de Fase 0](docs/preparation/closure.md) · [Verificación del entorno](docs/preparation/environment.md)
+**Estado actual.** La Fase 0 está cerrada y la planificación de la Etapa I está aprobada e integrada en `stage/core-ticketing` mediante el PR documental #3. El change activo es `core-ticketing`. Las fundaciones del monorepo y su cierre están integrados mediante los PR #4 y #5. G02 incorpora la infraestructura local de PostgreSQL y NATS JetStream y los objetos piloto por propietario. Las etapas II y III corresponden a incrementos posteriores. [Cierre de Fase 0](docs/preparation/closure.md) · [Verificación del entorno](docs/preparation/environment.md)
 
 ## Arquitectura y etapas
 
@@ -74,6 +74,10 @@ El manifiesto raíz y el workflow de CI usan la versión de Node.js fijada en `.
 | `npm run openspec:check` | Valida estrictamente `core-ticketing` con OpenSpec 2.2.0 incluido en el lockfile. |
 
 [Bitácora de G01](docs/bitacora/I-006.md)
+
+## Infraestructura local de G02
+
+G02 incorpora PostgreSQL y NATS JetStream en Docker Compose, con volúmenes separados, red privada y bases propietarias para Identity, Catalog y Ticketing. Consulta el [procedimiento comprobado](infra/README.md) para arrancar, migrar, verificar aislamiento y retomar el entorno conservando sus datos.
 
 ## Documentación
 

@@ -16,9 +16,9 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **Condición de entrada a G02.** Antes de iniciar el grupo, registrar comando, resultado y código de salida de `docker version`, `docker info`, `docker ps`, `docker compose version` y `docker run --rm hello-world`. G02 y sus grupos dependientes esperan a que la comprobación esté satisfecha.
 
-- [ ] 2.1 Configurar Compose con redes privadas, volúmenes y readiness. Iniciar PostgreSQL y NATS JetStream reales, verificar el arranque, reiniciar cada dependencia por separado y comprobar disponibilidad, persistencia y operación de la dependencia no intervenida.
-- [ ] 2.2 Inicializar de forma reproducible las bases y roles propietarios con permisos separados de migración y ejecución. Probar escritura propia y denegación en base ajena con PostgreSQL real.
-- [ ] 2.3 Documentar y reproducir el arranque inicial, las migraciones piloto y la recuperación con datos conservados.
+- [x] 2.1 Configurar Compose con redes privadas, volúmenes y readiness. Iniciar PostgreSQL y NATS JetStream reales, verificar el arranque, reiniciar cada dependencia por separado y comprobar disponibilidad, persistencia y operación de la dependencia no intervenida.
+- [x] 2.2 Inicializar de forma reproducible las bases y roles propietarios con permisos separados de migración y ejecución. Probar escritura propia y denegación en base ajena con PostgreSQL real.
+- [x] 2.3 Documentar y reproducir el arranque inicial, las migraciones piloto y la recuperación con datos conservados.
 
 ## 3. Frontera HTTP, contratos y bitácora
 

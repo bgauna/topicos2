@@ -78,3 +78,20 @@ El 4 de diciembre de 2026 se verificó el repositorio de I-005 en `C:\Users\Apun
 El informe de continuidad anterior registró `docker ps` con código 1 y un error de conexión al canal `dockerDesktopLinuxEngine`. En I-005 el motor respondió a las consultas. La ejecución efectiva de contenedores sigue pendiente.
 
 Antes de iniciar G02, repetir `docker version`, `docker info`, `docker ps` y `docker compose version`, y ejecutar `docker run --rm hello-world` en una interacción autorizada. Registrar comando, resultado y código de salida antes de iniciar el grupo. La comprobación de `hello-world` puede descargar la imagen. El arranque y la persistencia de PostgreSQL y JetStream reales corresponden a G02. Las aplicaciones funcionales y sus pruebas corresponden a los grupos propietarios. [Condición de entrada a G02](../../openspec/changes/core-ticketing/tasks.md#2-entorno-propietario-y-arranque)
+
+
+## I-007 · Condición operativa de G02
+
+La comprobación del 4 de diciembre de 2026 en `feature/core-g02` usó Node.js `24.22.3` desde la instalación del sistema, npm `11.5.1` y OpenSpec `2.2.0`. `.nvmrc` coincide con Node. El contexto de Docker fue `desktop-linux`.
+
+| Consulta | Código | Resultado |
+| --- | ---: | --- |
+| `node --version`, `npm --version`, `openspec --version` | 0 cada una | Versiones indicadas arriba. |
+| `docker context show` | 0 | `desktop-linux`. |
+| `docker version` | 0 | Cliente y motor 28.0.4. Docker Desktop 4.40.0 con motor Linux. |
+| `docker info` | 0 | Motor consultado en `desktop-linux`. |
+| `docker ps` | 0 | Lista vacía antes del ensayo. |
+| `docker compose version` | 0 | v2.34.0-desktop.1. |
+| `docker run --rm hello-world` | 0 | El motor creó y ejecutó un contenedor y este imprimió el saludo oficial. |
+
+Se cumplió la condición operativa de entrada de G02. El [procedimiento de infraestructura](../../infra/README.md) y la [bitácora I-007](../bitacora/I-007.md) registran por separado el arranque, el aislamiento y la persistencia con motores reales.

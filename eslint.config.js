@@ -3,7 +3,7 @@ export default [
     ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**'],
   },
   {
-    files: ['eslint.config.js', '{apps,services,packages}/**/*.js'],
+    files: ['eslint.config.js', '{apps,services,packages,infra}/**/*.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
