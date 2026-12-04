@@ -46,9 +46,9 @@ Criterios — CA-RF-003-02.
 
 ### Requirement: Publicación y oferta efectiva
 
-Catalog SHALL publicar eventos con datos e inventario válidos y ofrecer el listado y detalle de eventos publicados. La oferta comprable SHALL exigir además habilitación efectiva de Ticketing. Las vistas y la publicación comercial no conceden por sí mismas permiso de compra.
+Catalog SHALL publicar eventos con datos e inventario válidos y ofrecer el listado y detalle de eventos publicados. La oferta comprable SHALL exigir además habilitación efectiva de Ticketing. Las vistas y la publicación comercial no autorizan por sí mismas la admisión de nuevas reservas ni la confirmación de compras.
 
-Trazabilidad — RF-005, RN-011, AMB-002.
+Trazabilidad — RF-005, RF-008, RN-011, AMB-002, ADR-007.
 
 #### Scenario: Publicación y habilitación válidas
 
@@ -82,9 +82,9 @@ Criterios — CA-RF-005-02.
 
 ### Requirement: Cierre comercial sin pérdida de compromisos
 
-Catalog y Ticketing SHALL impedir nuevas compras después del cierre efectivo y preservar ventas e historial. La cancelación de eventos con ventas confirmadas queda inhabilitada hasta aprobar la política correspondiente. Una cancelación no borra ventas ni repone inventario vendido automáticamente.
+Catalog y Ticketing SHALL impedir nuevas reservas y compras después del cierre efectivo y preservar ventas e historial. La cancelación de eventos con ventas confirmadas queda inhabilitada hasta aprobar la política correspondiente. Una cancelación no borra ventas ni repone inventario vendido automáticamente.
 
-Trazabilidad — RF-005, RF-006, RN-011, AMB-002, OBS-006.
+Trazabilidad — RF-005, RF-006, RF-008, RN-011, AMB-002, ADR-007, OBS-006.
 
 #### Scenario: Cancelación con ventas confirmadas
 

@@ -8,13 +8,11 @@ Esta capacidad define el apartado temporal del inventario y los efectos excluyen
 
 ### Requirement: Reserva temporal autorizada
 
-Ticketing SHALL apartar inventario disponible para un Cliente autorizado conforme a ticket-inventory. Cada nueva reserva vence al cumplirse su duración configurable, inicialmente de 10 minutos, y preserva el precio cuando queda acordado según la política a concretar en OBS-004.
-
-Trazabilidad — RF-008, RF-009, RN-001, RN-002, RN-007, RNF-002, DF-002, AMB-003, OBS-001.
+Ticketing SHALL admitir nuevas reservas solo para un Cliente autorizado cuando el evento esté publicado, el inventario esté preparado, la venta esté efectivamente habilitada y exista disponibilidad según ticket-inventory. Las vistas, lecturas previas y proyecciones no autorizan reservas. Cada nueva reserva vence al cumplirse su duración configurable, inicialmente de 10 minutos, y preserva el precio cuando queda acordado según OBS-004.
 
 #### Scenario: Reserva válida de asiento
 
-- **GIVEN** un asiento disponible y un Cliente autorizado.
+- **GIVEN** un evento publicado, con inventario preparado y venta efectivamente habilitada, un asiento disponible y un Cliente autorizado.
 - **WHEN** el Cliente solicita reservar ese asiento.
 - **THEN** obtiene la reserva y otro Cliente no puede reservar ese mismo asiento mientras siga vigente.
 
@@ -22,7 +20,7 @@ Criterios — CA-RF-008-01.
 
 #### Scenario: Reserva válida por cupo
 
-- **GIVEN** una zona con una última unidad disponible y dos Clientes autorizados.
+- **GIVEN** un evento elegible para reservas, una zona con una última unidad disponible y dos Clientes autorizados.
 - **WHEN** el primero reserva esa unidad y el segundo intenta reservarla.
 - **THEN** la primera reserva conserva la unidad y la segunda petición se rechaza.
 
@@ -30,7 +28,7 @@ Criterios — CA-RF-008-01.
 
 #### Scenario: Inventario indisponible
 
-- **GIVEN** el asiento o el cupo solicitado ya está comprometido.
+- **GIVEN** un evento elegible para reservas cuyo asiento o cupo solicitado ya está comprometido.
 - **WHEN** el Cliente solicita una reserva.
 - **THEN** se rechaza la solicitud sin crear un nuevo compromiso.
 
@@ -38,7 +36,7 @@ Criterios — CA-RF-008-01.
 
 #### Scenario: Duración inicial de diez minutos
 
-- **GIVEN** la configuración inicial de 10 minutos.
+- **GIVEN** un evento elegible, un Cliente autorizado, inventario disponible y la configuración inicial de 10 minutos.
 - **WHEN** se crea una reserva a un instante conocido.
 - **THEN** su vencimiento ocurre 10 minutos después de su creación.
 
@@ -46,7 +44,7 @@ Criterios — CA-RF-009-03.
 
 #### Scenario: Duración alternativa
 
-- **GIVEN** una duración alternativa configurada para reservas nuevas.
+- **GIVEN** un evento elegible, un Cliente autorizado, inventario disponible y una duración alternativa configurada.
 - **WHEN** se crea una reserva.
 - **THEN** su vencimiento corresponde a la duración configurada.
 
@@ -54,11 +52,35 @@ Criterios — CA-RF-009-03.
 
 #### Scenario: Reservas incompatibles simultáneas
 
-- **GIVEN** dos Clientes compitiendo por el mismo asiento libre.
+- **GIVEN** un evento elegible y dos Clientes autorizados que compiten por el mismo asiento libre.
 - **WHEN** las dos solicitudes se superponen.
 - **THEN** solo una obtiene el asiento, como exige ticket-inventory.
 
-Criterios — CA-RF-012-01.
+Criterios — CA-RF-012-01. Trazabilidad — RF-005, RF-008, RF-009, RN-011, DF-002, AMB-002, ADR-007. Trazabilidad complementaria — RN-001, RN-002, RN-007, RNF-002, AMB-003, OBS-001, OBS-004.
+
+#### Scenario: Evento en borrador
+
+- **GIVEN** un evento DRAFT y un Cliente autorizado.
+- **WHEN** el Cliente solicita una reserva por API.
+- **THEN** se rechaza y el compromiso de inventario permanece intacto.
+
+#### Scenario: Evento publicado sin habilitación
+
+- **GIVEN** un evento PUBLISHED cuya venta todavía está deshabilitada.
+- **WHEN** el Cliente solicita una reserva.
+- **THEN** se rechaza sin apartar inventario.
+
+#### Scenario: Venta cerrada
+
+- **GIVEN** un evento cuya venta se cerró efectivamente.
+- **WHEN** el Cliente solicita una nueva reserva.
+- **THEN** se rechaza sin crear un nuevo compromiso.
+
+#### Scenario: Evento cancelado o finalizado
+
+- **GIVEN** casos CANCELLED y FINISHED.
+- **WHEN** el Cliente solicita una reserva en cada caso.
+- **THEN** ambas solicitudes se rechazan y el inventario conserva su estado.
 
 ### Requirement: Expiración con liberación única
 

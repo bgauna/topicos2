@@ -20,6 +20,30 @@ Trazabilidad — RNF-001, EA-004.
 
 Criterios — CA-RNF-001-01, CA-EA-004-01.
 
+### Requirement: Validación de entradas en límites del backend
+
+El backend SHALL validar con Zod las entradas en sus límites según los contratos aplicables. Una entrada incompatible se rechaza antes de producir efectos persistentes de negocio, con un error conforme al contrato que excluya credenciales y detalles internos sensibles. La validación de la interfaz no sustituye esta verificación.
+
+Trazabilidad — RNF-013, RNF-016, ADR-003 y propuesta aprobada.
+
+#### Scenario: Entrada conforme al contrato
+
+- **GIVEN** un actor autorizado y una entrada válida con las demás precondiciones satisfechas.
+- **WHEN** envía la operación al backend.
+- **THEN** la validación acepta la entrada y permite continuar el procesamiento.
+
+#### Scenario: Entrada incompatible
+
+- **GIVEN** una entrada que incumple el contrato.
+- **WHEN** el backend procesa la solicitud.
+- **THEN** devuelve un error conforme al contrato y no queda ningún efecto persistente de negocio.
+
+#### Scenario: Solicitud directa que elude la interfaz
+
+- **GIVEN** una solicitud manipulada que no pasó por la validación de la interfaz.
+- **WHEN** se envía directamente al backend.
+- **THEN** el backend la rechaza sin efectos de negocio y la respuesta no expone credenciales ni detalles internos sensibles; los registros conservan la redacción de http-request-logging.
+
 ### Requirement: Propiedad y aislamiento de datos
 
 Identity, Catalog y Ticketing SHALL escribir solo sus datos propietarios, respectivamente identidad y roles, datos comerciales y propiedad del evento, e inventario, reservas y compras. Cada servicio persistente usa su propia base en una instancia PostgreSQL inicialmente compartida, sin escrituras directas ajenas ni relaciones físicas entre bases.
@@ -100,6 +124,36 @@ Criterios — CA-RNF-006-03.
 
 Criterios — CA-RNF-006-01.
 
+### Requirement: Atomicidad y recuperación de publicaciones de Catalog
+
+Catalog SHALL persistir cada mutación comercial que requiera un evento y su registro de outbox en la misma transacción local propietaria. Una reversión deja ambos sin efecto. Una caída de NATS no revierte un cambio confirmado. La recuperación conserva el Event ID, registra el despacho tras la confirmación de JetStream y no repite la mutación ni habilita ventas.
+
+Trazabilidad — RNF-005, RNF-006, RNF-022, AMB-005, ADR-005, ADR-009.
+
+#### Scenario: Mutación y outbox atómicos
+
+- **GIVEN** una mutación autorizada que debe emitir un evento.
+- **WHEN** se confirma su transacción local.
+- **THEN** el cambio y el registro pendiente quedan persistidos en el mismo commit.
+
+#### Scenario: Rollback de Catalog
+
+- **GIVEN** una mutación con publicación prevista.
+- **WHEN** se fuerza un fallo antes del commit.
+- **THEN** el intento no deja cambio confirmado ni evento pendiente publicable.
+
+#### Scenario: Mutación con NATS indisponible
+
+- **GIVEN** NATS inaccesible y una transacción local que puede confirmarse.
+- **WHEN** Catalog confirma el cambio.
+- **THEN** la mutación persiste y su publicación permanece pendiente y recuperable.
+
+#### Scenario: Recuperación de una publicación de Catalog
+
+- **GIVEN** un evento pendiente de un cambio confirmado.
+- **WHEN** se restablece NATS y se recupera la publicación.
+- **THEN** JetStream lo confirma con el mismo Event ID y queda registrado el despacho sin repetir la mutación ni cambiar la habilitación de venta.
+
 ### Requirement: Integridad transaccional concurrente del Core
 
 Ticketing SHALL preservar en PostgreSQL las garantías de ticket-inventory, ticket-reservations y ticket-purchases durante operaciones concurrentes y ante fallos transaccionales locales.
@@ -158,7 +212,7 @@ Criterios — CA-RNF-016-01.
 
 ### Requirement: Pruebas repetibles del Core
 
-El Core SHALL disponer de pruebas repetibles con datos controlados para reglas de negocio y recorridos HTTP exitosos y rechazados. Las garantías de integración que lo requieran se comprueban con PostgreSQL y NATS JetStream reales.
+El Core SHALL disponer de pruebas repetibles con datos controlados. Vitest verifica reglas de negocio con pruebas unitarias, Supertest verifica APIs HTTP, incluidos errores y permisos, y Testcontainers ejecuta la integración con PostgreSQL y NATS JetStream reales. Las garantías de concurrencia de inventario se comprueban con PostgreSQL real.
 
 Trazabilidad — RNF-017, EA-005, ADR-011.
 
@@ -169,3 +223,15 @@ Trazabilidad — RNF-017, EA-005, ADR-011.
 - **THEN** la suite informa sus resultados, ejercita éxito y rechazo y produce resultados repetibles.
 
 Criterios — CA-RNF-017-01, CA-EA-005-01.
+
+### Requirement: Comprobaciones de integración continua
+
+El Core SHALL ejecutar en GitHub Actions las pruebas aplicables y las comprobaciones de contratos, OpenAPI, ESLint y Prettier. Los resultados deben quedar disponibles e identificar las comprobaciones fallidas como tales.
+
+Trazabilidad — RNF-015, RNF-016, RNF-017, EA-001, EA-005, ADR-011, DEV-007.
+
+#### Scenario: Resultados verificables de CI
+
+- **GIVEN** un cambio del Core y una ejecución de control con una comprobación deliberadamente fallida.
+- **WHEN** se ejecuta GitHub Actions.
+- **THEN** se ejecutan las comprobaciones aplicables, sus resultados quedan disponibles y la comprobación de control figura como fallida.
