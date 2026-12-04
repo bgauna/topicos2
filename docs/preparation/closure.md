@@ -59,6 +59,6 @@ La integración de P-006 se verificó en el [PR #2](https://github.com/bgauna/to
 
 I-001 autoriza crear el único change `core-ticketing` y elaborar exclusivamente `proposal.md`, con revisión humana de la propuesta. Las especificaciones, el diseño, las tareas y la implementación quedan para sus pasos posteriores. Los OBS-001 a OBS-006, OBS-007 a OBS-008 y OBS-009 a OBS-012 siguen pendientes de resolución técnica y verificación en I, II y III, respectivamente.
 
-El [registro I-001](../bitacora/I-001.md) documenta la creación de `core-ticketing` y la pausa del flujo oficial con 0/4 artefactos. La propuesta queda para una instrucción posterior y revisión humana.
+El [registro I-001](../bitacora/I-001.md) documenta la creación de `core-ticketing` y el estado histórico de 0/4 artefactos al cerrar esa ejecución. [I-001.1](../bitacora/I-001.1.md) elaboró la propuesta, incorporada en `62fa1dfebcfc8dd86be76e290cc1a93bf0d5e722`. Briant + Fernando aprobaron la propuesta y los resultados de I-001 e I-001.1 en el prompt de [I-002](../bitacora/I-002.md#decisiones-y-observaciones), donde constan AP-009 a AP-014, CA-I-001-24 y la autorización exclusiva de las nueve especificaciones.
 
 Node.js 24.22.3 ya está comprobado en la terminal convencional. Quedan pendientes las pruebas efectivas de Docker, PostgreSQL, NATS JetStream, integración de aplicaciones y CI para las actividades de implementación correspondientes. Implementar únicamente con especificaciones, diseño y tareas autorizados.

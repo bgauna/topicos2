@@ -1,6 +1,6 @@
 # Índice de la bitácora de desarrollo
 
-**Regularización P-006.** Al concluir P-006, la bitácora contenía **8 archivos de entrada**, **9 interacciones numeradas** y **2 intercambios de apoyo** guardados en P-005.1, además de este índice y la plantilla. I-001 e I-001.1 incorporan dos entradas y dos interacciones numeradas adicionales. P-004 y P-004.1 comparten un archivo y un informe original consolidado. Consulta [EA-006](../requirements.md#ea-006), [AGENTS.md](../../AGENTS.md) y el [cierre](../preparation/closure.md).
+**Regularización P-006.** Al concluir P-006, la bitácora contenía **8 archivos de entrada**, **9 interacciones numeradas** y **2 intercambios de apoyo** guardados en P-005.1, además de este índice y la plantilla. I-001, I-001.1 e I-002 incorporan tres entradas e interacciones numeradas adicionales. P-004 y P-004.1 comparten un archivo y un informe original consolidado. Consulta [EA-006](../requirements.md#ea-006), [AGENTS.md](../../AGENTS.md) y el [cierre](../preparation/closure.md).
 
 | Interacción | Objetivo | Estado y evidencia documental | Prompt | Respuesta original | Revisión humana y pendientes | Commit que incorporó artefactos |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -15,8 +15,9 @@
 | [Apoyo a P-005.1 · Resultados](P-005.1.md#confirmación-de-versiones-por-los-responsables) | Comunicar las versiones y el listado de OpenSpec. | Comprobación manual informada y luego repetida en P-005.1. | Completo. | Recuperada de Codex. | El informe manual se conserva como evidencia. | Incorporado a la bitácora en P-006. |
 | [P-005.1](P-005.1.md) | Confirmar la preparación operativa básica. | [Entorno](../preparation/environment.md#p-0051--estado-vigente) confirmado. | Completo y cotejado. | Ya archivada y cotejada con Codex. | Resultados manuales de Briant + Fernando y comprobaciones de Codex diferenciados. | `09a2dca` |
 | [P-006](P-006.md) | Auditar y regularizar las bitácoras. | Auditoría realizada y aprobada retrospectivamente en I-001. EA-006 sigue parcialmente acreditado. | Completo. | Archivada con esta ejecución. | La revisión quedó pendiente al cerrar P-006. Briant + Fernando aprobaron la regularización en I-001. | `5a9fab4` incorporó los artefactos y `5f6b95b` integró el PR #2. Sin commit de ejecución. |
-| [I-001](I-001.md) | Formalizar el cierre y abrir el único change de Etapa I. | Bloque documental completo y `core-ticketing` creado con OpenSpec. 0/4 artefactos. | Completo. | Archivada en I-001. | Aprobaciones retrospectivas registradas. `proposal.md` pendiente de elaboración y revisión humana. | `1c62c08` incorporó el resultado parcial. Continúa en [I-001.1](I-001.1.md). |
-| [I-001.1](I-001.1.md) | Elaborar la propuesta del Core y continuar [I-001](I-001.md). | Propuesta reconocida por OpenSpec. 1/4 artefactos. | Completo. | Registrada en I-001.1. | Propuesta pendiente de revisión de Briant + Fernando. | Sin commit. |
+| [I-001](I-001.md) | Formalizar el cierre y abrir el único change de Etapa I. | Bloque documental completo y `core-ticketing` creado con OpenSpec. 0/4 artefactos. | Completo. | Archivada en I-001. | Estado original 0/4. Cierre aprobado después mediante AP-011 en [I-002](I-002.md). | `1c62c08` incorporó el resultado parcial. Continúa en [I-001.1](I-001.1.md). |
+| [I-001.1](I-001.1.md) | Elaborar la propuesta del Core y continuar [I-001](I-001.md). | Propuesta reconocida por OpenSpec. 1/4 artefactos. | Completo. | Registrada en I-001.1. | Propuesta y cierre aprobados mediante AP-009 a AP-011 en [I-002](I-002.md). | `62fa1df` incorporó la ejecución documentada. |
+| [I-002](I-002.md) | Elaborar las nueve especificaciones autorizadas del Core. | 2/4 artefactos y validación estricta correcta. | Completo. | Registrada en I-002. | Especificaciones pendientes de revisión y aprobación de Briant + Fernando. | Sin commit. |
 
 ## Aprobación retrospectiva y transición a Etapa I
 

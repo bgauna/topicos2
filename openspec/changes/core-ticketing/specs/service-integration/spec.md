@@ -1,0 +1,171 @@
+# Spec Delta
+
+## Purpose
+
+Esta capacidad establece los contratos entre servicios, la propiedad de los datos y la recuperación de operaciones ya confirmadas.
+
+## ADDED Requirements
+
+### Requirement: APIs funcionales del Core
+
+El Core SHALL ofrecer por Gateway APIs funcionales de identidad, gestión y publicación de eventos, inventario, reservas y compras. Las respuestas y efectos persistentes deberán corresponder al resultado de negocio de la operación.
+
+Trazabilidad — RNF-001, EA-004.
+
+#### Scenario: Recorrido integral por API
+
+- **GIVEN** un Core iniciado, un propietario autorizado, un Cliente y configuración de inventario válida.
+- **WHEN** se autentican los actores, se publica y habilita el evento, y el Cliente reserva y compra por API.
+- **THEN** el resultado observable y el estado persistido muestran la publicación y una compra con sus tickets conforme a los contratos.
+
+Criterios — CA-RNF-001-01, CA-EA-004-01.
+
+### Requirement: Propiedad y aislamiento de datos
+
+Identity, Catalog y Ticketing SHALL escribir solo sus datos propietarios, respectivamente identidad y roles, datos comerciales y propiedad del evento, e inventario, reservas y compras. Cada servicio persistente usa su propia base en una instancia PostgreSQL inicialmente compartida, sin escrituras directas ajenas ni relaciones físicas entre bases.
+
+Trazabilidad — RNF-004, RNF-014, DF-011, AMB-005, ADR-004.
+
+#### Scenario: Escrituras propietarias e inspección de aislamiento
+
+- **GIVEN** los servicios persistentes del Core configurados y operaciones válidas para cada propietario.
+- **WHEN** se realizan las escrituras y se inspeccionan sus bases, configuración y relaciones.
+- **THEN** cada escritura se realiza en la base propia y no hay escrituras ni relaciones físicas entre bases de servicios.
+
+Criterios — CA-RNF-014-01.
+
+### Requirement: Intercambios mediante contratos
+
+Los servicios SHALL usar contratos explícitos y fronteras autenticadas según corresponda. HTTP comunica interacciones síncronas y NATS JetStream los hechos asíncronos que requieren persistencia.
+
+Trazabilidad — RNF-005, AMB-005, ADR-005.
+
+#### Scenario: Interacción HTTP conforme al contrato
+
+- **GIVEN** dos componentes del Core y un intercambio HTTP válido, por ejemplo la coordinación de preparación de inventario.
+- **WHEN** el emisor autorizado ejecuta la interacción.
+- **THEN** el destino devuelve el resultado previsto en el contrato.
+
+Criterios — CA-RNF-005-01.
+
+#### Scenario: Interacción asíncrona conforme al contrato
+
+- **GIVEN** una operación confirmada con publicación prevista y un consumidor de integración.
+- **WHEN** se publica el hecho por JetStream.
+- **THEN** el consumidor de integración puede recibir y verificar el mensaje según el contrato.
+
+Criterios — CA-RNF-005-01.
+
+### Requirement: Atomicidad de confirmación y outbox
+
+Ticketing SHALL confirmar la compra, el efecto sobre inventario y su publicación pendiente en la misma transacción local de PostgreSQL mediante Transactional Outbox. Una reversión no deja la compra ni la publicación pendiente ni consume el inventario de esa operación.
+
+Trazabilidad — RNF-002, RNF-006, RNF-022, AMB-005, ADR-007, ADR-009.
+
+#### Scenario: Fallo previo al commit
+
+- **GIVEN** una confirmación con una publicación asociada y una reserva previa.
+- **WHEN** se fuerza un fallo antes del commit.
+- **THEN** no quedan compra confirmada, tickets ni evento pendiente del intento y el inventario no pasa a vendido.
+
+Criterios — CA-RNF-022-01.
+
+#### Scenario: Confirmación exitosa con intermediario caído
+
+- **GIVEN** una confirmación válida con NATS inaccesible.
+- **WHEN** PostgreSQL confirma la transacción.
+- **THEN** compra, efecto sobre inventario y evento pendiente quedan persistidos desde el mismo commit, y el fallo externo no revierte esa compra.
+
+Criterios — CA-RNF-006-02, CA-RNF-022-01.
+
+### Requirement: Recuperación sin efectos duplicados
+
+El Core SHALL recuperar publicaciones pendientes después del restablecimiento de NATS y registrar el despacho sin repetir la compra ni el consumo de inventario. Cuando la respuesta de compra se pierde, un reintento compatible reconoce la confirmación original conforme a ticket-purchases.
+
+Trazabilidad — RNF-006, RNF-022, RNF-003, AMB-004, AMB-005, ADR-008, ADR-009.
+
+#### Scenario: Recuperación de una publicación pendiente
+
+- **GIVEN** una compra confirmada con publicación pendiente por caída de NATS.
+- **WHEN** se restablece la conexión y el publicador recupera el pendiente.
+- **THEN** se publica por JetStream, queda constancia del despacho y se conserva un único efecto de negocio.
+
+Criterios — CA-RNF-006-03.
+
+#### Scenario: Pérdida de respuesta tras confirmar
+
+- **GIVEN** una compra confirmada cuyo servicio se interrumpe antes de entregar la respuesta.
+- **WHEN** se restablece el servicio y el Cliente repite una solicitud compatible.
+- **THEN** se reconoce la compra existente y se mantiene un único consumo de inventario.
+
+Criterios — CA-RNF-006-01.
+
+### Requirement: Integridad transaccional concurrente del Core
+
+Ticketing SHALL preservar en PostgreSQL las garantías de ticket-inventory, ticket-reservations y ticket-purchases durante operaciones concurrentes y ante fallos transaccionales locales.
+
+Trazabilidad — RNF-002, RN-001, RN-002, RN-003, RN-004, RN-009, AMB-005, OBS-001, OBS-002.
+
+#### Scenario: Operaciones concurrentes en PostgreSQL
+
+- **GIVEN** un asiento y una zona con cupo sobre PostgreSQL real.
+- **WHEN** se superponen reservas, confirmaciones y expiraciones del mismo inventario.
+- **THEN** permanecen la exclusividad, el límite de cupo, la unicidad de compra y liberación y el cómputo único del compromiso.
+
+Criterios — CA-RNF-002-01.
+
+### Requirement: Despliegue independiente compatible
+
+Cada servicio SHALL poder actualizar su despliegue de manera independiente mientras conserve la compatibilidad de sus contratos.
+
+Trazabilidad — RNF-008, ADR-001.
+
+#### Scenario: Actualización compatible de un servicio
+
+- **GIVEN** dos servicios del Core en ejecución y una actualización compatible del primero.
+- **WHEN** se despliega solo la actualización del primero.
+- **THEN** el otro conserva su despliegue y supera las comprobaciones de disponibilidad.
+
+Criterios — CA-RNF-008-01.
+
+### Requirement: Entorno local reproducible
+
+El Core SHALL ofrecer un entorno local reproducible con Docker Compose y prerrequisitos documentados.
+
+Trazabilidad — RNF-015, DF-012.
+
+#### Scenario: Inicio desde entorno limpio
+
+- **GIVEN** un entorno local limpio con los prerrequisitos documentados.
+- **WHEN** se inicia el Core mediante Docker Compose siguiendo la guía.
+- **THEN** los componentes necesarios quedan operativos y permiten repetir el recorrido documentado.
+
+Criterios — CA-RNF-015-01.
+
+### Requirement: Contratos publicados y mantenibilidad
+
+El Core SHALL documentar sus APIs HTTP en OpenAPI consultable por Swagger UI y mantener las comprobaciones aprobadas de ESLint y Prettier.
+
+Trazabilidad — RNF-016.
+
+#### Scenario: Contratos y controles verificables
+
+- **GIVEN** las APIs del Core y un cambio de código de prueba.
+- **WHEN** se consulta el contrato publicado y se ejecutan las comprobaciones con un control de infracción deliberado.
+- **THEN** las operaciones ejercitadas coinciden con sus contratos y las infracciones de control se detectan.
+
+Criterios — CA-RNF-016-01.
+
+### Requirement: Pruebas repetibles del Core
+
+El Core SHALL disponer de pruebas repetibles con datos controlados para reglas de negocio y recorridos HTTP exitosos y rechazados. Las garantías de integración que lo requieran se comprueban con PostgreSQL y NATS JetStream reales.
+
+Trazabilidad — RNF-017, EA-005, ADR-011.
+
+#### Scenario: Repetición de pruebas en entornos equivalentes
+
+- **GIVEN** las suites de unidad e integración del Core con datos de prueba conocidos.
+- **WHEN** se ejecutan según el procedimiento documentado en dos entornos equivalentes.
+- **THEN** la suite informa sus resultados, ejercita éxito y rechazo y produce resultados repetibles.
+
+Criterios — CA-RNF-017-01, CA-EA-005-01.
