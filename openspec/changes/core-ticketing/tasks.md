@@ -6,8 +6,8 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **G01 · Bloque A.** Workspaces y contratos. Precedencia técnica y de contratos: ninguna. Decisiones DT-I-001, DT-I-009, DT-I-013. Referencias RNF-016, RNF-017. Cierre del grupo: fundaciones reproducibles, configuración validada y CI inicial, con resultados registrados y revisión humana para integrar.
 
-- [ ] 1.1 Crear los manifiestos ESM de los workspaces aprobados, incluido `packages/contracts`, fijar Node según `.nvmrc` y generar el lockfile. Verificar `npm ci` desde checkout limpio y la resolución de cada workspace.
-- [ ] 1.2 Definir scripts raíz y la estructura inicial de contratos sin modelos compartidos. Verificar formato, lint y validación de configuración con un caso Zod válido y otro rechazado.
+- [x] 1.1 Crear los manifiestos ESM de los workspaces aprobados, incluido `packages/contracts`, fijar Node según `.nvmrc` y generar el lockfile. Verificar `npm ci` desde checkout limpio y la resolución de cada workspace.
+- [x] 1.2 Definir scripts raíz y la estructura inicial de contratos sin modelos compartidos. Verificar formato, lint y validación de configuración con un caso Zod válido y otro rechazado.
 - [ ] 1.3 Configurar CI inicial con Node fijado, `npm ci`, lint, formato, validación de la configuración disponible y OpenSpec 2.2.0. Registrar ejecución válida y fallo ante una infracción deliberada.
 
 ## 2. Entorno propietario y arranque
