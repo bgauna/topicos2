@@ -43,7 +43,7 @@ Se contrastaron identificadores y estados con los archivos, se verificaron los e
 
 ## Regularización de bitácoras · P-006
 
-Se recuperaron las respuestas finales de P-001, P-001.1, P-002, P-003 y P-005, y el informe consolidado de P-004 y P-004.1. P-005.1 ya tenía respuesta original y se cotejó con el chat del proyecto. Los resúmenes retrospectivos están identificados por separado. Sigue sin recuperarse una respuesta independiente de P-004 ni evidencia de una ejecución separada. Permanecen pendientes las revisiones humanas históricas que no constan, el modelo exacto y otros datos operativos históricos sin respaldo. La revisión final de la regularización corresponde a Briant + Fernando.
+Se recuperaron las respuestas finales de P-001, P-001.1, P-002, P-003 y P-005, y el informe consolidado de P-004 y P-004.1. P-005.1 ya tenía respuesta original y se cotejó con el chat del proyecto. Los resúmenes retrospectivos están identificados por separado. Sigue sin recuperarse una respuesta independiente de P-004 ni evidencia de una ejecución separada. Permanecen pendientes las revisiones humanas históricas que no constan, el modelo exacto y otros datos operativos históricos sin respaldo. Briant + Fernando aprobaron retrospectivamente la revisión final de esta regularización en I-001.
 
 Git registra la consolidación de la Fase 0 en el commit [7cfebcc](https://github.com/bgauna/topicos2/commit/7cfebcc2cb8a461037899038a7e8314abb850d6b) mediante el [PR #1](https://github.com/bgauna/topicos2/pull/1). El índice y las entradas distinguen los commits de incorporación y la fecha de la ejecución cuando se pudo recuperar. Se conservan los resultados operativos de P-005 y P-005.1.
 
