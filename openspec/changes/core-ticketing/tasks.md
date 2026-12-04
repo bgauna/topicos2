@@ -8,7 +8,7 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 - [x] 1.1 Crear los manifiestos ESM de los workspaces aprobados, incluido `packages/contracts`, fijar Node según `.nvmrc` y generar el lockfile. Verificar `npm ci` desde checkout limpio y la resolución de cada workspace.
 - [x] 1.2 Definir scripts raíz y la estructura inicial de contratos sin modelos compartidos. Verificar formato, lint y validación de configuración con un caso Zod válido y otro rechazado.
-- [ ] 1.3 Configurar CI inicial con Node fijado, `npm ci`, lint, formato, validación de la configuración disponible y OpenSpec 2.2.0. Registrar ejecución válida y fallo ante una infracción deliberada.
+- [x] 1.3 Configurar CI inicial con Node fijado, `npm ci`, lint, formato, validación de la configuración disponible y OpenSpec 2.2.0. Registrar ejecución válida y fallo ante una infracción deliberada.
 
 ## 2. Entorno propietario y arranque
 
