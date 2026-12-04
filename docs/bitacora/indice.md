@@ -21,7 +21,8 @@
 | [I-002.1](I-002.1.md) | Reconciliar REV-007 a REV-012 con la consigna y los ADR. | AP-015 a AP-020 registradas. Correcciones confirmadas y verificadas en 2/4. | Completo. | Aplicación y fase A originales archivadas. | Cierre técnico aprobado por AP-024. REV-013/014 tratados en [I-003](I-003.md). | `2d533b3` incorporó I-002.1. |
 | [I-003](I-003.md) | Diseñar técnicamente el Core. | 3/4, design válido y OBS abordados mediante propuesta. | Completo. | Registrada. | Cierre aprobado por AP-040 en [I-004](I-004.md). | `a6b5f16` incorporó I-003. |
 | [I-003.1](I-003.1.md) | Consolidar PN-I-001 a PN-I-005 y corregir la auditoría de I-003. | AP-027 a AP-034 y PRE-001 a PRE-006 documentadas. 3/4, validación estricta correcta. | Completo. | Ambas fases y confirmación archivadas. | Cierre aprobado por AP-040 en [I-004](I-004.md). | `1dcbd1e` incorporó I-003.1. |
-| [I-004](I-004.md) | Precisar el diseño y planificar tareas por fases. | 4/4, 23 grupos, 0/56 tareas. REV-026 regularizada. | Completo. | A/B/C archivadas. | Tasks pendiente de revisión de Briant + Fernando. | Sin commit. |
+| [I-004](I-004.md) | Precisar el diseño y planificar tareas por fases. | 4/4, 23 grupos, 0/56 tareas. REV-026 regularizada. | Completo. | A/B/C archivadas. | `tasks.md` pendiente de revisión definitiva de Briant + Fernando. | Sin commit de ejecución. Incorporación posterior en `78b2a63`. |
+| [I-005](I-005.md) | Auditar y reconciliar la planificación del Core. | REV-027 a REV-035 tratadas documentalmente. REV-036 y REV-037 incorporadas. OpenSpec 4/4, 0/56, validación estricta satisfactoria. | Completo. | Auditoría, propuesta, confirmación y resultados registrados. | Confirmación concreta recibida. Revisión definitiva pendiente de Briant + Fernando. | Sin commit de ejecución. |
 
 ## Aprobación retrospectiva y transición a Etapa I
 

@@ -6,20 +6,20 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 
 ## Matriz de seguimiento
 
-| Control | Título | Etapa | ADR | Estado |
-| --- | --- | --- | --- | --- |
-| [OBS-001](#obs-001) | Orden y estrategia de bloqueos | I | [ADR-007](adr/ADR-007.md), [ADR-011](adr/ADR-011.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-002](#obs-002) | Tiempo efectivo de vencimiento | I | [ADR-007](adr/ADR-007.md), [ADR-011](adr/ADR-011.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-003](#obs-003) | Idempotencia en procesamiento | I | [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md), [ADR-009](adr/ADR-009.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-004](#obs-004) | Precio de reserva y precio histórico | I | [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-005](#obs-005) | JWT y vigencia de privilegios | I | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-006](#obs-006) | Cancelación de eventos | I | [ADR-001](adr/ADR-001.md), [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-007](#obs-007) | Inicialización y recuperación de proyecciones | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-008](#obs-008) | Carreras de invalidación de caché | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-009](#obs-009) | Procesamiento asíncrono de solicitudes | III | [ADR-005](adr/ADR-005.md), [ADR-007](adr/ADR-007.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-010](#obs-010) | Alcance y vigencia del turno | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-007](adr/ADR-007.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-011](#obs-011) | Autenticación y reconexión SSE | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md), [ADR-012](adr/ADR-012.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
-| [OBS-012](#obs-012) | Solicitudes de devolución duplicadas | III | [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md), [ADR-009](adr/ADR-009.md) | Pendiente de resolución en el diseño de la etapa correspondiente |
+| Control | Título | Etapa | ADR | Diseño | Implementación | Evidencia operativa |
+| --- | --- | --- | --- | --- | --- | --- |
+| [OBS-001](#obs-001) | Orden y estrategia de bloqueos | I | [ADR-007](adr/ADR-007.md), [ADR-011](adr/ADR-011.md) | Aprobado | Pendiente | Pendiente |
+| [OBS-002](#obs-002) | Tiempo efectivo de vencimiento | I | [ADR-007](adr/ADR-007.md), [ADR-011](adr/ADR-011.md) | Aprobado | Pendiente | Pendiente |
+| [OBS-003](#obs-003) | Idempotencia en procesamiento | I | [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md), [ADR-009](adr/ADR-009.md) | Aprobado | Pendiente | Pendiente |
+| [OBS-004](#obs-004) | Precio de reserva y precio histórico | I | [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md) | Aprobado | Pendiente | Pendiente |
+| [OBS-005](#obs-005) | JWT y vigencia de privilegios | I | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md) | Aprobado | Pendiente | Pendiente |
+| [OBS-006](#obs-006) | Cancelación de eventos | I | [ADR-001](adr/ADR-001.md), [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md) | Aprobado | Pendiente | Pendiente |
+| [OBS-007](#obs-007) | Inicialización y recuperación de proyecciones | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Diferido a II | Pendiente | Pendiente |
+| [OBS-008](#obs-008) | Carreras de invalidación de caché | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Diferido a II | Pendiente | Pendiente |
+| [OBS-009](#obs-009) | Procesamiento asíncrono de solicitudes | III | [ADR-005](adr/ADR-005.md), [ADR-007](adr/ADR-007.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Diferido a III | Pendiente | Pendiente |
+| [OBS-010](#obs-010) | Alcance y vigencia del turno | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-007](adr/ADR-007.md) | Diferido a III | Pendiente | Pendiente |
+| [OBS-011](#obs-011) | Autenticación y reconexión SSE | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md), [ADR-012](adr/ADR-012.md) | Diferido a III | Pendiente | Pendiente |
+| [OBS-012](#obs-012) | Solicitudes de devolución duplicadas | III | [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md), [ADR-009](adr/ADR-009.md) | Diferido a III | Pendiente | Pendiente |
 
 ## Etapa I
 
@@ -33,7 +33,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-007](adr/ADR-007.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Precisar modos de bloqueo de PostgreSQL, nivel de aislamiento, orden de adquisición por recurso, condiciones de actualización y tratamiento de deadlocks, incluido el reintento seguro cuando corresponda.
 - **Evidencia esperada.** Diseño con matriz de transacciones y bloqueos. Pruebas concurrentes contra PostgreSQL real para el último asiento, el último cupo y conflictos de bloqueo. Referencias: CA-RF-012-01, CA-RF-013-01, CA-RNF-002-01 y CA-RNF-002-02.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Aprobado. DT-I-003. G07/G10/G12/G14 y REV-030. Guardas y restricciones, PostgreSQL real, abortos, rollback y reintento bajo presupuesto. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ### OBS-002
 
@@ -45,7 +47,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-007](adr/ADR-007.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Evaluar la vigencia con el tiempo efectivo de PostgreSQL después de adquirir los bloqueos aplicables. Especificar el instante de decisión y el resultado de la carrera entre confirmación y vencimiento. Un timestamp congelado al iniciar la transacción es insuficiente.
 - **Evidencia esperada.** Secuencias y pruebas con esperas controladas en PostgreSQL real. Cubrir los dos órdenes de la carrera, una confirmación que llega al límite y una única reposición ante expiración repetida. Referencias: CA-RF-009-01, CA-RF-009-02 y CA-RF-009-04.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Aprobado. DT-I-004. G10/G11/G14. Tiempo efectivo después de guardas, ambos órdenes de carrera, límite y liberación única. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ### OBS-003
 
@@ -57,7 +61,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md), [ADR-009](adr/ADR-009.md).
 - **Aspecto que debe concretarse.** Definir estados en curso, recuperación tras interrupciones, plazos o criterios de recuperación y respuestas observables. Diferenciar repetición por transporte, operación completada y nuevo intento de pago. Preservar la unicidad persistente por reserva.
 - **Evidencia esperada.** Contrato de estados y pruebas con interrupción durante el procesamiento, pérdida de respuesta después del commit, misma clave en paralelo y nuevo pago tras rechazo. Referencias: CA-RF-011-02, CA-RF-014-01 a CA-RF-014-06.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Aprobado. DT-I-005 y REV-022. G12/G19. Unicidad por reserva, resultado idempotente, repetición y recuperación tras recarga. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ### OBS-004
 
@@ -69,7 +75,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md).
 - **Aspecto que debe concretarse.** Definir cuándo se determina y congela el precio de la reserva y qué ocurre cuando el precio cambia antes de confirmar. Conservar importe, moneda y precio de línea históricos. Los cambios posteriores de precio mantienen intactas las compras confirmadas.
 - **Evidencia esperada.** Decisión de precio documentada y recorrido con cambios antes y después de confirmar. Verificar el historial y reutilizar el precio original para el reintegro simulado al incorporar III. Referencias: CA-RF-010-01 y CA-RF-017-01.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Aprobado. DT-I-006, PN-I-001 y AP-038. G07/G10/G12. Exactitud, mínimo y precio congelado e histórico, cuyo importe se reutiliza para la devolución de III. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ### OBS-005
 
@@ -81,7 +89,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md).
 - **Aspecto que debe concretarse.** Definir duración del JWT, tratamiento de cuentas deshabilitadas y cambios de rol, verificación de privilegios vigentes y comportamiento ante indisponibilidad de Identity. El backend valida permisos por rol y recurso con independencia de las vistas.
 - **Evidencia esperada.** Contrato de autorización y pruebas HTTP con JWT anterior a un cambio de rol, cuenta deshabilitada, falla de Identity y acceso directo sin permiso. Referencias: CA-RF-003-01 a CA-RF-003-03, CA-RF-004-02 y CA-RF-023-01.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Aprobado. DT-I-007, PN-I-003, REV-023 y REV-028. G04/G05/G08 para privilegios vigentes y reanudación durable. G06/G08/G10/G12/G15 para autorización con recursos persistidos. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ### OBS-006
 
@@ -93,7 +103,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-001](adr/ADR-001.md), [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md).
 - **Aspecto que debe concretarse.** Definir y obtener la aprobación humana de la política de cancelación con ventas confirmadas antes de habilitar dicha operación. Precisar el cierre efectivo, los efectos autorizados y la conservación del historial. Cancelar por sí solo conserva el inventario vendido y los registros históricos.
 - **Evidencia esperada.** Política aprobada y escenarios de cierre concurrente y cancelación con ventas, que comprueben rechazo o efectos expresamente autorizados, sin reposiciones automáticas. Referencias: AMB-002, CA-RF-005-02 y CA-RF-026-02.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Aprobado. DT-I-008, PN-I-004, PN-I-005 y REV-024. G08/G14. Cierre y reapertura con protección de compromisos y rechazo durable de cancelación con ventas confirmadas. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ## Etapa II
 
@@ -107,7 +119,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Definir inicialización con datos previos, punto de corte y reconciliación con la fuente autorizada. Precisar retención, replay, reentregas, deduplicación y reconstrucción. La retención de NATS es acotada por la configuración que se acuerde.
 - **Evidencia esperada.** Recorrido desde una base vacía con compras previas y mensajes fuera de la retención. Interrumpir, reconstruir y reconciliar sin duplicados. Referencias: CA-RNF-007-01, CA-RNF-007-02 y CA-RNF-022-02.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Diferido a II.
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ### OBS-008
 
@@ -119,7 +133,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Definir cómo impedir o acotar la repoblación obsoleta. Cubrir escrituras concurrentes, invalidaciones fuera de orden y degradación ante caída de Redis. PostgreSQL conserva la autoridad para reservar y confirmar.
 - **Evidencia esperada.** Pruebas con actualización entre lectura y repoblación, invalidaciones reordenadas, Redis caído y compra con caché desactualizada. Comprobar los límites acordados. Referencias: CA-RNF-010-01, CA-RNF-010-03, CA-RNF-018-01 y CA-RNF-018-02.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Diferido a II.
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ## Etapa III
 
@@ -133,7 +149,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-005](adr/ADR-005.md), [ADR-007](adr/ADR-007.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Definir el transporte persistente de solicitudes de trabajo de venta y distinguirlo de los eventos de dominio. Especificar confirmaciones, reintentos, recuperación, backpressure y garantías de orden con varios consumidores. Conservar la distinción entre FIFO de turnos y procesamiento ordenado.
 - **Evidencia esperada.** Contrato de trabajo y pruebas de persistencia, reentrega, caída de consumidor, saturación y secuencias observables con varios consumidores. Referencias: CA-RF-021-01, CA-RF-021-03 y CA-RNF-011-01.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Diferido a III.
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ### OBS-010
 
@@ -145,7 +163,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-007](adr/ADR-007.md).
 - **Aspecto que debe concretarse.** Definir si un turno autoriza una o varias reservas o compras. Vincularlo con cliente, evento, vigencia y contexto de alta demanda. En diseño, precisar reuso, expiración y comprobación en las APIs propietarias de reserva y confirmación.
 - **Evidencia esperada.** Contrato de turno y pruebas directas de API con turno ausente, ajeno, expirado o fuera de su alcance. Comprobar la concurrencia y la transición de activación. Referencias: CA-RF-020-04 y CA-RF-021-02.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Diferido a III.
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ### OBS-011
 
@@ -157,7 +177,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md), [ADR-012](adr/ADR-012.md).
 - **Aspecto que debe concretarse.** Definir autenticación de SSE desde Vue, protección de credenciales fuera de URLs, expiración de identidad, autorización al reconectar y recuperación de la posición actual.
 - **Evidencia esperada.** Contrato de conexión y pruebas con expiración, reconexión tras cambios de posición y revisión de URLs y logs de apertura y cierre. Referencias: CA-RF-022-01, CA-RF-022-02, CA-RNF-009-02 y CA-RNF-013-01.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Diferido a III.
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
 
 ### OBS-012
 
@@ -169,4 +191,6 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md), [ADR-009](adr/ADR-009.md).
 - **Aspecto que debe concretarse.** Definir cómo impedir solicitudes pendientes duplicadas o incompatibles para el mismo ticket y qué resultado ve el Cliente al repetir. Especificar la guarda para aprobaciones concurrentes y la unicidad del reintegro y de la reposición.
 - **Evidencia esperada.** Pruebas concurrentes para solicitudes sobre un mismo ticket y aprobaciones repetidas. Comprobar un único reintegro y una única reposición, junto con validez del historial. Referencias: CA-RF-015-01, CA-RF-017-01 y CA-RF-017-02.
-- **Estado.** Pendiente de resolución en el diseño de la etapa correspondiente.
+- **Estado del diseño.** Diferido a III.
+- **Implementación.** Pendiente.
+- **Evidencia operativa.** Pendiente.
