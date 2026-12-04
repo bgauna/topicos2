@@ -134,6 +134,38 @@ Cada etapa corresponde a un único change. Consulta el flujo y las [skills y com
 - Cada entrada incluye identificador, fecha, fase, etapa, objetivo, prompt completo, respuesta, artefactos, decisiones, observaciones, verificación humana, pruebas y resultados cuando correspondan, correcciones, prompts relacionados y commit cuando exista.
 - Registra solo resultados y aprobaciones con evidencia. Las entradas históricas conservan sus resultados originales.
 
+### Protocolo obligatorio de cierre de bitácora
+
+El agente debe aplicar estas instrucciones en cada interacción relevante, aunque el prompt particular no repita la obligación de registrar la bitácora, siempre que las escrituras documentales estén dentro del alcance autorizado.
+
+1. Al iniciar una interacción relevante, consultar la entrada anterior y el índice para identificar respuestas originales, aprobaciones, comandos, resultados y referencias Git pendientes.
+
+2. Incorporar las respuestas originales anteriores cuando estén disponibles en la conversación y exista autorización de escritura. No inventar transcripciones.
+
+3. Durante la ejecución, conservar el prompt original, las decisiones, los archivos afectados, los comandos, códigos de salida, pruebas, resultados reales, riesgos y limitaciones.
+
+4. Antes de emitir la respuesta final, actualizar la entrada correspondiente y el índice de bitácora.
+
+5. Si la respuesta final todavía no puede incorporarse literalmente, identificar expresamente el mensaje pendiente. Incorporarlo durante la siguiente interacción relevante autorizada.
+
+6. Antes de publicar cambios, comprobar la concordancia entre bitácora, tareas OpenSpec, archivos afectados y estado Git.
+
+7. Después de un commit, push o merge autorizado, registrar las referencias reales disponibles: SHA, rama, PR, resultado y estado de verificaciones. Diferenciar commits de implementación, documentación e integración.
+
+8. No generar ciclos infinitos de commits para registrar el SHA del último commit documental. Incorporar anotaciones posteriores junto con el siguiente trabajo autorizado.
+
+9. Distinguir pendientes documentales, verificaciones operativas no ejecutadas y aprobaciones humanas pendientes.
+
+10. Las auditorías expresamente de solo lectura no autorizan escrituras. Informar sus hallazgos para incorporarlos durante una interacción posterior autorizada.
+
+11. El protocolo no autoriza operaciones Git, ampliaciones de alcance ni modificaciones de artefactos protegidos.
+
+12. No afirmar que existe automatización de captura de conversaciones cuando el registro depende de instrucciones aplicadas por el agente.
+
+El agente es responsable de aplicar este control de cierre durante cada interacción autorizada.
+
+Briant + Fernando son responsables de revisar la evidencia y autorizar las operaciones correspondientes.
+
 ## Protocolo de ejecución e informe
 
 **Antes.** Lee las instrucciones aplicables, delimita el objetivo, consulta requisitos, ADR, OBS y change relacionados, inspecciona Git e identifica restricciones, dependencias y decisiones bloqueantes.
