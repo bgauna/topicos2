@@ -1,0 +1,41 @@
+{
+  "name": "ticketera-virtual",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.22.3"
+  },
+  "workspaces": [
+    "apps/api-gateway",
+    "apps/web",
+    "services/identity",
+    "services/catalog",
+    "services/ticketing",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "format:check": "prettier --check package.json package-lock.json eslint.config.js .prettierrc.json apps services packages .github/workflows/ci.yml",
+    "config:check": "npm run config:check --workspace @ticketera/contracts",
+    "test": "vitest run",
+    "openspec:check": "openspec validate core-ticketing --type change --strict --no-interactive"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.2.0",
+    "eslint": "10.16.0",
+    "prettier": "3.10.2",
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "@fission-ai/openspec": {
+      "cross-spawn": "7.1.2",
+      "skills": {
+        "tar": "8.0.2"
+      }
+    },
+    "vitest": {
+      "vite": "7.3.8"
+    }
+  }
+}
