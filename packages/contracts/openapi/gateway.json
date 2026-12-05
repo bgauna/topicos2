@@ -1,0 +1,864 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API pública del Gateway",
+    "version": "0.1.0",
+    "description": "Operaciones públicas de Identity y liveness. Los contratos internos se aplican en el servicio receptor."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3000",
+      "description": "Gateway local"
+    }
+  ],
+  "paths": {
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "gatewayRegisterClient",
+        "summary": "Crear una cuenta Cliente",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              },
+              "examples": {
+                "sample": {
+                  "value": {
+                    "email": "client@example.invalid",
+                    "password": "ejemplo-sintetico"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cuenta Cliente creada.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registration"
+                },
+                "examples": {
+                  "sample": {
+                    "value": {
+                      "id": "9635d9e3-478d-4f09-9753-324f11bcdddd",
+                      "role": "CLIENT"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_INPUT": {
+                    "value": {
+                      "code": "INVALID_INPUT",
+                      "message": "La entrada no cumple el contrato.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "MALFORMED_JSON": {
+                    "value": {
+                      "code": "MALFORMED_JSON",
+                      "message": "El cuerpo JSON es inválido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "UNSUPPORTED_BODY": {
+                    "value": {
+                      "code": "UNSUPPORTED_BODY",
+                      "message": "El formato del cuerpo no está admitido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con un estado persistido.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "CONFLICT": {
+                    "value": {
+                      "code": "CONFLICT",
+                      "message": "La operación entra en conflicto con el estado actual.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo supera 16 KiB.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "BODY_TOO_LARGE": {
+                    "value": {
+                      "code": "BODY_TOO_LARGE",
+                      "message": "El cuerpo supera el tamaño permitido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error inesperado.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "code": "INTERNAL_ERROR",
+                      "message": "No se pudo completar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Fuente autoritativa no disponible.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "DEPENDENCY_UNAVAILABLE": {
+                    "value": {
+                      "code": "DEPENDENCY_UNAVAILABLE",
+                      "message": "Una dependencia no está disponible.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Resultado de escritura sin confirmar.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RESULT_UNKNOWN": {
+                    "value": {
+                      "code": "RESULT_UNKNOWN",
+                      "message": "No se pudo confirmar el resultado de la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "gatewayLoginIdentity",
+        "summary": "Emitir un JWT de acceso",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              },
+              "examples": {
+                "sample": {
+                  "value": {
+                    "email": "client@example.invalid",
+                    "password": "ejemplo-sintetico"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JWT firmado con RS256.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Login"
+                },
+                "examples": {
+                  "sample": {
+                    "value": {
+                      "token": "ejemplo.sin.firma",
+                      "expires_at": "2026-01-01T12:15:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_INPUT": {
+                    "value": {
+                      "code": "INVALID_INPUT",
+                      "message": "La entrada no cumple el contrato.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "MALFORMED_JSON": {
+                    "value": {
+                      "code": "MALFORMED_JSON",
+                      "message": "El cuerpo JSON es inválido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "UNSUPPORTED_BODY": {
+                    "value": {
+                      "code": "UNSUPPORTED_BODY",
+                      "message": "El formato del cuerpo no está admitido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticación fallida.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "No se pudo autenticar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo supera 16 KiB.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "BODY_TOO_LARGE": {
+                    "value": {
+                      "code": "BODY_TOO_LARGE",
+                      "message": "El cuerpo supera el tamaño permitido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error inesperado.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "code": "INTERNAL_ERROR",
+                      "message": "No se pudo completar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Fuente autoritativa no disponible.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "DEPENDENCY_UNAVAILABLE": {
+                    "value": {
+                      "code": "DEPENDENCY_UNAVAILABLE",
+                      "message": "Una dependencia no está disponible.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Resultado de la operación sin confirmar.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RESULT_UNKNOWN": {
+                    "value": {
+                      "code": "RESULT_UNKNOWN",
+                      "message": "No se pudo confirmar el resultado de la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}/role": {
+      "patch": {
+        "operationId": "gatewayPromoteClient",
+        "summary": "Promover un Cliente a Event Owner",
+        "description": "Requiere rol ADMIN vigente. La operación equivalente repetida devuelve el mismo estado persistido.",
+        "security": [
+          {
+            "UserJwt": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UserId"
+            },
+            "example": "9635d9e3-478d-4f09-9753-324f11bcdddd"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Promotion"
+              },
+              "examples": {
+                "sample": {
+                  "value": {
+                    "role": "EVENT_OWNER"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado de la promoción.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Authorization"
+                },
+                "examples": {
+                  "sample": {
+                    "value": {
+                      "id": "9635d9e3-478d-4f09-9753-324f11bcdddd",
+                      "role": "EVENT_OWNER",
+                      "enabled": true,
+                      "auth_version": "2"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_INPUT": {
+                    "value": {
+                      "code": "INVALID_INPUT",
+                      "message": "La entrada no cumple el contrato.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "MALFORMED_JSON": {
+                    "value": {
+                      "code": "MALFORMED_JSON",
+                      "message": "El cuerpo JSON es inválido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "UNSUPPORTED_BODY": {
+                    "value": {
+                      "code": "UNSUPPORTED_BODY",
+                      "message": "El formato del cuerpo no está admitido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticación fallida o versión de sesión obsoleta.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "No se pudo autenticar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "AUTH_VERSION_STALE": {
+                    "value": {
+                      "code": "AUTH_VERSION_STALE",
+                      "message": "La sesión requiere iniciar sesión nuevamente.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operación denegada.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "value": {
+                      "code": "FORBIDDEN",
+                      "message": "La operación no está autorizada.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Identidad sin recurso visible.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "code": "NOT_FOUND",
+                      "message": "El recurso solicitado no está disponible.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto con un estado persistido.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "CONFLICT": {
+                    "value": {
+                      "code": "CONFLICT",
+                      "message": "La operación entra en conflicto con el estado actual.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El cuerpo supera 16 KiB.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "BODY_TOO_LARGE": {
+                    "value": {
+                      "code": "BODY_TOO_LARGE",
+                      "message": "El cuerpo supera el tamaño permitido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error inesperado.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "code": "INTERNAL_ERROR",
+                      "message": "No se pudo completar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Fuente autoritativa no disponible.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "DEPENDENCY_UNAVAILABLE": {
+                    "value": {
+                      "code": "DEPENDENCY_UNAVAILABLE",
+                      "message": "Una dependencia no está disponible.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Resultado de escritura sin confirmar.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RESULT_UNKNOWN": {
+                    "value": {
+                      "code": "RESULT_UNKNOWN",
+                      "message": "No se pudo confirmar el resultado de la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/live": {
+      "$ref": "./core-liveness.json#/paths/~1health~1live"
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "UserJwt": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "headers": {
+      "RequestId": {
+        "description": "UUID local de la solicitud.",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/TraceId"
+        },
+        "example": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+      },
+      "CorrelationId": {
+        "description": "UUID de correlación.",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/TraceId"
+        },
+        "example": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+      }
+    },
+    "schemas": {
+      "UserId": {
+        "$ref": "./identity.json#/components/schemas/UserId"
+      },
+      "Credentials": {
+        "$ref": "./identity.json#/components/schemas/Credentials"
+      },
+      "Promotion": {
+        "$ref": "./identity.json#/components/schemas/Promotion"
+      },
+      "Registration": {
+        "$ref": "./identity.json#/components/schemas/Registration"
+      },
+      "Login": {
+        "$ref": "./identity.json#/components/schemas/Login"
+      },
+      "Authorization": {
+        "$ref": "./identity.json#/components/schemas/Authorization"
+      },
+      "Error": {
+        "$ref": "./identity.json#/components/schemas/Error"
+      },
+      "TraceId": {
+        "$ref": "./identity.json#/components/schemas/TraceId"
+      }
+    }
+  }
+}

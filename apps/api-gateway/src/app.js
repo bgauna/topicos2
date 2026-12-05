@@ -1,5 +1,49 @@
-import { createLivenessApp } from '@ticketera/contracts/liveness';
+import {
+  createLivenessApp,
+  livenessRoute,
+} from '@ticketera/contracts/liveness';
+import { createHttpApp } from '@ticketera/contracts/http';
+import { createJwtVerifier } from '@ticketera/contracts/jwt';
+import { createInternalClient } from '@ticketera/contracts/transport';
+import { userBearer } from '@ticketera/contracts/trust';
+import { gatewayRoutes } from './routes.js';
 
-export function createApp(options) {
-  return createLivenessApp('api-gateway', options);
+export function createApp({ config, destination, clock, now } = {}) {
+  if (config === undefined)
+    return createLivenessApp('api-gateway', { destination, clock });
+  const verify = createJwtVerifier(config.jwt, now);
+  const call = createInternalClient({
+    origin: config.identityOrigin,
+    credential: config.credential,
+  });
+  const routes = gatewayRoutes.map((operation) => ({
+    ...operation,
+    budget: true,
+    authenticate: operation.protected
+      ? async (request) => {
+          const token = userBearer(request);
+          await verify(token);
+          return token;
+        }
+      : undefined,
+    handle: async ({ body, params }, trace, token, budget, onSend) => ({
+      status: operation.status,
+      body: await call(operation, {
+        path: params
+          ? operation.path.replace(':id', params.id)
+          : operation.path,
+        body,
+        token,
+        budget,
+        onSend,
+        correlationId: trace.correlationId,
+      }),
+    }),
+  }));
+  return createHttpApp({
+    service: 'api-gateway',
+    destination,
+    clock,
+    routes: [livenessRoute, ...routes],
+  });
 }

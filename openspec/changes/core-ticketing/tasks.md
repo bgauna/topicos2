@@ -40,9 +40,9 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **G05 · Bloque E.** Gateway y servicios. Precedencia técnica y de contratos: G03, G04. Decisiones DT-I-007, DT-I-009, DT-I-011. Referencias RF-003, RN-007, RNF-005, RNF-006, OBS-005, REV-023. Cierre del grupo: evidencia de Supertest e integración HTTP, resultados registrados y revisión humana para integrar.
 
-- [ ] 5.1 Implementar enrutamiento, verificación JWT, descarte de cabeceras no confiables y propagación correlacionada; probar cabeceras falsas y rutas internas no expuestas.
-- [ ] 5.2 Autenticar servicio y ACL por operación, con autorización fresca y fallo seguro ante Identity caído. Probar en rutas controladas acceso directo, credencial inválida, cuenta deshabilitada, rol obsoleto, fallo seguro de Identity y denegación por rol y titularidad con recursos de prueba.
-- [ ] 5.3 Aplicar presupuesto temporal y reconsulta/reenvío permitido para operaciones identificadas; verificar timeout incierto, error sanitizado y ausencia de reintento de escrituras no seguras.
+- [x] 5.1 Implementar enrutamiento, verificación JWT, descarte de cabeceras no confiables y propagación correlacionada; probar cabeceras falsas y rutas internas no expuestas.
+- [x] 5.2 Autenticar servicio y ACL por operación, con autorización fresca y fallo seguro ante Identity caído. Probar en rutas controladas acceso directo, credencial inválida, cuenta deshabilitada, rol obsoleto, fallo seguro de Identity y denegación por rol y titularidad con recursos de prueba.
+- [x] 5.3 Aplicar presupuesto temporal y reconsulta/reenvío permitido para operaciones identificadas; verificar timeout incierto, error sanitizado y ausencia de reintento de escrituras no seguras.
 
 ## 6. Modelo comercial y outbox de Catalog
 

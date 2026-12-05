@@ -14,6 +14,10 @@ import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
+  httpErrorSchema,
+  internalHttpErrorSchema,
+} from '../src/http-contract.js';
+import {
   authorizationSchema,
   credentialsSchema,
   identityPaths,
@@ -48,7 +52,7 @@ describe('OpenAPI de Identity', () => {
   it('expone solo las operaciones de Identity y protege los contratos internos y de Admin', () => {
     expect(Object.keys(document.paths)).toEqual(mappings.map(([path]) => path));
     expect(document.paths[mappings[2][0]].patch.security).toEqual([
-      { UserJwt: [] },
+      { UserJwt: [], ServiceId: [], ServiceToken: [] },
     ]);
     expect(document.paths[mappings[3][0]].get.security).toEqual([
       { ServiceId: [], ServiceToken: [] },
@@ -71,6 +75,27 @@ describe('OpenAPI de Identity', () => {
       expect(
         formats[name].safeParse(content.examples.sample.value).success,
       ).toBe(true);
+    }
+  });
+
+  it('declara el rechazo de servicio sin incorporarlo al esquema público de error', () => {
+    const service = z.fromJSONSchema(
+      document.components.schemas.ServiceForbidden,
+    );
+    const common = z.fromJSONSchema(document.components.schemas.Error);
+    for (const [path, method] of mappings) {
+      const content =
+        document.paths[path][method].responses['403'].content[
+          'application/json'
+        ];
+      const example = content.examples.SERVICE_FORBIDDEN.value;
+      expect(service.safeParse(example).success).toBe(true);
+      expect(internalHttpErrorSchema.safeParse(example).success).toBe(true);
+      expect(common.safeParse(example).success).toBe(false);
+      expect(httpErrorSchema.safeParse(example).success).toBe(false);
+      expect(Object.hasOwn(content.examples, 'FORBIDDEN')).toBe(
+        method === 'patch',
+      );
     }
   });
 

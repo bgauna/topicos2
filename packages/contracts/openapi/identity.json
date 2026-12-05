@@ -3,7 +3,7 @@
   "info": {
     "title": "Fronteras del servicio Identity",
     "version": "0.1.0",
-    "description": "Operaciones de Identity montadas localmente. Las rutas internas requieren credenciales de servicio y no son parte de la API del Gateway."
+    "description": "Operaciones propietarias de Identity. El acceso desde otro proceso requiere credencial de servicio. El Gateway publica su propio contrato."
   },
   "servers": [
     {
@@ -16,7 +16,12 @@
       "post": {
         "operationId": "registerClient",
         "summary": "Crear una cuenta Cliente",
-        "security": [],
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -96,6 +101,60 @@
                     "value": {
                       "code": "UNSUPPORTED_BODY",
                       "message": "El formato del cuerpo no está admitido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credencial interna inválida.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "No se pudo autenticar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Servicio autenticado sin permiso en la ACL.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceForbidden"
+                },
+                "examples": {
+                  "SERVICE_FORBIDDEN": {
+                    "value": {
+                      "code": "SERVICE_FORBIDDEN",
+                      "message": "El servicio no está autorizado para la operación.",
                       "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
                     }
                   }
@@ -210,6 +269,33 @@
                 }
               }
             }
+          },
+          "504": {
+            "description": "Resultado de escritura sin confirmar.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RESULT_UNKNOWN": {
+                    "value": {
+                      "code": "RESULT_UNKNOWN",
+                      "message": "No se pudo confirmar el resultado de la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -218,7 +304,12 @@
       "post": {
         "operationId": "loginIdentity",
         "summary": "Emitir un JWT de acceso",
-        "security": [],
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -332,6 +423,33 @@
               }
             }
           },
+          "403": {
+            "description": "Servicio autenticado sin permiso en la ACL.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceForbidden"
+                },
+                "examples": {
+                  "SERVICE_FORBIDDEN": {
+                    "value": {
+                      "code": "SERVICE_FORBIDDEN",
+                      "message": "El servicio no está autorizado para la operación.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "413": {
             "description": "El cuerpo supera 16 KiB.",
             "headers": {
@@ -423,6 +541,8 @@
         "description": "Requiere rol ADMIN vigente. La operación equivalente repetida devuelve el mismo estado persistido.",
         "security": [
           {
+            "ServiceId": [],
+            "ServiceToken": [],
             "UserJwt": []
           }
         ],
@@ -559,7 +679,7 @@
             }
           },
           "403": {
-            "description": "Operación denegada.",
+            "description": "Servicio sin permiso en la ACL o usuario sin privilegios.",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/RequestId"
@@ -571,13 +691,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ServiceForbidden"
+                    }
+                  ]
                 },
                 "examples": {
                   "FORBIDDEN": {
                     "value": {
                       "code": "FORBIDDEN",
                       "message": "La operación no está autorizada.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "SERVICE_FORBIDDEN": {
+                    "value": {
+                      "code": "SERVICE_FORBIDDEN",
+                      "message": "El servicio no está autorizado para la operación.",
                       "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
                     }
                   }
@@ -719,6 +853,33 @@
                 }
               }
             }
+          },
+          "504": {
+            "description": "Resultado de escritura sin confirmar.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RESULT_UNKNOWN": {
+                    "value": {
+                      "code": "RESULT_UNKNOWN",
+                      "message": "No se pudo confirmar el resultado de la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -829,7 +990,7 @@
             }
           },
           "403": {
-            "description": "Operación denegada.",
+            "description": "Servicio autenticado sin permiso en la ACL.",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/RequestId"
@@ -841,13 +1002,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ServiceForbidden"
                 },
                 "examples": {
-                  "FORBIDDEN": {
+                  "SERVICE_FORBIDDEN": {
                     "value": {
-                      "code": "FORBIDDEN",
-                      "message": "La operación no está autorizada.",
+                      "code": "SERVICE_FORBIDDEN",
+                      "message": "El servicio no está autorizado para la operación.",
                       "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
                     }
                   }
@@ -1107,6 +1268,26 @@
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+      },
+      "ServiceForbidden": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "SERVICE_FORBIDDEN"
+          },
+          "message": {
+            "type": "string",
+            "const": "El servicio no está autorizado para la operación."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["code", "message", "requestId"],
+        "additionalProperties": false
       }
     }
   }

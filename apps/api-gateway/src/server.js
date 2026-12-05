@@ -1,4 +1,17 @@
-import { listenLocally } from '@ticketera/contracts/liveness';
+import process from 'node:process';
 import { createApp } from './app.js';
+import { gatewaySettings } from './config.js';
 
-listenLocally(createApp(), 3000);
+function fail() {
+  process.stderr.write(
+    'Gateway no pudo iniciar. Compruebe la configuración y el puerto.\n',
+  );
+  process.exitCode = 1;
+}
+
+try {
+  const config = gatewaySettings();
+  createApp({ config }).listen(config.port, '127.0.0.1').once('error', fail);
+} catch {
+  fail();
+}

@@ -24,6 +24,11 @@ export const errorDefinitions = Object.freeze({
     'authentication',
   ],
   FORBIDDEN: [403, 'La operación no está autorizada.', 'authorization'],
+  SERVICE_FORBIDDEN: [
+    403,
+    'El servicio no está autorizado para la operación.',
+    'authorization',
+  ],
   NOT_FOUND: [404, 'El recurso solicitado no está disponible.', 'not_found'],
   CONFLICT: [
     409,
@@ -48,9 +53,17 @@ for (const definition of Object.values(errorDefinitions))
   Object.freeze(definition);
 
 export const httpErrorSchema = z.strictObject({
-  code: z.enum(Object.keys(errorDefinitions)),
+  code: z.enum(
+    Object.keys(errorDefinitions).filter(
+      (code) => code !== 'SERVICE_FORBIDDEN',
+    ),
+  ),
   message: z.string().min(1),
   requestId: traceIdSchema,
+});
+
+export const internalHttpErrorSchema = httpErrorSchema.extend({
+  code: z.enum(Object.keys(errorDefinitions)),
 });
 
 export const livenessSchema = z.strictObject({ status: z.literal('ok') });

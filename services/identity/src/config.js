@@ -1,6 +1,8 @@
 import { env } from 'node:process';
 import { z } from 'zod';
 import { credentialsSchema } from '@ticketera/contracts/identity';
+import { serviceTokenSchema } from '@ticketera/contracts/trust';
+import { identityPermissions } from './service-auth.js';
 
 const port = z
   .string()
@@ -11,8 +13,8 @@ const identifier = z.string().regex(/^[A-Za-z0-9._-]{1,80}$/);
 const internalClients = z.array(
   z.strictObject({
     id: identifier,
-    token: z.string().regex(/^[A-Za-z0-9_-]{32,256}$/),
-    permissions: z.array(z.literal('identity:authorization:read')),
+    token: serviceTokenSchema,
+    permissions: z.array(z.enum(identityPermissions)),
   }),
 );
 const verificationKeys = z.record(identifier, z.string().min(1));

@@ -3,22 +3,19 @@ import { z } from 'zod';
 import { createHttpApp } from './http-adapter.js';
 import { emptyQuerySchema, livenessSchema } from './http-contract.js';
 
+export const livenessRoute = {
+  method: 'get',
+  path: '/health/live',
+  name: 'health.live',
+  input: { query: emptyQuerySchema },
+  handle: () => ({ status: 200, body: livenessSchema.parse({ status: 'ok' }) }),
+};
+
 export function createLivenessApp(service, options) {
   return createHttpApp({
     ...options,
     service,
-    routes: [
-      {
-        method: 'get',
-        path: '/health/live',
-        name: 'health.live',
-        input: { query: emptyQuerySchema },
-        handle: () => ({
-          status: 200,
-          body: livenessSchema.parse({ status: 'ok' }),
-        }),
-      },
-    ],
+    routes: [livenessRoute],
   });
 }
 
