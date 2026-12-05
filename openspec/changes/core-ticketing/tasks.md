@@ -26,7 +26,7 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 - [x] 3.1 Definir adaptadores Express, Zod y contrato común de errores sanitizados; verificar éxito, ruta inexistente, entrada inválida y errores de negocio con Supertest.
 - [x] 3.2 Implementar Pino, Request ID y Correlation ID y finalizador previo al envío; probar medición monotónica, tiempos de autenticación/autorización, correlación y ausencia de secretos en éxito, rechazo y error interno.
-- [ ] 3.3 Publicar contratos HTTP iniciales OpenAPI de los resultados realmente expuestos y verificar ejemplos válidos e inválidos desde CI.
+- [x] 3.3 Publicar contratos HTTP iniciales OpenAPI de los resultados realmente expuestos y verificar ejemplos válidos e inválidos desde CI.
 
 ## 4. Identity y roles
 
