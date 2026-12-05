@@ -124,12 +124,12 @@ async function writeZone(query, event, change) {
     price_revision: updated.price_revision,
     capacity: updated.capacity,
     seats:
-      input.seats === undefined
-        ? []
-        : await query(
+      updated.mode === 'NUMBERED'
+        ? await query(
             'SELECT id,seat_code,enabled FROM app.seat WHERE zone_id=$1 ORDER BY seat_code,id',
             [id],
-          ),
+          )
+        : [],
   };
 }
 
@@ -201,14 +201,14 @@ export function ticketingInventory(connection) {
         'UPDATE app.event_sale SET config_revision=config_revision+1 WHERE event_id=$1 RETURNING config_revision',
         [event],
       );
-      const result = {
+      const result = inventoryOutput.parse({
         event_id: event,
         revision: next.config_revision,
         zones: updated,
-      };
+      });
       if (Buffer.byteLength(JSON.stringify(result)) > 16 * 1024)
         throw new HttpError('INVALID_INPUT');
-      return inventoryOutput.parse(result);
+      return result;
     });
   };
 }

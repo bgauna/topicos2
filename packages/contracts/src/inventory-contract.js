@@ -59,16 +59,28 @@ export const inventoryInput = z.strictObject({
     .max(20)
     .refine((items) => unique(items, 'zone_code')),
 });
-const durableZone = z.strictObject({
+const durableSeatList = z.array(seat.extend({ id: z.uuid() }));
+const durableZoneFields = {
   ...zone,
   id: z.uuid(),
-  mode: z.enum(['NUMBERED', 'GENERAL']),
   currency: z.literal('ARS'),
   scale: z.literal(2),
   price_revision: positiveRevision,
-  capacity: quantity.nullable(),
-  seats: z.array(seat.extend({ id: z.uuid() })),
-});
+};
+const durableZone = z.discriminatedUnion('mode', [
+  z.strictObject({
+    ...durableZoneFields,
+    mode: z.literal('NUMBERED'),
+    capacity: z.null(),
+    seats: durableSeatList,
+  }),
+  z.strictObject({
+    ...durableZoneFields,
+    mode: z.literal('GENERAL'),
+    capacity: quantity,
+    seats: durableSeatList.max(0),
+  }),
+]);
 export const inventoryOutput = z.strictObject({
   event_id: z.uuid(),
   revision: positiveRevision,

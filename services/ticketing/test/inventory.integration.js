@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { createServer, request } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -1097,4 +1098,169 @@ it('AP-168 y AP-169 distinguen revisión de escritura, precio, generación y rev
   );
   expect(critical.body.code).toBe('CRITICAL_CHANGE_REQUIRES_OPERATION');
   expect(await complete()).toEqual(prepared);
+}, 20_000);
+
+it('REV-064 devuelve asientos persistidos para cambios monetarios y PUT equivalentes', async () => {
+  const id = await createEvent();
+  const selection = numbered('A');
+  selection.seats.push({ seat_code: '03', enabled: false });
+  const initialized = await send(
+    id,
+    input('0', selection, zone('B', 10)),
+  ).expect(200);
+  const before = await snapshot(id);
+  const persisted = before.seats.toSorted((a, b) =>
+    a.seat_code.localeCompare(b.seat_code),
+  );
+  await addCompromises(id, { ...before, seats: persisted });
+  const committed = await snapshot(id);
+  const expectedSeats = persisted.map(({ id, seat_code, enabled }) => ({
+    id,
+    seat_code,
+    enabled,
+  }));
+  expect(
+    initialized.body.zones.find(({ zone_code }) => zone_code === 'B'),
+  ).toMatchObject({
+    mode: 'GENERAL',
+    capacity: 10,
+    seats: [],
+  });
+  expect(expectedSeats).toHaveLength(3);
+  const publicOp = {
+    path: inventoryOperation.path.replace(':id', '{id}'),
+    method: 'put',
+    status: 200,
+    schema: inventoryOutput,
+  };
+  const priceOnly = { zone_code: 'A', price: '2.01' };
+  const price = await send(id, input('1', priceOnly)).expect(200);
+  const afterPrice = await snapshot(id);
+  expect(afterPrice).toEqual({
+    ...committed,
+    gate: [{ ...committed.gate[0], config_revision: '2' }],
+    zones: committed.zones.map((item) =>
+      item.zone_code === 'A'
+        ? { ...item, price_minor: '201', price_revision: '2' }
+        : item,
+    ),
+  });
+  expect(price.body).toMatchObject({
+    revision: '2',
+    zones: [
+      {
+        zone_code: 'A',
+        mode: 'NUMBERED',
+        capacity: null,
+        price: '2.01',
+        price_revision: '2',
+        seats: expectedSeats,
+      },
+    ],
+  });
+  expect(price.body.zones).toHaveLength(1);
+  expectOpenApiResponse(
+    openApi('gateway'),
+    { ...publicOp, security: [{ UserJwt: [] }] },
+    price,
+  );
+
+  const same = await internal(auth(ticketing.api.put(path(id)), owner.jwt), gt)
+    .send(input('2', priceOnly))
+    .expect(200);
+  expect(same.body).toEqual({ ...price.body, revision: '3' });
+  expect(await snapshot(id)).toEqual({
+    ...afterPrice,
+    gate: [{ ...afterPrice.gate[0], config_revision: '3' }],
+  });
+  expectOpenApiResponse(
+    openApi('ticketing'),
+    {
+      ...publicOp,
+      security: [{ UserJwt: [], ServiceId: [], ServiceToken: [] }],
+    },
+    same,
+  );
+
+  const rejected = await send(id, input('2', priceOnly)).expect(409);
+  expect(rejected.body.code).toBe('CONFLICT');
+  expect(await snapshot(id)).toEqual({
+    ...afterPrice,
+    gate: [{ ...afterPrice.gate[0], config_revision: '3' }],
+  });
+}, 20_000);
+
+it('conserva inventario y revisiones si la representación durable excede 16 KiB', async () => {
+  const id = await createEvent();
+  const largeZone = (zoneCode) => ({
+    ...numbered(zoneCode),
+    seats: Array.from(Array(62).keys(), (index) => ({
+      seat_code: ('Asiento-' + index).padEnd(50, 'é'),
+      enabled: true,
+    })),
+  });
+  const first = await send(
+    id,
+    input('0', largeZone('A'), zone('C', 10)),
+  ).expect(200);
+  const second = await send(id, input('1', largeZone('B'))).expect(200);
+  const firstZone = first.body.zones.find(({ zone_code }) => zone_code === 'A');
+  const initial = await snapshot(id);
+  await addCompromises(id, {
+    ...initial,
+    zones: initial.zones.filter(({ zone_code }) => zone_code !== 'B'),
+    seats: initial.seats.filter(({ zone_id }) => zone_id === firstZone.id),
+  });
+  const draft = await snapshot(id);
+  expect(draft.seats).toHaveLength(124);
+  expect(draft.occupations.map(({ state }) => state).sort()).toEqual([
+    'HELD',
+    'SOLD',
+  ]);
+  expect(draft.reserved).toHaveLength(4);
+  expect(draft.sold).toHaveLength(2);
+  const requested = {
+    event_id: id,
+    revision: '3',
+    zones: [firstZone, ...second.body.zones].map((item) => ({
+      ...item,
+      price: '2.00',
+      price_revision: '2',
+    })),
+  };
+  const json = JSON.stringify(requested);
+  expect(json.length).toBeLessThan(16 * 1024);
+  expect(Buffer.byteLength(json, 'utf8')).toBeGreaterThan(16 * 1024);
+
+  const reply = await send(
+    id,
+    input(
+      '2',
+      { zone_code: 'A', price: '2.00' },
+      { zone_code: 'B', price: '2.00' },
+    ),
+  ).expect(400);
+  expect(reply.body.code).toBe('INVALID_INPUT');
+  expect(await snapshot(id)).toEqual(draft);
+
+  const smaller = await send(
+    id,
+    input('2', { zone_code: 'A', price: '2.00' }),
+  ).expect(200);
+  expect(smaller.body.revision).toBe('3');
+  expect(smaller.body.zones).toEqual([requested.zones[0]]);
+  expect(smaller.text).toBe(JSON.stringify(smaller.body));
+  expect(Buffer.byteLength(smaller.text, 'utf8')).toBe(
+    Number(smaller.headers['content-length']),
+  );
+  expect(Buffer.byteLength(smaller.text, 'utf8')).toBeLessThan(16 * 1024);
+  expect(await snapshot(id)).toEqual({
+    ...draft,
+    gate: [{ ...draft.gate[0], config_revision: '3' }],
+    zones: draft.zones.map((item) =>
+      item.zone_code === 'A'
+        ? { ...item, price_minor: '200', price_revision: '2' }
+        : item,
+    ),
+  });
 }, 20_000);
