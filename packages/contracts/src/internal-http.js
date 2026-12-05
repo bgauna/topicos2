@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { URL } from 'node:url';
 import { TextDecoder } from 'node:util';
 import { HttpError, outgoingTraceHeaders } from './http-adapter.js';
-import { errorDefinitions, httpErrorSchema } from './http-contract.js';
+import { errorDefinitions, internalHttpErrorSchema } from './http-contract.js';
 import { budgetHeader, limits } from './budget.js';
 import { serviceCredentialHeaders } from './service-auth.js';
 
@@ -126,7 +126,7 @@ function parseReply(response, operation, trace) {
       requestIds[0] !== trace.requestId ||
       correlationIds[0] !== trace.correlationId
     ) {
-      const rejection = httpErrorSchema.parse(json);
+      const rejection = internalHttpErrorSchema.parse(json);
       // El receptor aún no confía en la traza si falla la credencial de servicio.
       if (
         response.status === 401 &&
@@ -140,14 +140,16 @@ function parseReply(response, operation, trace) {
     }
     if (response.status === operation.status)
       return operation.output.parse(json);
-    const error = httpErrorSchema.parse(json);
+    const error = internalHttpErrorSchema.parse(json);
     if (
-      !operation.errors.includes(error.code) ||
       errorDefinitions[error.code][0] !== response.status ||
       errorDefinitions[error.code][1] !== error.message ||
       error.requestId !== trace.requestId
     )
       throw new Error();
+    if (error.code === 'SERVICE_FORBIDDEN')
+      return new HttpError('DEPENDENCY_UNAVAILABLE');
+    if (!operation.errors.includes(error.code)) throw new Error();
     return new HttpError(error.code);
   } catch {
     throw new TransportFailure('contract', true);

@@ -136,7 +136,7 @@
             }
           },
           "403": {
-            "description": "Operación fuera de la ACL.",
+            "description": "Servicio autenticado sin permiso en la ACL.",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/RequestId"
@@ -148,13 +148,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ServiceForbidden"
                 },
                 "examples": {
-                  "FORBIDDEN": {
+                  "SERVICE_FORBIDDEN": {
                     "value": {
-                      "code": "FORBIDDEN",
-                      "message": "La operación no está autorizada.",
+                      "code": "SERVICE_FORBIDDEN",
+                      "message": "El servicio no está autorizado para la operación.",
                       "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
                     }
                   }
@@ -424,7 +424,7 @@
             }
           },
           "403": {
-            "description": "Operación fuera de la ACL.",
+            "description": "Servicio autenticado sin permiso en la ACL.",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/RequestId"
@@ -436,13 +436,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ServiceForbidden"
                 },
                 "examples": {
-                  "FORBIDDEN": {
+                  "SERVICE_FORBIDDEN": {
                     "value": {
-                      "code": "FORBIDDEN",
-                      "message": "La operación no está autorizada.",
+                      "code": "SERVICE_FORBIDDEN",
+                      "message": "El servicio no está autorizado para la operación.",
                       "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
                     }
                   }
@@ -679,7 +679,7 @@
             }
           },
           "403": {
-            "description": "Operación denegada.",
+            "description": "Servicio sin permiso en la ACL o usuario sin privilegios.",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/RequestId"
@@ -691,13 +691,27 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ServiceForbidden"
+                    }
+                  ]
                 },
                 "examples": {
                   "FORBIDDEN": {
                     "value": {
                       "code": "FORBIDDEN",
                       "message": "La operación no está autorizada.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "SERVICE_FORBIDDEN": {
+                    "value": {
+                      "code": "SERVICE_FORBIDDEN",
+                      "message": "El servicio no está autorizado para la operación.",
                       "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
                     }
                   }
@@ -976,7 +990,7 @@
             }
           },
           "403": {
-            "description": "Operación denegada.",
+            "description": "Servicio autenticado sin permiso en la ACL.",
             "headers": {
               "X-Request-ID": {
                 "$ref": "#/components/headers/RequestId"
@@ -988,13 +1002,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/ServiceForbidden"
                 },
                 "examples": {
-                  "FORBIDDEN": {
+                  "SERVICE_FORBIDDEN": {
                     "value": {
-                      "code": "FORBIDDEN",
-                      "message": "La operación no está autorizada.",
+                      "code": "SERVICE_FORBIDDEN",
+                      "message": "El servicio no está autorizado para la operación.",
                       "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
                     }
                   }
@@ -1254,6 +1268,26 @@
         "type": "string",
         "format": "uuid",
         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+      },
+      "ServiceForbidden": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "SERVICE_FORBIDDEN"
+          },
+          "message": {
+            "type": "string",
+            "const": "El servicio no está autorizado para la operación."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["code", "message", "requestId"],
+        "additionalProperties": false
       }
     }
   }

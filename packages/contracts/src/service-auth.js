@@ -68,7 +68,7 @@ export function createServiceAuthentication(receiver, clients, acl) {
           !client.permissions.has(rule.permission) ||
           !rule.senders.includes(id)
         )
-          throw new HttpError('FORBIDDEN');
+          throw new HttpError('SERVICE_FORBIDDEN');
       },
     };
   };

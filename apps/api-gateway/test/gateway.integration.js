@@ -4,7 +4,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import supertest from 'supertest';
 import { SignJWT, UnsecuredJWT } from 'jose';
 import { createHttpApp } from '@ticketera/contracts/http';
-import { emptyQuerySchema } from '@ticketera/contracts/http-contract';
+import {
+  emptyQuerySchema,
+  httpErrorSchema,
+  internalHttpErrorSchema,
+} from '@ticketera/contracts/http-contract';
+import {
+  authorizationSchema,
+  identityPaths,
+  loginSchema,
+  registrationSchema,
+} from '@ticketera/contracts/identity';
 import {
   createFreshAuthorization,
   requireResourceAccess,
@@ -27,6 +37,7 @@ import { createTokens } from '../../../services/identity/src/tokens.js';
 import { createUsers } from '../../../services/identity/src/users.js';
 import { startPostgres } from '../../../services/identity/test/support/postgres.js';
 import { createApp } from '../src/app.js';
+import { expectOpenApiResponse, openApi } from './openapi-response.js';
 
 const credential = (id) => ({
   id,
@@ -40,6 +51,46 @@ const register = '/api/v1/auth/register';
 const login = '/api/v1/auth/login';
 const promote = (id) => '/api/v1/admin/users/' + id + '/role';
 const authorization = (id) => '/internal/v1/users/' + id + '/authorization';
+const gatewayContract = openApi('gateway');
+const identityContract = openApi('identity');
+const operationsByName = {
+  register: {
+    path: identityPaths.register,
+    method: 'post',
+    output: registrationSchema,
+  },
+  login: { path: identityPaths.login, method: 'post', output: loginSchema },
+  promote: {
+    path: identityPaths.promote.replace(':id', '{id}'),
+    method: 'patch',
+    output: authorizationSchema,
+    jwt: true,
+  },
+};
+const serviceSecurity = { ServiceId: [], ServiceToken: [] };
+const userSecurity = { UserJwt: [] };
+
+function expectContract(contract, operation, status, reply, code) {
+  const definition = operationsByName[operation];
+  const internal = contract.url.href === identityContract.url.href;
+  const security = internal ? { ...serviceSecurity } : {};
+  if (definition.jwt) Object.assign(security, userSecurity);
+  expectOpenApiResponse(
+    contract,
+    {
+      ...definition,
+      security: Object.keys(security).length ? [security] : [],
+      status,
+      code,
+      schema: code
+        ? internal
+          ? internalHttpErrorSchema
+          : httpErrorSchema
+        : definition.output,
+    },
+    reply,
+  );
+}
 const password = randomBytes(24).toString('hex');
 const admin = { email: 'g05-admin@example.invalid', password };
 const logs = [];
@@ -497,6 +548,13 @@ describe('5.3 Incertidumbre en la frontera pública', () => {
       .send({ email: 'no-effect@example.invalid', password })
       .expect(503);
     expect(response.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+    expectContract(
+      gatewayContract,
+      'register',
+      503,
+      response,
+      'DEPENDENCY_UNAVAILABLE',
+    );
     const [rows] = await migrator.query(
       "SELECT id FROM app.users WHERE email='no-effect@example.invalid'",
     );
@@ -525,6 +583,13 @@ describe('5.3 Incertidumbre en la frontera pública', () => {
       true,
     );
     const response = await isolated.test.post(register).send(admin).expect(504);
+    expectContract(
+      gatewayContract,
+      'register',
+      504,
+      response,
+      'RESULT_UNKNOWN',
+    );
     const requestId = response.headers['x-request-id'];
     expect(response.body).toMatchObject({ code: 'RESULT_UNKNOWN', requestId });
     expect(JSON.stringify(response.body)).not.toContain(password);
@@ -532,5 +597,278 @@ describe('5.3 Incertidumbre en la frontera pública', () => {
     expect(beforeHeaders.get(requestId)).toEqual([
       expect.objectContaining({ requestId, status: 504 }),
     ]);
+  });
+});
+
+describe('REV-061 y REV-062 · clasificación y contratos reales', () => {
+  it('traduce las tres denegaciones de ACL sin efectos, JWT ni reintentos', async () => {
+    const requests = [];
+    const limitedIdentity = await listener(
+      createIdentity({
+        operations: await createOperations(createUsers(runtime), tokens),
+        clients: [{ ...gateway, permissions: [] }],
+        destination: logTo,
+      }),
+      (request) => requests.push(request.method + ' ' + request.url),
+      true,
+    );
+    const limitedGateway = await listener(
+      createApp({
+        config: {
+          identityOrigin: limitedIdentity.origin,
+          credential: gateway,
+          jwt: publicConfig,
+        },
+        destination: logTo,
+      }),
+      undefined,
+      true,
+    );
+    const target = await newCustomer('rev061-acl-target');
+    const email = 'rev061-acl-no-effect@example.invalid';
+    const queryRole = async () =>
+      (
+        await migrator.query(
+          'SELECT role, auth_version FROM app.users WHERE id=$1',
+          {
+            bind: [target.id],
+          },
+        )
+      )[0];
+    const roleBefore = await queryRole();
+    const cases = [
+      ['register', (test) => test.post(register).send({ email, password })],
+      ['login', (test) => test.post(login).send(admin)],
+      [
+        'promote',
+        (test) =>
+          bearer(test.patch(promote(target.id)), adminToken).send({
+            role: 'EVENT_OWNER',
+          }),
+      ],
+    ];
+    for (const [operation, send] of cases) {
+      const before = requests.length;
+      const reply = await send(limitedGateway.test);
+      expectContract(
+        gatewayContract,
+        operation,
+        503,
+        reply,
+        'DEPENDENCY_UNAVAILABLE',
+      );
+      expect(requests).toHaveLength(before + 1);
+      expect(reply.body).not.toHaveProperty('token');
+      const records = logs.filter(
+        ({ correlationId }) =>
+          correlationId === reply.headers['x-correlation-id'],
+      );
+      expect(records.map(({ service, status }) => [service, status])).toEqual([
+        ['identity', 403],
+        ['api-gateway', 503],
+      ]);
+      expect(new Set(records.map(({ requestId }) => requestId)).size).toBe(2);
+      expect(records[1].requestId).toBe(reply.headers['x-request-id']);
+      for (const record of records)
+        expect(beforeHeaders.get(record.requestId)).toEqual([record]);
+      for (const secret of [
+        password,
+        gateway.token,
+        adminToken,
+        target.token,
+      ]) {
+        expect(JSON.stringify(records)).not.toContain(secret);
+        expect(reply.text).not.toContain(secret);
+      }
+      const direct = await headers(send(limitedIdentity.test), gateway);
+      expectContract(
+        identityContract,
+        operation,
+        403,
+        direct,
+        'SERVICE_FORBIDDEN',
+      );
+    }
+    const [registered] = await migrator.query(
+      'SELECT id FROM app.users WHERE email=$1',
+      {
+        bind: [email],
+      },
+    );
+    expect(registered).toEqual([]);
+    expect(await queryRole()).toEqual(roleBefore);
+  });
+
+  it('contrasta el OpenAPI público con altas, sesiones y promociones reales', async () => {
+    const email = 'rev062-openapi@example.invalid';
+    const input = { email, password };
+    const result = await api.test.post(register).send(input);
+    expectContract(gatewayContract, 'register', 201, result);
+    const target = result.body.id;
+    const logged = await api.test.post(login).send(input);
+    expectContract(gatewayContract, 'login', 200, logged);
+    expectContract(
+      gatewayContract,
+      'register',
+      409,
+      await api.test.post(register).send(input),
+      'CONFLICT',
+    );
+    expectContract(
+      gatewayContract,
+      'login',
+      401,
+      await api.test.post(login).send({ ...input, password: password + 'x' }),
+      'UNAUTHENTICATED',
+    );
+    const before = captured.length;
+    expectContract(
+      gatewayContract,
+      'register',
+      400,
+      await api.test.post(register).send({ ...input, role: 'ADMIN' }),
+      'INVALID_INPUT',
+    );
+    expectContract(
+      gatewayContract,
+      'register',
+      413,
+      await api.test
+        .post(register)
+        .send({ ...input, extra: 'x'.repeat(16384) }),
+      'BODY_TOO_LARGE',
+    );
+    const change = { role: 'EVENT_OWNER' };
+    expectContract(
+      gatewayContract,
+      'promote',
+      401,
+      await api.test.patch(promote(target)).send(change),
+      'UNAUTHENTICATED',
+    );
+    const tampered = 'a' + adminToken.slice(1);
+    expectContract(
+      gatewayContract,
+      'promote',
+      401,
+      await bearer(api.test.patch(promote(target)), tampered).send(change),
+      'UNAUTHENTICATED',
+    );
+    expect(captured).toHaveLength(before);
+    const [[rowBefore]] = await migrator.query(
+      'SELECT role, auth_version FROM app.users WHERE id=$1',
+      { bind: [target] },
+    );
+    expectContract(
+      gatewayContract,
+      'promote',
+      403,
+      await bearer(api.test.patch(promote(target)), logged.body.token).send(
+        change,
+      ),
+      'FORBIDDEN',
+    );
+    const [[rowAfter]] = await migrator.query(
+      'SELECT role, auth_version FROM app.users WHERE id=$1',
+      { bind: [target] },
+    );
+    expect(rowAfter).toEqual(rowBefore);
+    expectContract(
+      gatewayContract,
+      'promote',
+      404,
+      await bearer(api.test.patch(promote(randomUUID())), adminToken).send(
+        change,
+      ),
+      'NOT_FOUND',
+    );
+    const success = await bearer(
+      api.test.patch(promote(target)),
+      adminToken,
+    ).send(change);
+    expectContract(gatewayContract, 'promote', 200, success);
+    expect(success.body).toMatchObject({
+      id: target,
+      role: 'EVENT_OWNER',
+      auth_version: '2',
+    });
+    expectContract(
+      gatewayContract,
+      'promote',
+      401,
+      await bearer(api.test.patch(promote(target)), logged.body.token).send(
+        change,
+      ),
+      'AUTH_VERSION_STALE',
+    );
+
+    const missingStatus = JSON.parse(JSON.stringify(gatewayContract.document));
+    delete missingStatus.paths[register].post.responses['201'];
+    expect(() =>
+      expectContract(
+        { ...gatewayContract, document: missingStatus },
+        'register',
+        201,
+        result,
+      ),
+    ).toThrow('OpenAPI status 201');
+    const incompatibleSchema = JSON.parse(
+      JSON.stringify(gatewayContract.document),
+    );
+    incompatibleSchema.paths[register].post.responses['201'].content[
+      'application/json'
+    ].schema = {
+      type: 'object',
+      properties: { id: { type: 'integer' } },
+      required: ['id'],
+    };
+    expect(() =>
+      expectContract(
+        { ...gatewayContract, document: incompatibleSchema },
+        'register',
+        201,
+        result,
+      ),
+    ).toThrow('esquema OpenAPI');
+  });
+
+  it('distingue una respuesta incompatible de una dependencia no disponible antes del envío', async () => {
+    let attempts = 0;
+    const origin = await listener((request, response) => {
+      attempts++;
+      request.resume();
+      response.writeHead(201, {
+        'content-type': 'application/json',
+        'x-request-id': request.headers['x-request-id'],
+        'x-correlation-id': request.headers['x-correlation-id'],
+      });
+      response.end(JSON.stringify({ invalid: 'detalle interno de prueba' }));
+    });
+    const local = await listener(
+      createApp({
+        config: {
+          identityOrigin: origin.origin,
+          credential: gateway,
+          jwt: publicConfig,
+        },
+        destination: logTo,
+      }),
+      undefined,
+      true,
+    );
+    const invalid = await local.test.post(register).send(admin);
+    expectContract(gatewayContract, 'register', 504, invalid, 'RESULT_UNKNOWN');
+    expect(invalid.text).not.toContain('detalle interno de prueba');
+    expect(attempts).toBe(1);
+    await stop(origin.server);
+    const unavailable = await local.test.post(register).send(admin);
+    expectContract(
+      gatewayContract,
+      'register',
+      503,
+      unavailable,
+      'DEPENDENCY_UNAVAILABLE',
+    );
+    expect(attempts).toBe(1);
   });
 });
