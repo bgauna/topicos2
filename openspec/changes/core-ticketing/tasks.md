@@ -32,9 +32,9 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **G04 · Bloque D.** Identity. Precedencia técnica y de contratos: G02, G03. Decisiones DT-I-002, DT-I-007, DT-I-009. Referencias RF-001, RF-002, RF-003, RF-004, RF-023, RF-024, RNF-013, OBS-005. Cierre del grupo: evidencia de PostgreSQL y Supertest, resultados registrados y revisión humana para integrar.
 
-- [ ] 4.1 Migrar usuarios y roles, normalización, bcrypt y seed administrativo idempotente; verificar registro exclusivo Cliente, credenciales protegidas y seed en base limpia.
-- [ ] 4.2 Emitir y validar JWT RS256, claims, rotación, expiración y auth_version; probar JWT válido, inválido, manipulado, vencido y acceso sin token. Probar además el inicio de sesión con credenciales inválidas y una cuenta deshabilitada.
-- [ ] 4.3 Implementar promoción, consulta interna de privilegios vigentes y contratos OpenAPI; probar promoción autorizada, autopromoción y versión obsoleta. Probar el rechazo del JWT anterior a una promoción.
+- [x] 4.1 Migrar usuarios y roles, normalización, bcrypt y seed administrativo idempotente; verificar registro exclusivo Cliente, credenciales protegidas y seed en base limpia.
+- [x] 4.2 Emitir y validar JWT RS256, claims, rotación, expiración y auth_version; probar JWT válido, inválido, manipulado, vencido y acceso sin token. Probar además el inicio de sesión con credenciales inválidas y una cuenta deshabilitada.
+- [x] 4.3 Implementar promoción, consulta interna de privilegios vigentes y contratos OpenAPI; probar promoción autorizada, autopromoción y versión obsoleta. Probar el rechazo del JWT anterior a una promoción.
 
 ## 5. Gateway y fronteras de confianza
 
