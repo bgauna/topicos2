@@ -16,16 +16,18 @@
   ],
   "scripts": {
     "lint": "eslint .",
-    "format:check": "prettier --check package.json package-lock.json eslint.config.js .prettierrc.json apps services packages .github/workflows/ci.yml",
+    "format:check": "prettier --check package.json package-lock.json eslint.config.js .prettierrc.json apps services packages infra .github/workflows/ci.yml",
     "config:check": "npm run config:check --workspace @ticketera/contracts",
     "test": "vitest run",
+    "infra": "node infra/cli.js",
     "openspec:check": "openspec validate core-ticketing --type change --strict --no-interactive"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.2.0",
     "eslint": "10.16.0",
     "prettier": "3.10.2",
-    "vitest": "4.1.12"
+    "vitest": "4.1.12",
+    "zod": "4.6.7"
   },
   "overrides": {
     "@fission-ai/openspec": {

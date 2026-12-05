@@ -43,3 +43,51 @@ jobs:
         run: npm test
       - name: Validar OpenSpec
         run: npm run openspec:check
+
+  infrastructure:
+    name: Infraestructura del Core
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      G02_PROJECT: ticketera-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Preparar Node.js
+        uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Verificar Docker
+        run: |
+          docker version
+          docker info --format '{{.ServerVersion}}'
+          docker compose version
+      - name: Generar configuración local
+        id: infra_init
+        run: npm run infra -- init "$G02_PROJECT"
+      - name: Validar Compose
+        run: npm run infra -- config "$G02_PROJECT"
+      - name: Arrancar PostgreSQL y JetStream
+        run: npm run infra -- up "$G02_PROJECT"
+      - name: Informar estado tras readiness
+        run: npm run infra -- status "$G02_PROJECT"
+      - name: Verificar almacenamiento y reinicios
+        run: npm run infra -- verify-storage "$G02_PROJECT"
+      - name: Inicializar bases propietarias
+        run: npm run infra -- bootstrap "$G02_PROJECT"
+      - name: Aplicar migraciones piloto
+        run: npm run infra -- migrate "$G02_PROJECT"
+      - name: Verificar permisos y aislamiento
+        run: npm run infra -- verify-owners "$G02_PROJECT"
+      - name: Verificar recuperación
+        run: npm run infra -- verify-recovery "$G02_PROJECT"
+      - name: Verificar rollback de migraciones
+        run: npm run infra -- verify-migration-rollback "$G02_PROJECT"
+      - name: Detener las dependencias del proyecto
+        if: ${{ always() && steps.infra_init.outcome == 'success' }}
+        run: npm run infra -- stop "$G02_PROJECT"
