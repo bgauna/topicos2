@@ -22,6 +22,16 @@ select_role() {
   export PGPASSWORD
 }
 
+apply_migration() {
+  migration_owner=$1
+  migration_name=$2
+  migration_path=$3
+  shift 3
+  psql_tcp -d "${migration_owner}_db" -U "${migration_owner}_migrator" \
+    -v migration_name="$migration_name" -v migration_file="$migration_path" \
+    -f /opt/g02/postgres/migrate.sql "$@"
+}
+
 case "$1" in
   bootstrap)
     admin -d postgres -f /opt/g02/postgres/bootstrap.sql
@@ -35,11 +45,23 @@ case "$1" in
       select_role "$owner" migrator
       for path in /opt/g02/migrations/"$owner"/[0-9]*.sql; do
         [ -f "$path" ] || { echo 'Falta una migración piloto.' >&2; exit 2; }
-        psql_tcp -d "${owner}_db" -U "${owner}_migrator" \
-          -v migration_name="${path##*/}" -v migration_file="$path" \
-          -f /opt/g02/postgres/migrate.sql
+        apply_migration "$owner" "${path##*/}" "$path"
       done
     done
+    ;;
+  migration-rollback-probe)
+    case "$2" in
+      failed|valid) ;;
+      *) echo 'Fixture de migración G02 no reconocida.' >&2; exit 2 ;;
+    esac
+    case "$3" in
+      ''|*[!a-f0-9]*) echo 'Identificador de prueba inválido.' >&2; exit 2 ;;
+    esac
+    [ "${#3}" -eq 24 ] || { echo 'Longitud de identificador inválida.' >&2; exit 2; }
+    select_role identity migrator
+    apply_migration identity "g02_rollback_${3}_${2}.sql" \
+      "/opt/g02/postgres/fixtures/rollback-$2.sql" \
+      -v probe_table="g02_rollback_$3" -v VERBOSITY=verbose
     ;;
   admin) admin -d "$2" ;;
   role)

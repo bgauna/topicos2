@@ -5,7 +5,12 @@ import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import { parseEnv } from 'node:util';
 import { z } from 'zod';
-import { checkOwners, checkRecovery, checkStorage } from './verify.js';
+import {
+  checkMigrationRollback,
+  checkOwners,
+  checkRecovery,
+  checkStorage,
+} from './verify.js';
 
 const directory = new URL('./', import.meta.url);
 const fields = [
@@ -114,11 +119,55 @@ function dockerClient(project, envFile, values) {
   return { compose, docker, postgres, nats };
 }
 
+function stopProject({ compose }) {
+  const containers = compose(['ps', '--all', '-q', 'postgres', 'nats']);
+  if (!containers.stdout) {
+    process.stdout.write(
+      'El proyecto no tiene contenedores de dependencias que detener.\n',
+    );
+    return;
+  }
+  const pending = compose([
+    'ps',
+    '--status',
+    'running',
+    '-q',
+    'postgres',
+    'nats',
+  ]);
+  if (!pending.stdout) {
+    process.stdout.write(
+      'Las dependencias del proyecto ya estaban detenidas.\n',
+    );
+    return;
+  }
+  compose(['stop', 'postgres', 'nats']);
+  const remaining = compose([
+    'ps',
+    '--status',
+    'running',
+    '-q',
+    'postgres',
+    'nats',
+  ]);
+  if (remaining.stdout) {
+    throw new Error(
+      'Quedaron dependencias activas después de detener el proyecto.',
+    );
+  }
+  process.stdout.write('Dependencias del proyecto detenidas.\n');
+}
+
 function main() {
   const [command, project = 'ticketera-core', ...extra] = process.argv.slice(2);
   if (!projectName.safeParse(project).success || extra.length) {
     throw new Error(
       'Proyecto inválido. Usar letras minúsculas, números y guiones.',
+    );
+  }
+  if (command === 'verify-migration-rollback' && !process.argv[3]) {
+    throw new Error(
+      'Indicar explícitamente el nombre de un proyecto piloto aislado.',
     );
   }
   const path = new URL('.env.' + project, directory);
@@ -145,7 +194,8 @@ function main() {
     'verify-storage': checkStorage,
     'verify-owners': checkOwners,
     'verify-recovery': checkRecovery,
-    stop: ({ compose }) => compose(['stop', 'postgres', 'nats']),
+    'verify-migration-rollback': checkMigrationRollback,
+    stop: stopProject,
   };
   if (!Object.hasOwn(actions, command)) {
     throw new Error(

@@ -43,6 +43,16 @@ La imagen de PostgreSQL inicializa el clúster y la cuenta de infraestructura al
 - `verify-owners` prueba DDL del migrador, DML del rol de ejecución, denegación de DDL y de lectura de metadatos al rol de ejecución, y denegación de conexión a bases ajenas para ambos roles. Usa credenciales reales y compara el motivo del rechazo.
 - `verify-recovery` comprueba los datos y versiones existentes, repite el bootstrap y las migraciones, reinicia PostgreSQL y verifica de nuevo datos, versiones y permisos.
 
+El control `verify-migration-rollback` exige indicar un nombre de proyecto piloto aislado y usa `identity_migrator` contra PostgreSQL real. Antes de la prueba comprueba que cada base conserve solo el dato y la versión del piloto. Las dos fixtures se encuentran en `infra/postgres/fixtures/`, fuera de las rutas que recorre `migrate`.
+
+```text
+npm run infra -- verify-migration-rollback ticketera-g02-local
+```
+
+La prueba ejecuta DDL y DML dentro de `migrate.sql` y provoca una división por cero. Exige la marca de llegada a la instrucción fallida, código de salida 3 de `psql` y SQLSTATE `22012`. Con nuevas conexiones comprueba que el objeto y la versión fallidos estén ausentes y compara los datos e historiales previos. Luego ejecuta una versión auxiliar válida dos veces y comprueba un objeto, una fila y una versión. Una transacción final retira únicamente la tabla y las entradas auxiliares identificadas por el ID de la prueba y coteja los tres pilotos originales.
+
+**Condición aprobada en AP-077.** Antes de incorporar las primeras migraciones de negocio de Identity, G04 deberá demostrar que la configuración efectiva de Sequelize reconoce el historial de las migraciones piloto, preserva su versionado y evita volver a ejecutar migraciones aplicadas.
+
 Detener y retomar conservando el archivo de configuración y los volúmenes:
 
 ```text
@@ -51,4 +61,14 @@ npm run infra -- up ticketera-g02-local
 npm run infra -- verify-recovery ticketera-g02-local
 ```
 
-Los resultados son comprobaciones de dependencias reales y objetos piloto. La CI inicial de G01 conserva las verificaciones unitarias y documentales. Estas verificaciones con Docker se ejecutan explícitamente con `npm run infra`.
+Los resultados corresponden a dependencias reales y objetos piloto. La CI conserva las verificaciones unitarias y documentales de G01 en un job separado.
+
+## Checkouts Windows
+
+`.gitattributes` fija LF para los tipos de archivo ejecutables y de configuración, más la documentación Markdown de `infra/` que comprueba Prettier. La regla funciona también con `core.autocrlf=true`. Un checkout existente puede conservar CRLF porque aplicar los atributos no reescribe por sí solo los archivos locales.
+
+Antes de actualizarlo, revisar `git status --short`, el diff de trabajo y el índice. Para preservar cambios pendientes y preferencias, preparar una copia temporal separada con los atributos vigentes o un checkout nuevo del commit cuando esté publicado. No ejecutar una restauración indiscriminada ni una renormalización global. Verificar con `git check-attr text eol -- <ruta>`, `git ls-files --eol -- <ruta>` y `npm run format:check`.
+
+## Verificación en CI
+
+El job **Infraestructura del Core** ejecuta estos comandos en Linux con un proyecto Compose propio de la corrida y el intento. La etapa final detiene las dependencias aunque falle una comprobación, siempre que se haya generado la configuración local. Si no se crearon contenedores, la CLI lo informa. Un fallo real durante la detención mantiene el código de error. Los archivos locales de credenciales y los volúmenes del runner no se publican como artefactos.

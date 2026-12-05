@@ -1,0 +1,16 @@
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sql text eol=lf
+*.sh text eol=lf
+*.conf text eol=lf
+*.vue text eol=lf
+
+.nvmrc text eol=lf
+.editorconfig text eol=lf
+
+# Prettier también comprueba la documentación dentro de infra.
+/infra/**/*.md text eol=lf

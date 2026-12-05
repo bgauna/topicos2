@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import process from 'node:process';
 
 const owners = ['identity', 'catalog', 'ticketing'];
@@ -254,4 +254,100 @@ export function checkRecovery(client) {
   log(
     'Después del reinicio: se conservan los tres marcadores, versiones y permisos.',
   );
+}
+
+function migrationSnapshot(client, owner) {
+  const { stdout } = sql(
+    client,
+    roleArgs(owner, 'migrator'),
+    `SELECT json_build_object(
+      'role', current_user,
+      'rows', (SELECT count(*) FROM app.g02_pilot),
+      'pilotId', (SELECT id::text FROM app.g02_pilot WHERE marker = 'g02-${owner}'),
+      'versions', (SELECT json_agg(name ORDER BY name) FROM migration."SequelizeMeta")
+    );`,
+  );
+  return JSON.parse(stdout);
+}
+
+export function checkMigrationRollback(client) {
+  const identity = roleArgs('identity', 'migrator');
+  const before = owners.map((owner) => migrationSnapshot(client, owner));
+  before.forEach((snapshot, index) => {
+    assert.equal(snapshot.role, owners[index] + '_migrator');
+    assert.equal(snapshot.rows, 1, 'Se requiere un proyecto piloto aislado');
+    assert.ok(snapshot.pilotId, 'Falta el marcador piloto');
+    assert.deepEqual(snapshot.versions, ['001-create-g02-pilot.sql']);
+  });
+
+  const id = randomBytes(12).toString('hex');
+  const table = 'g02_rollback_' + id;
+  const failedVersion = table + '_failed.sql';
+  const validVersion = table + '_valid.sql';
+  const absent = { table: false, failed: 0, valid: 0 };
+  const applied = { table: true, failed: 0, valid: 1 };
+  const probeState = () =>
+    JSON.parse(
+      sql(
+        client,
+        identity,
+        `SELECT json_build_object(
+          'table', to_regclass('migration.${table}') IS NOT NULL,
+          'failed', (SELECT count(*) FROM migration."SequelizeMeta" WHERE name = '${failedVersion}'),
+          'valid', (SELECT count(*) FROM migration."SequelizeMeta" WHERE name = '${validVersion}')
+        );`,
+      ).stdout,
+    );
+  const snapshots = () =>
+    owners.map((owner) => migrationSnapshot(client, owner));
+
+  assert.deepEqual(probeState(), absent);
+  log(
+    'Antes: identity_migrator; tres pilotos y una versión por propietario; sin objetos ni versiones de prueba.',
+  );
+
+  try {
+    const rejected = client.postgres(
+      ['migration-rollback-probe', 'failed', id],
+      {
+        allowFailure: true,
+      },
+    );
+    assert.equal(
+      rejected.status,
+      3,
+      'Se esperaba el código 3 de psql por fallo de script',
+    );
+    assert.match(rejected.stdout, /^G02_ROLLBACK_DDL_DML_EXECUTED$/m);
+    assert.match(rejected.stderr, /22012: division by zero/);
+    assert.deepEqual(probeState(), absent);
+    assert.deepEqual(snapshots(), before);
+    log(
+      'Fallo deliberado: DDL e INSERT ejecutados; psql=3, SQLSTATE=22012. Conexiones nuevas: objeto y versión ausentes; pilotos intactos.',
+    );
+
+    for (const label of ['Válida posterior', 'Reejecución válida']) {
+      client.postgres(['migration-rollback-probe', 'valid', id]);
+      assert.deepEqual(probeState(), applied);
+      assert.equal(
+        sql(client, identity, `SELECT id FROM migration.${table};`).stdout,
+        '1',
+      );
+      log(label + ': un objeto, una fila y una versión auxiliar.');
+    }
+  } finally {
+    sql(
+      client,
+      identity,
+      `BEGIN;
+      DROP TABLE IF EXISTS migration.${table};
+      DELETE FROM migration."SequelizeMeta" WHERE name IN ('${validVersion}', '${failedVersion}');
+      COMMIT;`,
+    );
+    assert.deepEqual(probeState(), absent);
+    assert.deepEqual(snapshots(), before);
+    log(
+      'Limpieza: solo objetos de esta prueba; datos e historial ordinario conservados.',
+    );
+  }
 }
