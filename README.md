@@ -79,6 +79,24 @@ El manifiesto raíz y el workflow de CI usan la versión de Node.js fijada en `.
 
 G02 incorpora PostgreSQL y NATS JetStream en Docker Compose, con volúmenes separados, red privada y bases propietarias para Identity, Catalog y Ticketing. Consulta el [procedimiento comprobado](infra/README.md) para arrancar, migrar, verificar aislamiento y retomar el entorno conservando sus datos.
 
+## Frontera HTTP de G03
+
+API Gateway, Identity, Catalog y Ticketing exponen `GET /health/live` y `HEAD /health/live`. La sonda comprueba que el proceso HTTP responde. Los puertos locales por defecto son 3000, 3001, 3002 y 3003, respectivamente. Cada proceso escucha en `127.0.0.1` y admite `PORT` validado al arrancar.
+
+```bash
+npm start --workspace @ticketera/api-gateway
+curl -i http://127.0.0.1:3000/health/live
+npm run contracts:check
+```
+
+`@ticketera/contracts` conserva la validación de configuración y exporta los esquemas de transporte y el adaptador Express común por rutas de importación separadas. Los componentes crean sus propias aplicaciones. El listener queda separado para probarlas mediante Supertest. Los casos de uso de negocio y las fronteras de confianza entre componentes corresponden a grupos posteriores.
+
+El adaptador valida parámetros, query, cuerpo y cabeceras declarados por cada ruta mediante Zod. En rutas con cuerpo JSON, el límite inicial de **16 KiB** acota memoria de parsing; para G03 se prueba con fixtures. El adaptador rechaza tipos de contenido distintos de JSON, cuerpos comprimidos y JSON inválido con HTTP 400 y códigos diferenciados. El límite de 16 KiB es inclusivo. Un cuerpo que lo supera devuelve HTTP 413 con el código `BODY_TOO_LARGE`. Los errores devuelven únicamente `code`, `message` y `requestId`, con mensajes de catálogo.
+
+La recepción captura `process.hrtime.bigint()`. Se registra en Pino una vez por solicitud convencional después de serializar su JSON y antes de `writeHead` y `end`. `durationMs` convierte la diferencia de nanosegundos a milisegundos. El registro incluye servicio, método, nombre seguro de ruta, estado, resultado, duración, clasificación y los dos identificadores. Los cuerpos, URLs originales y credenciales quedan fuera del registro. Los puntos de entrada crean UUID v4 propios. Solo una llamada explícitamente configurada como salto confiable puede aceptar los identificadores válidos que le entregue otro componente.
+
+El [contrato OpenAPI](packages/contracts/openapi/core-liveness.json) describe liveness, los estados 200 y 400 y las cabeceras de trazabilidad. `npm run contracts:check` ejecuta Redocly y prueba los esquemas, ejemplos negativos y respuestas reales. Los escenarios de autenticación, autorización, propagación y errores de negocio residen en fixtures de prueba.
+
 ## Documentación
 
 - [Consigna académica](docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](docs/requirements.md).

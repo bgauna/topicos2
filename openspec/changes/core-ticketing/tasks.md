@@ -24,8 +24,8 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **G03 · Bloque C.** Gateway y servicios. Precedencia técnica y de contratos: G01. Decisiones DT-I-009, DT-I-011. Referencias RNF-009, RNF-013, RNF-016, CA-RNF-009-01. Cierre del grupo: evidencia de Supertest y reloj controlado, resultados registrados y revisión humana para integrar.
 
-- [ ] 3.1 Definir adaptadores Express, Zod y contrato común de errores sanitizados; verificar éxito, ruta inexistente, entrada inválida y errores de negocio con Supertest.
-- [ ] 3.2 Implementar Pino, Request ID y Correlation ID y finalizador previo al envío; probar medición monotónica, tiempos de autenticación/autorización, correlación y ausencia de secretos en éxito, rechazo y error interno.
+- [x] 3.1 Definir adaptadores Express, Zod y contrato común de errores sanitizados; verificar éxito, ruta inexistente, entrada inválida y errores de negocio con Supertest.
+- [x] 3.2 Implementar Pino, Request ID y Correlation ID y finalizador previo al envío; probar medición monotónica, tiempos de autenticación/autorización, correlación y ausencia de secretos en éxito, rechazo y error interno.
 - [ ] 3.3 Publicar contratos HTTP iniciales OpenAPI de los resultados realmente expuestos y verificar ejemplos válidos e inválidos desde CI.
 
 ## 4. Identity y roles

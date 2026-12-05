@@ -39,8 +39,10 @@ jobs:
         run: npm run format:check
       - name: Validar configuración
         run: npm run config:check
-      - name: Ejecutar pruebas unitarias
+      - name: Ejecutar pruebas unitarias y HTTP
         run: npm test
+      - name: Validar contratos OpenAPI
+        run: npm run contracts:check
       - name: Validar OpenSpec
         run: npm run openspec:check
 
