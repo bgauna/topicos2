@@ -41,7 +41,7 @@ jobs:
         run: npm run config:check
       - name: Ejecutar pruebas unitarias y HTTP
         run: npm test
-      - name: Ejecutar integración de Identity y Gateway con PostgreSQL
+      - name: Ejecutar integración de Identity, Catalog y Gateway con PostgreSQL
         run: npm run test:integration
       - name: Validar contratos OpenAPI
         run: npm run contracts:check

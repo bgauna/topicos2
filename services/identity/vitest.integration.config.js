@@ -5,6 +5,7 @@ export default defineConfig({
     include: [
       'services/identity/test/**/*.integration.js',
       'apps/api-gateway/test/**/*.integration.js',
+      'services/catalog/test/**/*.integration.js',
     ],
     fileParallelism: false,
   },

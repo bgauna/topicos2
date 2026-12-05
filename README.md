@@ -135,6 +135,18 @@ El presupuesto global es 3000 ms. Conexión y lectura interna quedan limitadas a
 
 Consultar el [contrato OpenAPI público](packages/contracts/openapi/gateway.json) y el [contrato de Identity](packages/contracts/openapi/identity.json). `npm run test:integration` ejecuta las suites de Identity y el recorrido Gateway–Identity con listeners HTTP separados y PostgreSQL en contenedores temporales.
 
+## Catalog en G06
+
+Aprovisionar el entorno G02 y aplicar su piloto antes de ejecutar `npm run migrate -w @ticketera/catalog`. El comando usa `CATALOG_DB_HOST`, `CATALOG_DB_PORT` (5432 por defecto) y `CATALOG_MIGRATION_PASSWORD`. Adopta `migration."SequelizeMeta"` y aplica la migración comercial mediante Sequelize. Mantener separados los roles migrator y runtime.
+
+`npm start -w @ticketera/catalog` escucha en loopback con `PORT` o 3002. El proceso requiere `CATALOG_DB_HOST`, `CATALOG_DB_PORT`, `CATALOG_RUNTIME_PASSWORD`, `CATALOG_JWT_ISSUER`, `CATALOG_JWT_AUDIENCE` y `CATALOG_JWT_PUBLIC_KEYS`. Configurar `CATALOG_IDENTITY_ORIGIN` y `CATALOG_IDENTITY_SERVICE_TOKEN` para el cliente `catalog` con `identity:authorization:read`. Catalog configura los consumidores en `CATALOG_INTERNAL_CLIENTS` con el arreglo JSON de credenciales y permisos. El Gateway usa `GATEWAY_CATALOG_ORIGIN` y `GATEWAY_CATALOG_SERVICE_TOKEN`, distintos de su credencial para Identity. Asignar al emisor `api-gateway` los permisos de Catalog adecuados: `catalog:event:create`, `catalog:event:edit`, `catalog:event:list` y `catalog:event:detail`.
+
+El Event Owner crea borradores propios. Un administrador vigente puede consultar y editar borradores existentes conforme a sus facultades; la creación en nombre de otro propietario requiere una definición explícita. Las fechas se reciben con offset y una zona IANA de presentación. Se guardan como `timestamptz(3)` y se devuelven en UTC con milisegundos. Las ediciones requieren revisión esperada; un cambio semánticamente equivalente conserva la revisión y el outbox. Los listados privados se ordenan por fecha e ID, traen participantes ordenados y paginan por un cursor anclado y ligado al actor y su rol. El límite es 25 por defecto, hasta 100 y sujeto al tamaño máximo de respuesta. Una modificación concurrente del ancla puede invalidar un cursor.
+
+El outbox guarda un `CatalogEventRevised v1` validado en el mismo commit de cada alta o edición material. El subject previsto es `core.catalog.event.revised.v1`; su [esquema JSON](packages/contracts/schemas/catalog-event-revised.v1.json) documenta la estructura y Zod verifica además la coherencia entre revisiones, acción y estado. El payload usa solo identidad, título, categoría, ubicación, presentación temporal, revisión y estado comerciales. Una evolución aditiva requiere desplegar lectores compatibles antes de emitir campos nuevos; una ruptura requiere otra versión del subject.
+
+La API de preparación gestiona estado DRAFT, mientras que la coordinación comercial se implementa en grupos posteriores. Las fases persistentes de intención en G06 representan únicamente ciclo de vida: ACTIVE ocupa el cupo único del evento; COMPLETED y REJECTED son terminales. Las fases de comandos se concretarán con el coordinador. Los registros del outbox quedan PENDING incluso con NATS detenido. El job de Calidad ejecuta la integración real vía `npm run test:integration`. [Contrato interno de Catalog](packages/contracts/openapi/catalog.json)
+
 ## Documentación
 
 - [Consigna académica](docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](docs/requirements.md).

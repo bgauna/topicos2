@@ -48,9 +48,9 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **G06 · Bloque F.** Catalog. Precedencia técnica y de contratos: G02, G05. Decisiones DT-I-001, DT-I-002, DT-I-008, DT-I-009, DT-I-010. Referencias RF-005, RF-025, RN-006, RNF-022, REV-008. Cierre del grupo: evidencia de API y transacciones reales, resultados registrados y revisión humana para integrar.
 
-- [ ] 6.1 Migrar eventos, participantes, estados, revisiones, intenciones y outbox del propietario; verificar constraints, consulta propia y aislamiento PostgreSQL. Definir y validar `CatalogEventRevised v1` según DT-I-010 antes de su primera persistencia. Cubrir Event ID estable, metadatos, versión, revisión y payload.
-- [ ] 6.2 Implementar creación, edición y consultas privadas, y persistir revision comercial y evento pendiente en el mismo commit cuando corresponda; probar rechazo por propietario ajeno y rollback sin evento. Comparar el evento propio y el evento ajeno antes y después de editar. Validar el evento antes de persistirlo con la mutación en el mismo commit y probar el rollback de ambos.
-- [ ] 6.3 Documentar contratos privados y comerciales de este grupo y probar datos completos, campos faltantes, NATS inactivo y hecho pendiente recuperable sin afirmar que se despachó. Con NATS caído, inspeccionar el pendiente recuperable.
+- [x] 6.1 Migrar eventos, participantes, estados, revisiones, intenciones y outbox del propietario; verificar constraints, consulta propia y aislamiento PostgreSQL. Definir y validar `CatalogEventRevised v1` según DT-I-010 antes de su primera persistencia. Cubrir Event ID estable, metadatos, versión, revisión y payload.
+- [x] 6.2 Implementar creación, edición y consultas privadas, y persistir revision comercial y evento pendiente en el mismo commit cuando corresponda; probar rechazo por propietario ajeno y rollback sin evento. Comparar el evento propio y el evento ajeno antes y después de editar. Validar el evento antes de persistirlo con la mutación en el mismo commit y probar el rollback de ambos.
+- [x] 6.3 Documentar contratos privados y comerciales de este grupo y probar datos completos, campos faltantes, NATS inactivo y hecho pendiente recuperable sin afirmar que se despachó. Con NATS caído, inspeccionar el pendiente recuperable.
 
 ## 7. Persistencia de inventario y precio
 
