@@ -122,6 +122,14 @@ export async function startPostgres() {
         'catalog_migrator',
         variables.CATALOG_MIGRATION_PASSWORD,
       ),
+      ticketingMigrator: config(
+        'ticketing_migrator',
+        variables.TICKETING_MIGRATION_PASSWORD,
+      ),
+      ticketingRuntime: config(
+        'ticketing_runtime',
+        variables.TICKETING_RUNTIME_PASSWORD,
+      ),
       catalogRuntime: config(
         'catalog_runtime',
         variables.CATALOG_RUNTIME_PASSWORD,

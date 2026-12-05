@@ -4,9 +4,13 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@ticketera/contracts": "0.1.0"
+    "@ticketera/contracts": "0.1.0",
+    "pg": "8.23.1",
+    "sequelize": "6.37.8",
+    "zod": "4.6.7"
   },
   "scripts": {
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "migrate": "node scripts/migrate.js"
   }
 }

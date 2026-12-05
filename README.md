@@ -147,6 +147,18 @@ El outbox guarda un `CatalogEventRevised v1` validado en el mismo commit de cada
 
 La API de preparación gestiona estado DRAFT, mientras que la coordinación comercial se implementa en grupos posteriores. Las fases persistentes de intención en G06 representan únicamente ciclo de vida: ACTIVE ocupa el cupo único del evento; COMPLETED y REJECTED son terminales. Las fases de comandos se concretarán con el coordinador. Los registros del outbox quedan PENDING incluso con NATS detenido. El job de Calidad ejecuta la integración real vía `npm run test:integration`. [Contrato interno de Catalog](packages/contracts/openapi/catalog.json)
 
+## Ticketing en G07
+
+Aprovisionar el piloto G02 y ejecutar `npm run migrate -w @ticketera/ticketing` con `TICKETING_DB_HOST`, `TICKETING_DB_PORT` (5432 por defecto) y `TICKETING_MIGRATION_PASSWORD`. Sequelize adopta `migration."SequelizeMeta"`. El runtime utiliza `TICKETING_RUNTIME_PASSWORD` y escucha en loopback en `PORT` o 3003 al ejecutar `npm start -w @ticketera/ticketing`.
+
+Ticketing verifica JWT con `TICKETING_JWT_ISSUER`, `TICKETING_JWT_AUDIENCE` y `TICKETING_JWT_PUBLIC_KEYS` (JSON de claves públicas). Configurar `TICKETING_IDENTITY_ORIGIN` y `TICKETING_IDENTITY_SERVICE_TOKEN` para el permiso `identity:authorization:read`. Para Catalog, usar `TICKETING_CATALOG_ORIGIN` y `TICKETING_CATALOG_SERVICE_TOKEN` y registrar Ticketing con el permiso exclusivo `catalog:inventory:authority` en Catalog. Gateway usa `GATEWAY_TICKETING_ORIGIN` y `GATEWAY_TICKETING_SERVICE_TOKEN`; la entrada `api-gateway` en `TICKETING_INTERNAL_CLIENTS` necesita `ticketing:inventory:write`. Cada salto usa credenciales propias.
+
+El `PUT /api/v1/owner/events/{id}/inventory` configura las zonas indicadas. Las demás permanecen intactas. Una lista de asientos incluida representa los asientos deseados de la zona; al omitirla se preservan. Los asientos que mantienen su código conservan su UUID. Un cambio de modalidad preactivo reemplaza la zona solo si está libre de compromisos y referencias. La configuración inicial exige revisión `"0"` y deja la puerta cerrada. Cada PUT confirmado consume una revisión de configuración. Solo un cambio efectivo de precio incrementa la revisión de precio de la zona existente. Ambas revisiones son cadenas decimales exactas. El precio se recibe y devuelve como cadena de dos decimales, de `0.01` a `92233720368547758.07` ARS.
+
+Los cambios estructurales de inventario activo devuelven `409 CRITICAL_CHANGE_REQUIRES_OPERATION`, incluso si la puerta está cerrada. Al editar un borrador, la capacidad general sigue siendo al menos la suma comprometida y los asientos HELD y SOLD se preservan. Los conflictos con compromisos devuelven `409 CONFLICT`. Las ocupaciones se leen dentro de la guarda exclusiva de puerta y de los asientos, que excluye otros escritores que cumplan DT-I-003. Un timeout de escritura potencialmente aplicada devuelve `504 RESULT_UNKNOWN`. El PUT no reenvía la escritura.
+
+La evidencia de reservas, intentos y compras de G07 procede de fixtures relacionales del migrator. Sirve para probar restricciones y conservación de compromisos. La coordinación de apertura, las reservas, la expiración y la compra se implementarán en etapas posteriores. [OpenAPI de Ticketing](packages/contracts/openapi/ticketing.json) · [OpenAPI público](packages/contracts/openapi/gateway.json)
+
 ## Documentación
 
 - [Consigna académica](docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](docs/requirements.md).

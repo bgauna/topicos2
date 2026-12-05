@@ -175,6 +175,16 @@ export function catalogEvents(connection) {
         return event;
       });
     },
+    inventoryAuthority(actor, id, budget) {
+      return inCatalogUnit(connection, budget, false, async (query) => {
+        const [event] = await query(
+          'SELECT id, owner_id, state FROM app.event WHERE id=$1 AND ($2::uuid IS NULL OR owner_id=$2)',
+          [id, scope(actor)],
+        );
+        if (!event) throw new HttpError('NOT_FOUND');
+        return event;
+      });
+    },
     detail(actor, id, budget) {
       return inCatalogUnit(connection, budget, false, async (query) => {
         const [row] = await query(

@@ -1,5 +1,92 @@
-import { createLivenessApp } from '@ticketera/contracts/liveness';
+import {
+  createLivenessApp,
+  livenessRoute,
+} from '@ticketera/contracts/liveness';
+import { createHttpApp, HttpError } from '@ticketera/contracts/http';
+import { createFreshAuthorization } from '@ticketera/contracts/authorization';
+import { createJwtVerifier } from '@ticketera/contracts/jwt';
+import { createInternalClient } from '@ticketera/contracts/transport';
+import {
+  createServiceAuthentication,
+  userBearer,
+} from '@ticketera/contracts/trust';
+import {
+  inventoryAuthorityOperation,
+  inventoryOperation,
+} from '@ticketera/contracts/inventory';
 
-export function createApp(options) {
-  return createLivenessApp('ticketing', options);
+export function createApp({ config, inventory, destination, clock, now } = {}) {
+  if (config === undefined && inventory === undefined)
+    return createLivenessApp('ticketing', { destination, clock });
+  const tokens = [
+    config.identity.credential.token,
+    config.catalog.credential.token,
+    ...config.clients.map(({ token }) => token),
+  ];
+  if (new Set(tokens).size !== tokens.length)
+    throw new Error('Ticketing requiere credenciales distintas por destino.');
+  const verify = createJwtVerifier(config.jwt, now);
+  const fresh = createFreshAuthorization(createInternalClient(config.identity));
+  const catalog = createInternalClient(config.catalog);
+  const authenticateService = createServiceAuthentication(
+    'ticketing',
+    config.clients,
+    {
+      [inventoryOperation.name]: {
+        method: inventoryOperation.method,
+        receiver: 'ticketing',
+        senders: ['api-gateway'],
+        permission: inventoryOperation.permission,
+      },
+    },
+  );
+  return createHttpApp({
+    service: 'ticketing',
+    destination,
+    clock,
+    routes: [
+      livenessRoute,
+      {
+        ...inventoryOperation,
+        budget: true,
+        authenticateService,
+        async authenticate(request, trace, budget) {
+          const token = userBearer(request);
+          const actor = await fresh(await verify(token), { trace, budget });
+          return { token, actor };
+        },
+        authorize({ actor }) {
+          if (!['EVENT_OWNER', 'ADMIN'].includes(actor.role))
+            throw new HttpError('FORBIDDEN');
+        },
+        async handle(input, trace, { token, actor }, budget, onCommit) {
+          const authority = await catalog(inventoryAuthorityOperation, {
+            path: inventoryAuthorityOperation.path.replace(
+              ':id',
+              input.params.id,
+            ),
+            token,
+            correlationId: trace.correlationId,
+            budget,
+            retry: false,
+          });
+          if (authority.id !== input.params.id)
+            throw new HttpError('DEPENDENCY_UNAVAILABLE');
+          if (actor.role === 'EVENT_OWNER' && actor.id !== authority.owner_id)
+            throw new HttpError('NOT_FOUND');
+          return {
+            status: 200,
+            body: inventoryOperation.output.parse(
+              await inventory({
+                authority,
+                input: input.body,
+                budget,
+                onCommit,
+              }),
+            ),
+          };
+        },
+      },
+    ],
+  });
 }

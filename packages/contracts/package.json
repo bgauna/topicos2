@@ -15,11 +15,12 @@
     "./budget": "./src/budget.js",
     "./authorization": "./src/authorization.js",
     "./catalog": "./src/catalog-contract.js",
+    "./inventory": "./src/inventory-contract.js",
     "./postgres-migrations": "./src/postgres-migrations.js"
   },
   "scripts": {
     "config:check": "node scripts/validate-config.js",
-    "contracts:check": "redocly lint openapi/core-liveness.json openapi/identity.json openapi/gateway.json openapi/catalog.json --config openapi/redocly.yaml && vitest run test/http-contracts.test.js test/identity-contracts.test.js test/gateway-contracts.test.js test/catalog-event.test.js"
+    "contracts:check": "redocly lint openapi/core-liveness.json openapi/identity.json openapi/gateway.json openapi/catalog.json openapi/ticketing.json --config openapi/redocly.yaml && vitest run test/http-contracts.test.js test/identity-contracts.test.js test/gateway-contracts.test.js test/catalog-event.test.js test/inventory.test.js"
   },
   "dependencies": {
     "express": "5.3.0",
