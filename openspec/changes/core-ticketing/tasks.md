@@ -56,9 +56,9 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **G07 · Bloque G.** Ticketing. Precedencia técnica y de contratos: G02, G05. Decisiones DT-I-002, DT-I-003, DT-I-006, DT-I-009. Referencias RF-006, RF-007, RF-012, RF-013, RN-001, RN-002, AP-038, OBS-001, OBS-004. Cierre del grupo: evidencia de Migraciones y pruebas de restricciones, resultados registrados y revisión humana para integrar.
 
-- [ ] 7.1 Migrar puerta, zonas, asientos, ocupaciones y guardas de configuración según modelo relacional; probar rechazos de NULL incompatibles, duplicados, modalidad, cupo negativo, exceso y claves cruzadas.
-- [ ] 7.2 Crear configuración local autorizada con revisión esperada y aritmética exacta; probar 0.00, negativos, precisión extra y overflow rechazados, y 0.01 aceptado.
-- [ ] 7.3 Proteger compromisos y clasificar la escritura bajo guarda; documentar y probar el rechazo de cambios críticos por ruta local y de compromisos incompatibles. Preparar compromisos persistidos en la base propietaria cuando aún no exista el flujo que los produce. Comprobar con barreras el orden de guardas de DT-I-003 y verificar que el rollback conserva configuración y compromisos.
+- [x] 7.1 Migrar puerta, zonas, asientos, ocupaciones y guardas de configuración según modelo relacional; probar rechazos de NULL incompatibles, duplicados, modalidad, cupo negativo, exceso y claves cruzadas.
+- [x] 7.2 Crear configuración local autorizada con revisión esperada y aritmética exacta; probar 0.00, negativos, precisión extra y overflow rechazados, y 0.01 aceptado.
+- [x] 7.3 Proteger compromisos y clasificar la escritura bajo guarda; documentar y probar el rechazo de cambios críticos por ruta local y de compromisos incompatibles. Preparar compromisos persistidos en la base propietaria cuando aún no exista el flujo que los produce. Comprobar con barreras el orden de guardas de DT-I-003 y verificar que el rollback conserva configuración y compromisos.
 
 ## 8. Preparación, publicación y apertura
 

@@ -9,7 +9,7 @@ const spec = JSON.parse(
 );
 
 describe('OpenAPI del Gateway', () => {
-  it('declara las tres operaciones, liveness y JWT solo en la promoción', () => {
+  it('declara las operaciones del Core y la seguridad de cada ruta', () => {
     expect(Object.keys(spec.paths)).toEqual([
       '/api/v1/auth/register',
       '/api/v1/auth/login',
@@ -17,13 +17,18 @@ describe('OpenAPI del Gateway', () => {
       '/health/live',
       '/api/v1/owner/events',
       '/api/v1/owner/events/{id}',
+      '/api/v1/owner/events/{id}/inventory',
     ]);
     expect(spec.paths['/api/v1/auth/register'].post.security).toEqual([]);
     expect(spec.paths['/api/v1/auth/login'].post.security).toEqual([]);
     expect(spec.paths['/api/v1/admin/users/{id}/role'].patch.security).toEqual([
       { UserJwt: [] },
     ]);
-    for (const path of ['/api/v1/owner/events', '/api/v1/owner/events/{id}']) {
+    for (const path of [
+      '/api/v1/owner/events',
+      '/api/v1/owner/events/{id}',
+      '/api/v1/owner/events/{id}/inventory',
+    ]) {
       for (const operation of Object.values(spec.paths[path])) {
         expect(operation.security).toEqual([{ UserJwt: [] }]);
       }

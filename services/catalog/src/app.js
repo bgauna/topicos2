@@ -10,6 +10,7 @@ import {
   createServiceAuthentication,
   userBearer,
 } from '@ticketera/contracts/trust';
+import { inventoryAuthorityOperation } from '@ticketera/contracts/inventory';
 import { catalogOperations } from '@ticketera/contracts/catalog';
 
 export function createApp({ config, events, destination, clock, now } = {}) {
@@ -34,6 +35,12 @@ export function createApp({ config, events, destination, clock, now } = {}) {
       },
     ]),
   );
+  acl[inventoryAuthorityOperation.name] = {
+    method: inventoryAuthorityOperation.method,
+    receiver: 'catalog',
+    senders: ['ticketing'],
+    permission: inventoryAuthorityOperation.permission,
+  };
   const authenticateService = createServiceAuthentication(
     'catalog',
     config.clients,
@@ -74,6 +81,26 @@ export function createApp({ config, events, destination, clock, now } = {}) {
     service: 'catalog',
     destination,
     clock,
-    routes: [livenessRoute, ...routes],
+    routes: [
+      livenessRoute,
+      ...routes,
+      {
+        ...inventoryAuthorityOperation,
+        authenticateService,
+        authenticate: async (request, trace, budget) =>
+          fresh(await verify(userBearer(request)), { trace, budget }),
+        authorize(actor) {
+          if (!['EVENT_OWNER', 'ADMIN'].includes(actor.role))
+            throw new HttpError('FORBIDDEN');
+        },
+        // eslint-disable-next-line no-unused-vars -- La lectura no usa la traza.
+        handle: async (input, _trace, actor, budget) => ({
+          status: 200,
+          body: inventoryAuthorityOperation.output.parse(
+            await events.inventoryAuthority(actor, input.params.id, budget),
+          ),
+        }),
+      },
+    ],
   });
 }

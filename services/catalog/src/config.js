@@ -17,6 +17,7 @@ export const catalogPermissions = [
   'catalog:event:edit',
   'catalog:event:list',
   'catalog:event:detail',
+  'catalog:inventory:authority',
 ];
 
 function checked(read) {

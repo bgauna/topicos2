@@ -6,6 +6,7 @@ export default defineConfig({
       'services/identity/test/**/*.integration.js',
       'apps/api-gateway/test/**/*.integration.js',
       'services/catalog/test/**/*.integration.js',
+      'services/ticketing/test/**/*.integration.js',
     ],
     fileParallelism: false,
   },

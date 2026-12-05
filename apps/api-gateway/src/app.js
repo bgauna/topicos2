@@ -7,6 +7,7 @@ import { createJwtVerifier } from '@ticketera/contracts/jwt';
 import { createInternalClient } from '@ticketera/contracts/transport';
 import { userBearer } from '@ticketera/contracts/trust';
 import { gatewayRoutes } from './routes.js';
+import { inventoryOperation } from '@ticketera/contracts/inventory';
 import { catalogOperations } from '@ticketera/contracts/catalog';
 
 export function createApp({ config, destination, clock, now } = {}) {
@@ -48,6 +49,13 @@ export function createApp({ config, destination, clock, now } = {}) {
     routes.push(
       ...catalogOperations.map((operation) =>
         define({ ...operation, protected: true }, catalog),
+      ),
+    );
+  if (config.ticketing)
+    routes.push(
+      define(
+        { ...inventoryOperation, protected: true },
+        createInternalClient(config.ticketing),
       ),
     );
   return createHttpApp({

@@ -35,6 +35,11 @@ export const errorDefinitions = Object.freeze({
     'La operación entra en conflicto con el estado actual.',
     'business',
   ],
+  CRITICAL_CHANGE_REQUIRES_OPERATION: [
+    409,
+    'El cambio requiere una operación coordinada.',
+    'business',
+  ],
   BUSINESS_REJECTED: [422, 'La operación fue rechazada.', 'business'],
   INTERNAL_ERROR: [500, 'No se pudo completar la solicitud.', 'internal'],
   DEPENDENCY_UNAVAILABLE: [
