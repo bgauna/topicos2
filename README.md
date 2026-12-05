@@ -97,6 +97,27 @@ La recepción captura `process.hrtime.bigint()`. Se registra en Pino una vez por
 
 El [contrato OpenAPI](packages/contracts/openapi/core-liveness.json) describe liveness, los estados 200 y 400 y las cabeceras de trazabilidad. `npm run contracts:check` ejecuta Redocly y prueba los esquemas, ejemplos negativos y respuestas reales. Los escenarios de autenticación, autorización, propagación y errores de negocio residen en fixtures de prueba.
 
+## Identity en G04
+
+En la red privada de desarrollo, ejecutar el aprovisionamiento y el piloto de G02 según [infraestructura](infra/README.md). Desde un entorno Node con acceso privado a PostgreSQL, establecer `IDENTITY_DB_HOST` y, si corresponde, `IDENTITY_DB_PORT` (5432 por defecto). La base es `identity_db`. Inyectar las credenciales mediante el mecanismo de configuración del entorno.
+
+| Operación | Comando | Variables específicas |
+| --- | --- | --- |
+| Comprobar adopción del piloto | `npm run migrate -w @ticketera/identity -- --pilot-only` | `IDENTITY_MIGRATION_PASSWORD`, para `identity_migrator`. |
+| Aplicar migraciones de negocio | `npm run migrate -w @ticketera/identity` | `IDENTITY_MIGRATION_PASSWORD`. |
+| Inicializar Administrador | `npm run seed -w @ticketera/identity` | `IDENTITY_RUNTIME_PASSWORD`, `IDENTITY_SEED_EMAIL` y `IDENTITY_SEED_PASSWORD`. |
+| Iniciar Identity | `npm start -w @ticketera/identity` | `IDENTITY_RUNTIME_PASSWORD`, configuración JWT e interna. `PORT` admite un puerto local; por defecto escucha en `127.0.0.1:3001`. |
+| Probar Identity contra PostgreSQL | `npm run test:integration` | Docker accesible. Crea y detiene contenedores exclusivos con un puerto efímero de loopback. |
+| Verificar contratos | `npm run contracts:check` | Herramientas del repositorio instaladas con `npm ci`. |
+
+El ejecutor Sequelize consulta `migration."SequelizeMeta"` y comparte la guarda transaccional del piloto. Las migraciones de negocio residen en [business-migrations](services/identity/business-migrations), fuera del recorrido G02. El listener comprueba conectividad y esquema al arrancar. Usa `identity_runtime`; la migración y el seed se ejecutan explícitamente. El seed preserva una cuenta ADMIN compatible y rechaza colisiones o cambios de contraseña.
+
+Identity monta registro y login en `/api/v1/auth`, promoción en `PATCH /api/v1/admin/users/{id}/role` y autorización en `GET /internal/v1/users/{id}/authorization`. El [contrato OpenAPI](packages/contracts/openapi/identity.json) distingue las credenciales de usuario e internas. El registro asigna CLIENT, aplica trim y minúsculas al email y PostgreSQL garantiza su unicidad. bcrypt usa costo 12 y acepta de 1 a 72 bytes UTF-8 de contraseña, incluidos los espacios que el usuario entregue. El JWT RS256 dura 15 minutos con 30 segundos de tolerancia. `auth_version` se representa como cadena decimal exacta de PostgreSQL a JWT y JSON.
+
+La configuración JWT requiere `IDENTITY_JWT_ISSUER`, `IDENTITY_JWT_AUDIENCE`, `IDENTITY_JWT_KID`, `IDENTITY_JWT_PRIVATE_KEY` (PEM privado) y `IDENTITY_JWT_PUBLIC_KEYS` (objeto JSON de kid a PEM público). Distribuir la clave pública nueva antes de activarla para firma y mantener la anterior hasta que venzan sus tokens y la tolerancia. El material privado permanece en Identity.
+
+`IDENTITY_INTERNAL_CLIENTS` es un arreglo JSON de registros `id`, `token` y `permissions`. Una lista vacía deniega todas las consultas internas. Solo se acepta el permiso `identity:authorization:read`. El consumidor envía `X-Identity-Service-Id` y `X-Identity-Service-Token`. Mantener los tokens fuera de URLs, repositorio y logs. El montaje Gateway, sus ACL y la propagación definitiva corresponden a G05.
+
 ## Documentación
 
 - [Consigna académica](docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](docs/requirements.md).

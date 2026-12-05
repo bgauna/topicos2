@@ -21,7 +21,8 @@
     "test": "vitest run",
     "infra": "node infra/cli.js",
     "openspec:check": "openspec validate core-ticketing --type change --strict --no-interactive",
-    "contracts:check": "npm run contracts:check --workspace @ticketera/contracts"
+    "contracts:check": "npm run contracts:check --workspace @ticketera/contracts",
+    "test:integration": "vitest run --config services/identity/vitest.integration.config.js"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.2.0",

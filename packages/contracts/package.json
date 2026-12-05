@@ -7,11 +7,12 @@
     ".": "./src/config.js",
     "./http": "./src/http-adapter.js",
     "./http-contract": "./src/http-contract.js",
-    "./liveness": "./src/liveness.js"
+    "./liveness": "./src/liveness.js",
+    "./identity": "./src/identity-contract.js"
   },
   "scripts": {
     "config:check": "node scripts/validate-config.js",
-    "contracts:check": "redocly lint openapi/core-liveness.json --config openapi/redocly.yaml && vitest run test/http-contracts.test.js"
+    "contracts:check": "redocly lint openapi/core-liveness.json openapi/identity.json --config openapi/redocly.yaml && vitest run test/http-contracts.test.js test/identity-contracts.test.js"
   },
   "dependencies": {
     "express": "5.3.0",

@@ -18,6 +18,11 @@ export const errorDefinitions = Object.freeze({
     'No se pudo autenticar la solicitud.',
     'authentication',
   ],
+  AUTH_VERSION_STALE: [
+    401,
+    'La sesión requiere iniciar sesión nuevamente.',
+    'authentication',
+  ],
   FORBIDDEN: [403, 'La operación no está autorizada.', 'authorization'],
   NOT_FOUND: [404, 'El recurso solicitado no está disponible.', 'not_found'],
   CONFLICT: [

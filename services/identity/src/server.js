@@ -1,4 +1,33 @@
-import { listenLocally } from '@ticketera/contracts/liveness';
+import { stderr } from 'node:process';
+import process from 'node:process';
 import { createApp } from './app.js';
+import { serverSettings } from './config.js';
+import { openDatabase } from './database.js';
+import { createOperations } from './operations.js';
+import { createTokens } from './tokens.js';
+import { createUsers } from './users.js';
 
-listenLocally(createApp(), 3001);
+let connection;
+try {
+  const config = serverSettings();
+  const tokens = createTokens(config.jwt);
+  connection = openDatabase(config.database);
+  const users = createUsers(connection);
+  await users.authenticate();
+  const operations = await createOperations(users, tokens);
+  const server = createApp({ operations, clients: config.internal }).listen(
+    config.port,
+    '127.0.0.1',
+  );
+  server.once('error', async () => {
+    await connection.close();
+    stderr.write('Identity no pudo iniciar el listener.\n');
+    process.exitCode = 1;
+  });
+} catch {
+  await connection?.close();
+  stderr.write(
+    'Identity no pudo iniciar. Compruebe la configuración y las migraciones.\n',
+  );
+  process.exitCode = 1;
+}
