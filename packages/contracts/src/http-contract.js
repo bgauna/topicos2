@@ -11,7 +11,7 @@ export const httpServices = ['api-gateway', 'identity', 'catalog', 'ticketing'];
 export const errorDefinitions = Object.freeze({
   INVALID_INPUT: [400, 'La entrada no cumple el contrato.', 'validation'],
   MALFORMED_JSON: [400, 'El cuerpo JSON es inválido.', 'parsing'],
-  BODY_TOO_LARGE: [400, 'El cuerpo supera el tamaño permitido.', 'size'],
+  BODY_TOO_LARGE: [413, 'El cuerpo supera el tamaño permitido.', 'size'],
   UNSUPPORTED_BODY: [400, 'El formato del cuerpo no está admitido.', 'parsing'],
   UNAUTHENTICATED: [
     401,

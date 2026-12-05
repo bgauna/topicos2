@@ -1,4 +1,6 @@
+import { Buffer } from 'node:buffer';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { createHttpApp, outgoingTraceHeaders } from '../src/http-adapter.js';
 import {
   errorDefinitions,
@@ -179,7 +181,8 @@ describe('Adaptador HTTP y registro de Pino anterior al envío', () => {
     const { client, events } = fixtureHttp();
     const result = await withPrivateHeaders(client.post(fixturePath))
       .set('x-fixture-mode', privateValues.internal)
-      .send({ label: 'sample' });
+      .send({ label: 'sample' })
+      .expect(400);
     expectObservation(result, events, {
       route: fixtureRoute,
       duration: 20,
@@ -187,34 +190,58 @@ describe('Adaptador HTTP y registro de Pino anterior al envío', () => {
     });
   });
 
-  const malformedBodies = [
-    [
-      'JSON malformado',
-      '{"label":"' + privateValues.password,
-      'MALFORMED_JSON',
-    ],
-    [
-      'límite de 16 KiB',
-      JSON.stringify({
-        label: 'x'.repeat(16_384),
-        payment: privateValues.payment,
-      }),
-      'BODY_TOO_LARGE',
-    ],
-  ];
-  for (const [name, body, errorCode] of malformedBodies) {
-    it(name, async () => {
-      const { client, events } = fixtureHttp();
+  it('rechaza JSON malformado con 400', async () => {
+    const { client, events } = fixtureHttp();
+    const result = await withPrivateHeaders(client.post(fixturePath))
+      .type('json')
+      .send('{"label":"' + privateValues.password)
+      .expect(400);
+    expectObservation(result, events, {
+      route: fixtureRoute,
+      duration: 20,
+      errorCode: 'MALFORMED_JSON',
+    });
+  });
+
+  const bodyLimit = 16 * 1024;
+  const boundarySchema = z.strictObject({
+    label: z.literal('sample'),
+    padding: z.string(),
+  });
+
+  it.each([
+    ['ASCII', bodyLimit - 1, 200, 50, undefined],
+    ['ASCII', bodyLimit, 200, 50, undefined],
+    ['ASCII', bodyLimit + 1, 413, 20, 'BODY_TOO_LARGE'],
+    ['UTF-8 multibyte', bodyLimit + 1, 413, 20, 'BODY_TOO_LARGE'],
+  ])(
+    '%s: envía %i bytes de JSON y recibe HTTP %i',
+    async (encoding, bytes, status, duration, errorCode) => {
+      const multibyte = encoding === 'UTF-8 multibyte';
+      const payload = {
+        label: 'sample',
+        padding: privateValues.payment + (multibyte ? '€' : ''),
+      };
+      payload.padding += 'x'.repeat(
+        bytes - Buffer.byteLength(JSON.stringify(payload), 'utf8'),
+      );
+      const body = JSON.stringify(payload);
+      expect(Buffer.byteLength(body, 'utf8')).toBe(bytes);
+      expect(body.length).toBe(multibyte ? bodyLimit - 1 : bytes);
+      expect(boundarySchema.safeParse(payload).success).toBe(true);
+
+      const { client, events } = fixtureHttp(undefined, boundarySchema);
       const result = await withPrivateHeaders(client.post(fixturePath))
         .type('json')
-        .send(body);
+        .send(body)
+        .expect(status);
       expectObservation(result, events, {
         route: fixtureRoute,
-        duration: 20,
+        duration,
         errorCode,
       });
-    });
-  }
+    },
+  );
 
   it('rechaza un formato de entrada ajeno a JSON', async () => {
     const { client, events } = fixtureHttp();

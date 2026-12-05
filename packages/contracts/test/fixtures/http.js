@@ -49,7 +49,10 @@ export function observeHttp(makeApp) {
   return { client: supertest(server), events };
 }
 
-export function fixtureHttp(phase) {
+export function fixtureHttp(
+  phase,
+  bodySchema = z.strictObject({ label: z.string().min(1).max(32) }),
+) {
   return observeHttp(({ clock, destination, advance }) =>
     createHttpApp({
       service: 'identity',
@@ -63,7 +66,7 @@ export function fixtureHttp(phase) {
           input: {
             params: z.strictObject({ id: z.string().regex(/^[0-9]{1,4}$/) }),
             query: z.strictObject({ view: z.literal('compact').optional() }),
-            body: z.strictObject({ label: z.string().min(1).max(32) }),
+            body: bodySchema,
             headers: {
               keys: ['x-fixture-mode'],
               schema: z.strictObject({ 'x-fixture-mode': z.literal('sample') }),
