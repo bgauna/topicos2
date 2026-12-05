@@ -7,6 +7,7 @@ import { createJwtVerifier } from '@ticketera/contracts/jwt';
 import { createInternalClient } from '@ticketera/contracts/transport';
 import { userBearer } from '@ticketera/contracts/trust';
 import { gatewayRoutes } from './routes.js';
+import { catalogOperations } from '@ticketera/contracts/catalog';
 
 export function createApp({ config, destination, clock, now } = {}) {
   if (config === undefined)
@@ -16,7 +17,8 @@ export function createApp({ config, destination, clock, now } = {}) {
     origin: config.identityOrigin,
     credential: config.credential,
   });
-  const routes = gatewayRoutes.map((operation) => ({
+  const catalog = config.catalog && createInternalClient(config.catalog);
+  const define = (operation, target) => ({
     ...operation,
     budget: true,
     authenticate: operation.protected
@@ -26,20 +28,28 @@ export function createApp({ config, destination, clock, now } = {}) {
           return token;
         }
       : undefined,
-    handle: async ({ body, params }, trace, token, budget, onSend) => ({
+    handle: async ({ body, params, query }, trace, token, budget, onSend) => ({
       status: operation.status,
-      body: await call(operation, {
+      body: await target(operation, {
         path: params
           ? operation.path.replace(':id', params.id)
           : operation.path,
         body,
+        query,
         token,
         budget,
-        onSend,
+        onSend: operation.method === 'GET' ? undefined : onSend,
         correlationId: trace.correlationId,
       }),
     }),
-  }));
+  });
+  const routes = gatewayRoutes.map((operation) => define(operation, call));
+  if (catalog)
+    routes.push(
+      ...catalogOperations.map((operation) =>
+        define({ ...operation, protected: true }, catalog),
+      ),
+    );
   return createHttpApp({
     service: 'api-gateway',
     destination,

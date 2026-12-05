@@ -118,6 +118,14 @@ export async function startPostgres() {
         variables.IDENTITY_MIGRATION_PASSWORD,
       ),
       runtime: config('identity_runtime', variables.IDENTITY_RUNTIME_PASSWORD),
+      catalogMigrator: config(
+        'catalog_migrator',
+        variables.CATALOG_MIGRATION_PASSWORD,
+      ),
+      catalogRuntime: config(
+        'catalog_runtime',
+        variables.CATALOG_RUNTIME_PASSWORD,
+      ),
     };
   } catch (error) {
     close();

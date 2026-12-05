@@ -29,11 +29,26 @@ export function gatewaySettings(variables = env) {
       audience: variables.GATEWAY_JWT_AUDIENCE,
       keys: JSON.parse(variables.GATEWAY_JWT_PUBLIC_KEYS),
     });
+    const catalog =
+      variables.GATEWAY_CATALOG_ORIGIN !== undefined ||
+      variables.GATEWAY_CATALOG_SERVICE_TOKEN !== undefined
+        ? {
+            origin: internalOrigin(variables.GATEWAY_CATALOG_ORIGIN).origin,
+            credential: {
+              id: 'api-gateway',
+              token: serviceTokenSchema.parse(
+                variables.GATEWAY_CATALOG_SERVICE_TOKEN,
+              ),
+            },
+          }
+        : undefined;
+    if (catalog?.credential.token === data.token) throw new Error();
     return {
       port: data.port,
       identityOrigin: internalOrigin(data.origin).origin,
       credential: { id: 'api-gateway', token: data.token },
       jwt: { issuer: data.issuer, audience: data.audience, keys: data.keys },
+      ...(catalog ? { catalog } : {}),
     };
   } catch {
     throw new Error('Configuración de Gateway inválida.');

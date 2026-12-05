@@ -37,7 +37,16 @@ class TransportFailure extends Error {
   }
 }
 
-function exchange(origin, path, method, headers, payload, budget, onSend) {
+function exchange(
+  origin,
+  path,
+  method,
+  headers,
+  payload,
+  budget,
+  onSend,
+  query,
+) {
   const url = new URL(path, origin);
   if (
     url.origin !== origin.origin ||
@@ -46,6 +55,9 @@ function exchange(origin, path, method, headers, payload, budget, onSend) {
     url.hash
   )
     throw new Error('Ruta interna inválida.');
+  for (const [name, value] of Object.entries(query ?? {})) {
+    if (value !== undefined) url.searchParams.set(name, value);
+  }
   const send = origin.protocol === 'https:' ? httpsRequest : httpRequest;
 
   return new Promise((resolve, reject) => {
@@ -167,7 +179,7 @@ export function createInternalClient({
   const identity = serviceCredentialHeaders(credential);
   return async function call(
     operation,
-    { path, body, token, correlationId, budget, retry = true, onSend },
+    { path, query, body, token, correlationId, budget, retry = true, onSend },
   ) {
     const payload =
       body === undefined ? undefined : Buffer.from(JSON.stringify(body));
@@ -191,6 +203,7 @@ export function createInternalClient({
           payload,
           budget,
           onSend,
+          query,
         );
         const result = parseReply(response, operation, trace);
         if (result instanceof HttpError) throw result;
