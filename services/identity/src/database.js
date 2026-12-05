@@ -1,5 +1,6 @@
 import { Sequelize } from 'sequelize';
 import pg from 'pg';
+import { limits } from '@ticketera/contracts/budget';
 
 export function openDatabase({
   database = 'identity_db',
@@ -8,13 +9,20 @@ export function openDatabase({
   user,
   password,
 }) {
+  const runtime = user === 'identity_runtime';
   return new Sequelize(database, user, password, {
     host,
     port,
     dialect: 'postgres',
     dialectModule: pg,
     logging: false,
-    pool: { max: 8, min: 0, acquire: 5000 },
-    dialectOptions: { connectionTimeoutMillis: 3000 },
+    pool: { max: 8, min: 0, acquire: runtime ? limits.connect : 5000 },
+    dialectOptions: runtime
+      ? {
+          connectionTimeoutMillis: limits.connect,
+          statement_timeout: limits.sql,
+          lock_timeout: limits.lock,
+        }
+      : { connectionTimeoutMillis: 3000 },
   });
 }

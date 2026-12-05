@@ -2,7 +2,10 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['services/identity/test/**/*.integration.js'],
+    include: [
+      'services/identity/test/**/*.integration.js',
+      'apps/api-gateway/test/**/*.integration.js',
+    ],
     fileParallelism: false,
   },
 });

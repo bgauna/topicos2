@@ -8,16 +8,22 @@
     "./http": "./src/http-adapter.js",
     "./http-contract": "./src/http-contract.js",
     "./liveness": "./src/liveness.js",
-    "./identity": "./src/identity-contract.js"
+    "./identity": "./src/identity-contract.js",
+    "./jwt": "./src/jwt.js",
+    "./trust": "./src/service-auth.js",
+    "./transport": "./src/internal-http.js",
+    "./budget": "./src/budget.js",
+    "./authorization": "./src/authorization.js"
   },
   "scripts": {
     "config:check": "node scripts/validate-config.js",
-    "contracts:check": "redocly lint openapi/core-liveness.json openapi/identity.json --config openapi/redocly.yaml && vitest run test/http-contracts.test.js test/identity-contracts.test.js"
+    "contracts:check": "redocly lint openapi/core-liveness.json openapi/identity.json openapi/gateway.json --config openapi/redocly.yaml && vitest run test/http-contracts.test.js test/identity-contracts.test.js test/gateway-contracts.test.js"
   },
   "dependencies": {
     "express": "5.3.0",
     "pino": "10.4.0",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "jose": "6.2.19"
   },
   "devDependencies": {
     "@redocly/cli": "2.87.0"

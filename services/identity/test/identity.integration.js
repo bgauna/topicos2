@@ -34,7 +34,13 @@ const otherPassword = randomBytes(24).toString('hex');
 const admin = { email: 'initial@example.invalid', password };
 const serviceSecret = randomBytes(32).toString('base64url');
 const deniedSecret = randomBytes(32).toString('base64url');
+const gatewaySecret = randomBytes(32).toString('base64url');
 const clients = [
+  {
+    id: 'api-gateway',
+    token: gatewaySecret,
+    permissions: ['identity:register', 'identity:login', 'identity:promote'],
+  },
   {
     id: 'authorized',
     token: serviceSecret,
@@ -62,7 +68,13 @@ let stack,
   seeded,
   beforeSeed;
 let clock = fixedTime;
-const secrets = [password, otherPassword, serviceSecret, deniedSecret];
+const secrets = [
+  password,
+  otherPassword,
+  serviceSecret,
+  deniedSecret,
+  gatewaySecret,
+];
 const observed = [];
 
 function watchApp(operations, options = {}) {
@@ -76,7 +88,7 @@ function watchApp(operations, options = {}) {
     },
     ...options,
   });
-  return supertest(
+  const test = supertest(
     createServer((request, response) => {
       const writeHead = response.writeHead;
       response.writeHead = function (...args) {
@@ -91,6 +103,11 @@ function watchApp(operations, options = {}) {
       app(request, response);
     }),
   );
+  return {
+    post: (path) => internal(test.post(path), 'api-gateway', gatewaySecret),
+    patch: (path) => internal(test.patch(path), 'api-gateway', gatewaySecret),
+    get: (path) => test.get(path),
+  };
 }
 
 function authenticate(request, token) {
@@ -724,7 +741,7 @@ describe('4.3 promoción, consulta interna y observabilidad', () => {
     expect(() =>
       createApp({
         operations: {},
-        clients: [clients[0], { ...clients[1], token: serviceSecret }],
+        clients: [clients[1], { ...clients[2], token: serviceSecret }],
       }),
     ).toThrow('Configuración de clientes internos duplicada.');
     await client.get(authPath(id)).expect(401);

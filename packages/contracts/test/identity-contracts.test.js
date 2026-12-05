@@ -48,7 +48,7 @@ describe('OpenAPI de Identity', () => {
   it('expone solo las operaciones de Identity y protege los contratos internos y de Admin', () => {
     expect(Object.keys(document.paths)).toEqual(mappings.map(([path]) => path));
     expect(document.paths[mappings[2][0]].patch.security).toEqual([
-      { UserJwt: [] },
+      { UserJwt: [], ServiceId: [], ServiceToken: [] },
     ]);
     expect(document.paths[mappings[3][0]].get.security).toEqual([
       { ServiceId: [], ServiceToken: [] },

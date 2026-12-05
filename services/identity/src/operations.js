@@ -5,6 +5,7 @@ import {
   UniqueConstraintError,
 } from 'sequelize';
 import { HttpError } from '@ticketera/contracts/http';
+import { validatePrivileges } from '@ticketera/contracts/authorization';
 import {
   authorizationSchema,
   credentialsSchema,
@@ -22,7 +23,7 @@ async function database(action) {
       error instanceof ConnectionError ||
       error instanceof TimeoutError ||
       code?.startsWith('08') ||
-      code === '57P01'
+      ['57P01', '55P03', '57014'].includes(code)
     ) {
       throw new HttpError('DEPENDENCY_UNAVAILABLE');
     }
@@ -42,11 +43,12 @@ function publicPrivileges(user) {
 export async function createOperations(users, tokens) {
   const dummyHash = await hashPassword(randomUUID());
   return {
-    async register({ email, password }) {
+    async register({ email, password }, budget) {
       const passwordHash = await hashPassword(password);
+      budget?.require();
       try {
         const user = await database(() =>
-          users.insert({ email, passwordHash, role: 'CLIENT' }),
+          users.register({ email, passwordHash, role: 'CLIENT' }, budget),
         );
         return registrationSchema.parse({ id: user.id, role: user.role });
       } catch (error) {
@@ -55,41 +57,43 @@ export async function createOperations(users, tokens) {
         throw error;
       }
     },
-    async login({ email, password }) {
-      const user = await database(() => users.byEmail(email));
+    async login({ email, password }, budget) {
+      const user = await database(() => users.byEmail(email, budget));
       const matches = await comparePassword(
         password,
         user?.passwordHash ?? dummyHash,
       );
       if (!user?.enabled || !matches) throw new HttpError('UNAUTHENTICATED');
+      budget?.require();
       return loginSchema.parse(await tokens.issue(user));
     },
-    async authenticate(token) {
+    async authenticate(token, budget) {
       const claims = await tokens.verify(token);
-      const user = await database(() => users.current(claims.sub));
-      if (!user?.enabled) throw new HttpError('UNAUTHENTICATED');
-      if (String(user.authVersion) !== claims.auth_version)
-        throw new HttpError('AUTH_VERSION_STALE');
-      return publicPrivileges(user);
+      const user = await database(() => users.current(claims.sub, budget));
+      return validatePrivileges(claims, user && publicPrivileges(user));
     },
-    async promote(id, actor, role) {
+    async promote(id, actor, role, budget) {
       if (id === actor.id) throw new HttpError('FORBIDDEN');
       if (role !== 'EVENT_OWNER') throw new HttpError('CONFLICT');
       const user = await database(() =>
-        users.updateRole(id, (current) => {
-          if (!current) throw new HttpError('NOT_FOUND');
-          if (current.role === 'EVENT_OWNER') return undefined;
-          if (current.role !== 'CLIENT') throw new HttpError('CONFLICT');
-          return {
-            role: 'EVENT_OWNER',
-            authVersion: String(BigInt(current.authVersion) + 1n),
-          };
-        }),
+        users.updateRole(
+          id,
+          (current) => {
+            if (!current) throw new HttpError('NOT_FOUND');
+            if (current.role === 'EVENT_OWNER') return undefined;
+            if (current.role !== 'CLIENT') throw new HttpError('CONFLICT');
+            return {
+              role: 'EVENT_OWNER',
+              authVersion: String(BigInt(current.authVersion) + 1n),
+            };
+          },
+          budget,
+        ),
       );
       return publicPrivileges(user);
     },
-    async privileges(id) {
-      const user = await database(() => users.current(id));
+    async privileges(id, budget) {
+      const user = await database(() => users.current(id, budget));
       if (!user) throw new HttpError('NOT_FOUND');
       return publicPrivileges(user);
     },

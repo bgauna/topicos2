@@ -116,7 +116,24 @@ Identity monta registro y login en `/api/v1/auth`, promoción en `PATCH /api/v1/
 
 La configuración JWT requiere `IDENTITY_JWT_ISSUER`, `IDENTITY_JWT_AUDIENCE`, `IDENTITY_JWT_KID`, `IDENTITY_JWT_PRIVATE_KEY` (PEM privado) y `IDENTITY_JWT_PUBLIC_KEYS` (objeto JSON de kid a PEM público). Distribuir la clave pública nueva antes de activarla para firma y mantener la anterior hasta que venzan sus tokens y la tolerancia. El material privado permanece en Identity.
 
-`IDENTITY_INTERNAL_CLIENTS` es un arreglo JSON de registros `id`, `token` y `permissions`. Una lista vacía deniega todas las consultas internas. Solo se acepta el permiso `identity:authorization:read`. El consumidor envía `X-Identity-Service-Id` y `X-Identity-Service-Token`. Mantener los tokens fuera de URLs, repositorio y logs. El montaje Gateway, sus ACL y la propagación definitiva corresponden a G05.
+`IDENTITY_INTERNAL_CLIENTS` es un arreglo JSON de registros `id`, `token` y `permissions`. Identity deniega por defecto. Configurar `api-gateway` con los permisos correspondientes `identity:register`, `identity:login` e `identity:promote`. Los consumidores autorizados de privilegios usan sus propias credenciales y el permiso `identity:authorization:read`. Cada par origen/destino requiere un token distinto y rotación coordinada. El salto usa `X-Identity-Service-Id` y `X-Identity-Service-Token`. Mantener los tokens fuera de URLs, repositorio y logs.
+
+## Gateway en G05
+
+`npm start -w @ticketera/api-gateway` inicia el Gateway local en `127.0.0.1` y usa `PORT` o 3000. Configurar `GATEWAY_IDENTITY_ORIGIN`, `GATEWAY_IDENTITY_SERVICE_TOKEN`, `GATEWAY_JWT_ISSUER`, `GATEWAY_JWT_AUDIENCE` y `GATEWAY_JWT_PUBLIC_KEYS`. El último valor es un objeto JSON de IDs de clave a PEM públicos. El token de servicio corresponde a la entrada `api-gateway` de Identity. HTTP interno se admite en loopback para desarrollo. Para destinos fuera de loopback se requiere HTTPS con certificados confiables.
+
+| Ruta pública | Autenticación de usuario | Destino |
+| --- | --- | --- |
+| `GET /health/live` y `HEAD /health/live` | Visitante | Gateway |
+| `POST /api/v1/auth/register` | Visitante | Identity |
+| `POST /api/v1/auth/login` | Visitante | Identity |
+| `PATCH /api/v1/admin/users/{id}/role` | JWT; Identity verifica el privilegio ADMIN vigente | Identity |
+
+Gateway crea los identificadores al recibir cada solicitud pública, asigna un Request ID a cada intento HTTP y mantiene el Correlation ID en los saltos autenticados. Los receptores solo adoptan trazas internas después de autenticar al servicio emisor. La consulta `GET /internal/v1/users/{id}/authorization` pertenece a Identity y requiere la credencial de un consumidor autorizado.
+
+El presupuesto global es 3000 ms. Conexión y lectura interna quedan limitadas a 300 y 800 ms, truncadas al remanente. Identity aplica límites locales de guarda y ejecución SQL de 300 y 700 ms. Registro, login y promoción se envían una sola vez. Una escritura enviada cuyo resultado queda sin confirmar devuelve `504 RESULT_UNKNOWN`. Una dependencia indisponible antes de confirmar o enviar una operación devuelve `503 DEPENDENCY_UNAVAILABLE` según el contrato.
+
+Consultar el [contrato OpenAPI público](packages/contracts/openapi/gateway.json) y el [contrato de Identity](packages/contracts/openapi/identity.json). `npm run test:integration` ejecuta las suites de Identity y el recorrido Gateway–Identity con listeners HTTP separados y PostgreSQL en contenedores temporales.
 
 ## Documentación
 

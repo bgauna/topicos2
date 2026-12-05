@@ -4,7 +4,11 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@ticketera/contracts": "0.1.0"
+    "@ticketera/contracts": "0.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "jose": "6.2.19"
   },
   "scripts": {
     "start": "node src/server.js"

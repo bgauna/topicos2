@@ -1,5 +1,58 @@
 import { randomUUID } from 'node:crypto';
+import { clearTimeout, setTimeout } from 'node:timers';
 import { DataTypes } from 'sequelize';
+import { createBudget, limits } from '@ticketera/contracts/budget';
+import { HttpError } from '@ticketera/contracts/http';
+
+async function bounded(connection, budget, work, write = false) {
+  const requestBudget = budget ?? createBudget();
+  const acquire = requestBudget.require(limits.connect);
+  let commitStarted = false;
+  let expired = false;
+  const { promise: acquisitionTimeout, reject } = Promise.withResolvers();
+  const timer = setTimeout(() => {
+    expired = true;
+    reject(new HttpError('DEPENDENCY_UNAVAILABLE'));
+  }, acquire);
+  try {
+    const unit = connection.transaction(async (transaction) => {
+      clearTimeout(timer);
+      // Sequelize puede conceder la conexión después de vencer la espera local.
+      if (expired) throw new HttpError('DEPENDENCY_UNAVAILABLE');
+      const sql = createBudget(
+        undefined,
+        undefined,
+        requestBudget.require(limits.sql),
+      );
+      async function next() {
+        const statement = Math.min(
+          requestBudget.require(limits.sql),
+          sql.require(),
+        );
+        await connection.query(
+          "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)",
+          {
+            transaction,
+            bind: [String(Math.min(statement, limits.lock)), String(statement)],
+          },
+        );
+        sql.require();
+        requestBudget.require();
+        return { transaction };
+      }
+      const result = await work(next);
+      await next();
+      commitStarted = write;
+      return result;
+    });
+    return await Promise.race([unit, acquisitionTimeout]);
+  } catch (error) {
+    if (commitStarted) throw new HttpError('RESULT_UNKNOWN');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function createUsers(connection) {
   const User = connection.define(
@@ -31,10 +84,22 @@ export function createUsers(connection) {
   const privileges = ['id', 'role', 'enabled', 'authVersion'];
   return {
     authenticate: () => User.findOne({ attributes: ['id'] }),
-    byEmail: (email, options) => User.findOne({ where: { email }, ...options }),
-    current: (id) => User.findByPk(id, { attributes: privileges }),
-    insert: (values, options) =>
-      User.create({ ...values, id: randomUUID() }, options),
+    byEmail: (email, budget) =>
+      bounded(connection, budget, async (next) =>
+        User.findOne({ where: { email }, ...(await next()) }),
+      ),
+    current: (id, budget) =>
+      bounded(connection, budget, async (next) =>
+        User.findByPk(id, { attributes: privileges, ...(await next()) }),
+      ),
+    register: (values, budget) =>
+      bounded(
+        connection,
+        budget,
+        async (next) =>
+          User.create({ ...values, id: randomUUID() }, await next()),
+        true,
+      ),
     seed: (useCase) =>
       connection.transaction(async (transaction) => {
         await connection.query('SELECT pg_advisory_xact_lock(710024004)', {
@@ -49,16 +114,22 @@ export function createUsers(connection) {
             User.create({ ...values, id: randomUUID() }, { transaction }),
         });
       }),
-    updateRole: (id, change) =>
-      connection.transaction(async (transaction) => {
-        const user = await User.findByPk(id, {
-          attributes: privileges,
-          transaction,
-          lock: transaction.LOCK.UPDATE,
-        });
-        const values = change(user);
-        if (values) await user.update(values, { transaction });
-        return user;
-      }),
+    updateRole: (id, change, budget) =>
+      bounded(
+        connection,
+        budget,
+        async (next) => {
+          const { transaction } = await next();
+          const user = await User.findByPk(id, {
+            attributes: privileges,
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+          });
+          const values = change(user);
+          if (values) await user.update(values, await next());
+          return user;
+        },
+        true,
+      ),
   };
 }

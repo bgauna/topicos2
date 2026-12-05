@@ -2,8 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { METHODS } from 'node:http';
 import { hrtime } from 'node:process';
+import { clearTimeout, setTimeout } from 'node:timers';
+import { TextDecoder } from 'node:util';
 import express from 'express';
 import pino from 'pino';
+import { budgetHeader, createBudget, limits } from './budget.js';
+import { readHeader } from './service-auth.js';
 import {
   errorDefinitions,
   httpServices,
@@ -80,6 +84,7 @@ function makeLogger(destination) {
 
 const parsingErrors = new Map([
   ['entity.parse.failed', 'MALFORMED_JSON'],
+  ['entity.verify.failed', 'MALFORMED_JSON'],
   ['entity.too.large', 'BODY_TOO_LARGE'],
   ['charset.unsupported', 'UNSUPPORTED_BODY'],
   ['encoding.unsupported', 'UNSUPPORTED_BODY'],
@@ -87,10 +92,24 @@ const parsingErrors = new Map([
   ['request.size.invalid', 'INVALID_INPUT'],
 ]);
 
-const jsonParser = express.json({ limit: bodyLimitBytes, inflate: false });
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+const jsonParser = express.json({
+  limit: bodyLimitBytes,
+  inflate: false,
+  // eslint-disable-next-line no-unused-vars -- El parser entrega los bytes como tercer argumento.
+  verify: (_request, _response, bytes) => {
+    utf8.decode(bytes);
+  },
+});
 
 function parseJson(request, response, next) {
-  if (!request.is('application/json'))
+  const contentType = readHeader(request, 'content-type');
+  if (
+    !contentType ||
+    !/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i.test(
+      contentType,
+    )
+  )
     return next(new HttpError('UNSUPPORTED_BODY'));
   jsonParser(request, response, (error) => {
     next(
@@ -194,8 +213,64 @@ export function createHttpApp({
       async (request, response, next) => {
         const state = response.locals.http;
         state.route = route.name;
-        state.principal = await route.authenticate?.(request, state.trace);
-        await route.authorize?.(state.principal, request, state.trace);
+        if (
+          route.budget &&
+          (!request.url.startsWith('/') ||
+            request.url.startsWith('//') ||
+            request.url.split('?')[0].includes('%'))
+        )
+          throw new HttpError('NOT_FOUND');
+        if (route.authenticateService) {
+          const serviceCaller = route.authenticateService(request);
+          state.trace = makeTrace(request, true);
+          serviceCaller.authorize(route.name);
+        }
+        if (route.budget || route.authenticateService) {
+          const raw = route.authenticateService
+            ? readHeader(request, budgetHeader)
+            : undefined;
+          if (
+            route.authenticateService &&
+            request.headersDistinct[budgetHeader] &&
+            (!raw ||
+              !/^[1-9][0-9]{0,3}$/.test(raw) ||
+              Number(raw) > limits.total)
+          )
+            throw new HttpError('INVALID_INPUT');
+          state.budget = createBudget(
+            clock,
+            state.started,
+            raw ? Number(raw) : limits.total,
+          );
+          state.budget.require();
+        }
+        if (route.budget) {
+          const timer = setTimeout(() => {
+            if (!state.logged)
+              next(
+                new HttpError(
+                  state.effectPossible
+                    ? 'RESULT_UNKNOWN'
+                    : 'DEPENDENCY_UNAVAILABLE',
+                ),
+              );
+          }, state.budget.require());
+          response.once('finish', () => clearTimeout(timer));
+          response.once('close', () => clearTimeout(timer));
+        }
+        state.principal = await route.authenticate?.(
+          request,
+          state.trace,
+          state.budget,
+        );
+        await route.authorize?.(
+          state.principal,
+          request,
+          state.trace,
+          state.budget,
+        );
+        state.budget?.require();
+        if (state.logged) return;
         next();
       },
     ];
@@ -203,10 +278,16 @@ export function createHttpApp({
     middleware.push(async (request, response) => {
       const state = response.locals.http;
       const input = validateInput(request, route.input);
+      state.budget?.require();
+      if (state.logged) return;
       const { status, body } = await route.handle(
         input,
         state.trace,
         state.principal,
+        state.budget,
+        () => {
+          state.effectPossible = true;
+        },
       );
       if (
         !Number.isInteger(status) ||
@@ -229,8 +310,8 @@ export function createHttpApp({
   // Express identifica el middleware de errores por sus cuatro parámetros.
   // eslint-disable-next-line no-unused-vars
   app.use((error, request, response, _next) => {
-    if (response.headersSent || response.locals.http.logged)
-      return response.destroy();
+    if (response.locals.http.logged) return;
+    if (response.headersSent) return response.destroy();
     let code = 'INTERNAL_ERROR';
     if (error instanceof HttpError) code = error.code;
     else if (error instanceof URIError && error.status === 400)
