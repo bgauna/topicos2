@@ -20,12 +20,14 @@
     "config:check": "npm run config:check --workspace @ticketera/contracts",
     "test": "vitest run",
     "infra": "node infra/cli.js",
-    "openspec:check": "openspec validate core-ticketing --type change --strict --no-interactive"
+    "openspec:check": "openspec validate core-ticketing --type change --strict --no-interactive",
+    "contracts:check": "npm run contracts:check --workspace @ticketera/contracts"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.2.0",
     "eslint": "10.16.0",
     "prettier": "3.10.2",
+    "supertest": "7.3.2",
     "vitest": "4.1.12",
     "zod": "4.6.7"
   },

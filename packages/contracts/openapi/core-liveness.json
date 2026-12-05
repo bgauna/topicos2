@@ -1,0 +1,176 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sonda HTTP de vida del Core",
+    "version": "0.1.0",
+    "description": "Contrato de liveness de API Gateway, Identity, Catalog y Ticketing. Comprueba que el proceso HTTP responde; no verifica dependencias."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3000",
+      "description": "API Gateway"
+    },
+    {
+      "url": "http://127.0.0.1:3001",
+      "description": "Identity"
+    },
+    {
+      "url": "http://127.0.0.1:3002",
+      "description": "Catalog"
+    },
+    {
+      "url": "http://127.0.0.1:3003",
+      "description": "Ticketing"
+    }
+  ],
+  "paths": {
+    "/health/live": {
+      "get": {
+        "operationId": "getLiveness",
+        "summary": "Comprobar liveness",
+        "description": "No admite parámetros de consulta. El proceso genera ambos identificadores de trazabilidad.",
+        "responses": {
+          "200": {
+            "description": "El proceso responde.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Liveness"
+                },
+                "examples": {
+                  "sample": {
+                    "value": {
+                      "status": "ok"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros de consulta no admitidos.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessError"
+                },
+                "examples": {
+                  "sample": {
+                    "value": {
+                      "code": "INVALID_INPUT",
+                      "message": "La entrada no cumple el contrato.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headLiveness",
+        "summary": "Comprobar liveness mediante cabeceras",
+        "description": "Aplica la misma validación que GET y omite el cuerpo en ambas respuestas.",
+        "responses": {
+          "200": {
+            "description": "El proceso responde.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros de consulta no admitidos.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "headers": {
+      "RequestId": {
+        "description": "UUID de la solicitud HTTP.",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/TraceId"
+        },
+        "example": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+      },
+      "CorrelationId": {
+        "description": "UUID que identifica el flujo.",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/TraceId"
+        },
+        "example": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+      }
+    },
+    "schemas": {
+      "TraceId": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+      },
+      "Liveness": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok"
+          }
+        },
+        "required": ["status"],
+        "additionalProperties": false
+      },
+      "LivenessError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "INVALID_INPUT"
+          },
+          "message": {
+            "type": "string",
+            "const": "La entrada no cumple el contrato."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["code", "message", "requestId"],
+        "additionalProperties": false
+      }
+    }
+  }
+}
