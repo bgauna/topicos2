@@ -40,6 +40,11 @@ export const errorDefinitions = Object.freeze({
     'El cambio requiere una operación coordinada.',
     'business',
   ],
+  OPERATION_CONFLICT: [
+    409,
+    'La identidad de operación ya está en uso.',
+    'business',
+  ],
   BUSINESS_REJECTED: [422, 'La operación fue rechazada.', 'business'],
   INTERNAL_ERROR: [500, 'No se pudo completar la solicitud.', 'internal'],
   DEPENDENCY_UNAVAILABLE: [

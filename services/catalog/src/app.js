@@ -11,16 +11,30 @@ import {
   userBearer,
 } from '@ticketera/contracts/trust';
 import { inventoryAuthorityOperation } from '@ticketera/contracts/inventory';
+import {
+  commandAuthorization,
+  publicationGet,
+  publicationPut,
+} from '@ticketera/contracts/publication';
+import { publicationRoutes } from './publication-routes.js';
 import { catalogOperations } from '@ticketera/contracts/catalog';
 
-export function createApp({ config, events, destination, clock, now } = {}) {
+export function createApp({
+  config,
+  events,
+  publication,
+  destination,
+  clock,
+  now,
+} = {}) {
   if (config === undefined && events === undefined)
     return createLivenessApp('catalog', { destination, clock });
-  if (
-    config.clients.some(
-      ({ token }) => token === config.identity.credential.token,
-    )
-  )
+  const tokens = [
+    config.identity.credential.token,
+    config.ticketing?.credential.token,
+    ...config.clients.map(({ token }) => token),
+  ].filter((token) => token !== undefined);
+  if (new Set(tokens).size !== tokens.length)
     throw new Error('Catalog requiere credenciales distintas por destino.');
   const verify = createJwtVerifier(config.jwt, now);
   const fresh = createFreshAuthorization(createInternalClient(config.identity));
@@ -41,6 +55,14 @@ export function createApp({ config, events, destination, clock, now } = {}) {
     senders: ['ticketing'],
     permission: inventoryAuthorityOperation.permission,
   };
+  for (const op of [publicationPut, publicationGet, commandAuthorization]) {
+    acl[op.name] = {
+      method: op.method,
+      receiver: 'catalog',
+      senders: [op === commandAuthorization ? 'ticketing' : 'api-gateway'],
+      permission: op.permission,
+    };
+  }
   const authenticateService = createServiceAuthentication(
     'catalog',
     config.clients,
@@ -84,6 +106,9 @@ export function createApp({ config, events, destination, clock, now } = {}) {
     routes: [
       livenessRoute,
       ...routes,
+      ...(publication
+        ? publicationRoutes(publication, authenticateService, verify, fresh)
+        : []),
       {
         ...inventoryAuthorityOperation,
         authenticateService,

@@ -40,6 +40,7 @@ describe('6.1 migraciones y aislamiento propietario', () => {
     expect(first).toEqual([
       { name: '001-create-g02-pilot.sql', applied: false },
       { name: '002-create-catalog.sql', applied: true },
+      { name: '003-coordinate-publication.sql', applied: true },
     ]);
     expect(
       (await migrateCatalog(migration)).every(({ applied }) => !applied),
@@ -70,7 +71,7 @@ describe('6.1 migraciones y aislamiento propietario', () => {
     await expect(migrateVersions(migration, fixture)).rejects.toMatchObject({
       original: { code: '42P01' },
     });
-    expect(await history()).toHaveLength(2);
+    expect(await history()).toHaveLength(first.length);
     expect(
       (
         await migration.query(
@@ -82,7 +83,7 @@ describe('6.1 migraciones y aislamiento propietario', () => {
     expect(
       (await migrateVersions(migration, fixture)).map(({ applied }) => applied),
     ).toEqual([true, true]);
-    expect(await history()).toHaveLength(4);
+    expect(await history()).toHaveLength(first.length + 2);
   });
 
   it('deniega DDL, historial y conexión a las otras bases al runtime', async () => {

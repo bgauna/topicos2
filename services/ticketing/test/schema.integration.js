@@ -44,6 +44,7 @@ it('preserva piloto y comprueba aplicación única, rollback DDL e historial y r
   expect(first).toEqual([
     { name: '001-create-g02-pilot.sql', applied: false },
     { name: '002-create-inventory.sql', applied: true },
+    { name: '003-coordinate-sale.sql', applied: true },
   ]);
   expect(await migrateTicketing(migrator)).toEqual(
     first.map((item) => ({ ...item, applied: false })),
@@ -82,7 +83,7 @@ it('aísla bases y separa runtime de migración, apertura y mutación de comprom
     'CREATE TABLE app.denied(id uuid)',
     'SELECT * FROM migration."SequelizeMeta"',
     'DELETE FROM migration."SequelizeMeta"',
-    "UPDATE app.event_sale SET gate='OPEN'",
+    'DELETE FROM app.sale_command',
     'UPDATE app.zone SET sold_count=1',
     'DELETE FROM app.seat_occupancy',
     'SELECT * FROM app.purchase',

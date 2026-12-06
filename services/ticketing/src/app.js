@@ -3,6 +3,12 @@ import {
   livenessRoute,
 } from '@ticketera/contracts/liveness';
 import { createHttpApp, HttpError } from '@ticketera/contracts/http';
+import {
+  commandGet,
+  commandPut,
+  saleStatus,
+} from '@ticketera/contracts/publication';
+import { saleCommandRoutes } from './sale-command-routes.js';
 import { createFreshAuthorization } from '@ticketera/contracts/authorization';
 import { createJwtVerifier } from '@ticketera/contracts/jwt';
 import { createInternalClient } from '@ticketera/contracts/transport';
@@ -15,7 +21,14 @@ import {
   inventoryOperation,
 } from '@ticketera/contracts/inventory';
 
-export function createApp({ config, inventory, destination, clock, now } = {}) {
+export function createApp({
+  config,
+  inventory,
+  commands,
+  destination,
+  clock,
+  now,
+} = {}) {
   if (config === undefined && inventory === undefined)
     return createLivenessApp('ticketing', { destination, clock });
   const tokens = [
@@ -32,6 +45,17 @@ export function createApp({ config, inventory, destination, clock, now } = {}) {
     'ticketing',
     config.clients,
     {
+      ...Object.fromEntries(
+        [commandPut, commandGet, saleStatus].map((op) => [
+          op.name,
+          {
+            method: op.method,
+            receiver: 'ticketing',
+            senders: ['catalog'],
+            permission: op.permission,
+          },
+        ]),
+      ),
       [inventoryOperation.name]: {
         method: inventoryOperation.method,
         receiver: 'ticketing',
@@ -46,6 +70,9 @@ export function createApp({ config, inventory, destination, clock, now } = {}) {
     clock,
     routes: [
       livenessRoute,
+      ...(commands
+        ? saleCommandRoutes(commands, authenticateService, catalog)
+        : []),
       {
         ...inventoryOperation,
         budget: true,

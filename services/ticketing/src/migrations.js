@@ -12,5 +12,12 @@ export function migrateTicketing(connection) {
       ticketingVersion,
       new URL('../business-migrations/' + ticketingVersion, import.meta.url),
     ],
+    [
+      '003-coordinate-sale.sql',
+      new URL(
+        '../business-migrations/003-coordinate-sale.sql',
+        import.meta.url,
+      ),
+    ],
   ]);
 }

@@ -150,8 +150,18 @@ function parseReply(response, operation, trace) {
         return new HttpError('DEPENDENCY_UNAVAILABLE');
       throw new Error();
     }
-    if (response.status === operation.status)
-      return operation.output.parse(json);
+    if (
+      response.status === operation.status ||
+      (operation.statusFor && response.status === 202)
+    ) {
+      const result = operation.output.parse(json);
+      if (
+        operation.statusFor &&
+        response.status !== operation.statusFor(result)
+      )
+        throw new Error();
+      return result;
+    }
     const error = internalHttpErrorSchema.parse(json);
     if (
       errorDefinitions[error.code][0] !== response.status ||

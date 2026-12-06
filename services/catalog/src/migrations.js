@@ -12,5 +12,12 @@ export function migrateCatalog(connection) {
       catalogVersion,
       new URL('../business-migrations/' + catalogVersion, import.meta.url),
     ],
+    [
+      '003-coordinate-publication.sql',
+      new URL(
+        '../business-migrations/003-coordinate-publication.sql',
+        import.meta.url,
+      ),
+    ],
   ]);
 }

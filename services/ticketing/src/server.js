@@ -2,6 +2,7 @@ import process from 'node:process';
 import { createApp } from './app.js';
 import { ticketingSettings } from './config.js';
 import { openTicketingDatabase } from './database.js';
+import { saleCommands } from './sale-commands.js';
 import { ticketingInventory } from './inventory.js';
 
 let connection;
@@ -15,7 +16,11 @@ async function fail() {
 try {
   const config = ticketingSettings();
   connection = openTicketingDatabase(config.database);
-  createApp({ config, inventory: ticketingInventory(connection) })
+  createApp({
+    config,
+    inventory: ticketingInventory(connection),
+    commands: saleCommands(connection),
+  })
     .listen(config.port, '127.0.0.1')
     .once('error', fail);
 } catch {

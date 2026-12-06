@@ -18,6 +18,9 @@ export const catalogPermissions = [
   'catalog:event:list',
   'catalog:event:detail',
   'catalog:inventory:authority',
+  'catalog:publication:write',
+  'catalog:publication:read',
+  'catalog:command:authorize',
 ];
 
 function checked(read) {
@@ -50,6 +53,20 @@ export function catalogSettings(vars = env) {
         token: serviceTokenSchema.parse(vars.CATALOG_IDENTITY_SERVICE_TOKEN),
       },
     },
+    ...(vars.CATALOG_TICKETING_ORIGIN !== undefined ||
+    vars.CATALOG_TICKETING_SERVICE_TOKEN !== undefined
+      ? {
+          ticketing: {
+            origin: internalOrigin(vars.CATALOG_TICKETING_ORIGIN).origin,
+            credential: {
+              id: 'catalog',
+              token: serviceTokenSchema.parse(
+                vars.CATALOG_TICKETING_SERVICE_TOKEN,
+              ),
+            },
+          },
+        }
+      : {}),
     jwt: {
       issuer: required.max(256).parse(vars.CATALOG_JWT_ISSUER),
       audience: required.max(256).parse(vars.CATALOG_JWT_AUDIENCE),

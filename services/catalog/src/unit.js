@@ -3,7 +3,7 @@ import { ConnectionError, TimeoutError } from 'sequelize';
 import { createBudget, limits } from '@ticketera/contracts/budget';
 import { HttpError } from '@ticketera/contracts/http';
 
-export async function inCatalogUnit(connection, budget, write, work) {
+export async function inCatalogUnit(connection, budget, write, work, onCommit) {
   const request = budget ?? createBudget();
   const acquire = request.require(limits.connect);
   let commit = false;
@@ -42,14 +42,17 @@ export async function inCatalogUnit(connection, budget, write, work) {
       const result = await work(query);
       await adjust();
       commit = write;
+      if (write) onCommit?.();
       return result;
     });
     return await Promise.race([operation, deadline.promise]);
   } catch (error) {
     const code = error.original?.code;
-    // Un ErrorResponse PostgreSQL de restricción o rollback confirma el rechazo.
-    if (commit && !/^(?:23|40|P0001)/.test(code ?? ''))
-      throw new HttpError('RESULT_UNKNOWN');
+    // 40003 no confirma el aborto de la transacción.
+    const aborted = /^(?:23[0-9A-Z]{3}|4000[012]|40P01|P0001)$/.test(
+      code ?? '',
+    );
+    if (commit && !aborted) throw new HttpError('RESULT_UNKNOWN');
     if (
       error instanceof ConnectionError ||
       error instanceof TimeoutError ||
