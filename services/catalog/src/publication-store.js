@@ -216,9 +216,8 @@ export function publicationStore(connection) {
       let phase = 'ACTIVE';
       const results = { ...intent.results, attempt: 0 };
       if (step === 'PREPARING') {
-        if (received)
-          results.preparation = checkReceipt(intent, 'PREPARE', received);
-        if (!received || results.preparation.outcome === 'REJECTED') {
+        results.preparation = checkReceipt(intent, 'PREPARE', received);
+        if (results.preparation.outcome === 'REJECTED') {
           phase = 'REJECTED';
           results.step = 'REJECTED';
         } else results.step = 'PREPARED';

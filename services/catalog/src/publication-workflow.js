@@ -21,8 +21,6 @@ function view({ event, intent }, current = null) {
     current,
   };
 }
-const invalidInventory = (error) =>
-  error instanceof HttpError && error.code === 'CONFLICT';
 function delayFor(attempt) {
   return 1000 + randomInt(Math.min(59_000, 1000 * 2 ** Math.min(attempt, 6)));
 }
@@ -51,19 +49,12 @@ export function publicationWorkflow(store, call) {
     if (intent.results.step === 'PREPARED')
       return store.advance(intent, null, budget);
     const { commandId, command } = commandFor(intent, phase);
-    let reply;
-    try {
-      reply = await call(commandPut, {
-        path: routePath(commandPut, { id: intent.event_id, commandId }),
-        body: command,
-        correlationId: intent.results.trace.correlationId,
-        budget,
-      });
-    } catch (error) {
-      if (phase === 'PREPARE' && invalidInventory(error))
-        return store.advance(intent, null, budget);
-      throw error;
-    }
+    const reply = await call(commandPut, {
+      path: routePath(commandPut, { id: intent.event_id, commandId }),
+      body: command,
+      correlationId: intent.results.trace.correlationId,
+      budget,
+    });
     return store.advance(intent, reply.receipt, budget);
   }
   async function runOnce() {

@@ -730,12 +730,12 @@ it('protege HELD, SOLD, capacidad e instantáneas y revierte tras una modificaci
   }
 });
 
-async function waitForLock(prefix) {
+async function waitForLock(prefix, event = null) {
   const until = Date.now() + 240;
   while (Date.now() < until) {
     const [rows] = await db.query(
-      "SELECT wait_event_type FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND usename=current_user AND wait_event_type='Lock' AND query LIKE $1",
-      { bind: [prefix + '%'] },
+      "SELECT wait_event_type FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND usename=current_user AND wait_event_type='Lock' AND query LIKE $1 AND ($2::text IS NULL OR wait_event=$2)",
+      { bind: [prefix + '%', event] },
     );
     if (rows.length > 0) return;
     await delay(7);
@@ -1383,6 +1383,410 @@ function checkPublicReply(reply, method, status) {
   );
 }
 
+const commandRoute = '/internal/v1/events/{id}/commands/{commandId}';
+
+it('REV-067 conserva el rechazo de B cuando A ya obtuvo autorización y espera fuera de la transacción', async () => {
+  const id = await createEvent();
+  const operationId = randomUUID();
+  const before = await commercialSnapshot(id);
+  expect(before.inventory.gate).toEqual([]);
+  await publish(id, operationId).expect(202);
+  const accepted = await commercialSnapshot(id);
+  const { commandId, command } = commandFor(accepted.intent, 'PREPARE');
+  const url = routePath(commandPut, { id, commandId });
+  await internal(ticketing.api.put(url), gt).send(command).expect(403);
+  expect((await commercialSnapshot(id)).inventory.gate).toEqual([]);
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const commands = saleCommands(db);
+  const delayed = await listen(
+    ticketingApp({
+      config: ticketConfig,
+      inventory: ticketingInventory(db),
+      commands: {
+        ...commands,
+        put(eventId, nextId, body, options) {
+          return commands.put(eventId, nextId, body, {
+            ...options,
+            async authorize(op) {
+              const grant = await options.authorize(op);
+              entered.resolve(grant.command_id);
+              await release.promise;
+              return grant;
+            },
+          });
+        },
+      },
+      destination,
+    }),
+  );
+  const running = newWorker(delayed.origin).runOnce();
+  let afterB;
+  try {
+    expect(await entered.promise).toBe(commandId);
+    await publication.runOnce();
+    afterB = await commercialSnapshot(id);
+    await send(id, input('0', zone('A', 1))).expect(200);
+  } finally {
+    release.resolve();
+    await running;
+  }
+  const afterA = await commercialSnapshot(id);
+  expect({
+    outcomeB: afterB.commands[0]?.result.outcome,
+    outcomeA: afterA.commands[0]?.result.outcome,
+    phase: afterA.intent.results.step,
+    state: afterA.event.state,
+    generation: afterA.inventory.gate[0].generation,
+    prepared_revision: afterA.inventory.gate[0].prepared_revision,
+  }).toEqual({
+    outcomeB: 'REJECTED',
+    outcomeA: 'REJECTED',
+    phase: 'REJECTED',
+    state: 'DRAFT',
+    generation: '0',
+    prepared_revision: null,
+  });
+  expect(afterB.inventory.gate).toEqual([
+    {
+      event_id: id,
+      owner_id: owner.id,
+      gate: 'CLOSED',
+      generation: '0',
+      config_revision: '0',
+      authorized_revision: null,
+      prepared_revision: null,
+      open_evidence: null,
+    },
+  ]);
+  expect(afterB.inventory.zones).toEqual([]);
+  expect(afterA.commands).toEqual(afterB.commands);
+  expect(afterA.facts).toEqual(before.facts);
+  const replay = await internal(ticketing.api.put(url), ct)
+    .send(command)
+    .expect(200);
+  expectOpenApiResponse(
+    openApi('ticketing'),
+    {
+      path: commandRoute,
+      method: 'put',
+      security: [{ ServiceId: [], ServiceToken: [] }],
+      status: 200,
+      schema: commandPut.output,
+    },
+    replay,
+  );
+  expect(replay.body.receipt).toEqual(afterB.commands[0].result);
+  const reply = await getPublication(id, operationId).expect(200);
+  checkPublicReply(reply, 'get', 200);
+  expect(reply.body.preparation).toEqual(replay.body.receipt);
+  const repeated = await publish(id, operationId).expect(200);
+  expect(repeated.body).toEqual(reply.body);
+  expect(await commercialSnapshot(id)).toEqual(afterA);
+
+  const next = randomUUID();
+  await publish(id, next).expect(202);
+  await drain();
+  const completed = await commercialSnapshot(id);
+  expect(completed.event).toMatchObject({ state: 'PUBLISHED', revision: '2' });
+  expect(completed.inventory.gate[0]).toMatchObject({
+    gate: 'OPEN',
+    generation: '2',
+    config_revision: '1',
+  });
+  expect(completed.commands).toHaveLength(3);
+  expect(
+    completed.commands.find((row) => row.command_id === commandId),
+  ).toEqual(afterB.commands[0]);
+  expect(completed.facts).toHaveLength(before.facts.length + 1);
+});
+
+it('REV-067 conserva el conflicto genérico pendiente y recupera la misma preparación', async () => {
+  const id = await configured([zone('A', 1)]);
+  const op = randomUUID();
+  await publish(id, op).expect(202);
+  const original = await commercialSnapshot(id);
+  const otherId = await configured([zone('B', 1)]);
+  const otherOperation = randomUUID();
+  await publish(otherId, otherOperation).expect(202);
+  await read('UPDATE app.event_sale SET generation=1 WHERE event_id=$1', [id]);
+  const [cycleStart] = await catalogSql('SELECT clock_timestamp() AS observed');
+  await publication.runOnce();
+  const conflict = await commercialSnapshot(id);
+  const [cycleEnd] = await catalogSql('SELECT clock_timestamp() AS observed');
+  expect(conflict.intent).toMatchObject({
+    phase: 'ACTIVE',
+    last_error: 'CONFLICT',
+    results: { step: 'PREPARING', attempt: 1 },
+  });
+  expect(conflict.intent.next_attempt_at).toBeInstanceOf(Date);
+  expect(conflict.intent.next_attempt_at.getTime()).toBeGreaterThanOrEqual(
+    cycleStart.observed.getTime() + 1000,
+  );
+  expect(conflict.intent.next_attempt_at.getTime()).toBeLessThan(
+    cycleEnd.observed.getTime() + 2000,
+  );
+  expect((await commercialSnapshot(otherId)).intent.results.step).toBe(
+    'PREPARED',
+  );
+  expect(conflict.commands).toEqual([]);
+  expect(conflict.facts).toEqual(original.facts);
+  expect((await getPublication(id, op).expect(200)).body).toMatchObject({
+    phase: 'PREPARING',
+    preparation: null,
+  });
+  await read('UPDATE app.event_sale SET generation=0 WHERE event_id=$1', [id]);
+  await catalogSql(
+    'UPDATE app.event_intent SET next_attempt_at=clock_timestamp() WHERE operation_id=$1',
+    [op],
+  );
+  await drain();
+  const result = await commercialSnapshot(id);
+  expect(result.intent.results.step).toBe('COMPLETED');
+  expect(result.intent.command_ids).toEqual(original.intent.command_ids);
+  expect(result.commands).toHaveLength(2);
+  expect(result.facts).toHaveLength(2);
+  expect(
+    (await getPublication(otherId, otherOperation).expect(200)).body.phase,
+  ).toBe('COMPLETED');
+});
+
+it('REV-067 recupera el mismo rechazo cuando se pierden las respuestas HTTP de Ticketing', async () => {
+  const id = await createEvent();
+  const op = randomUUID();
+  await publish(id, op).expect(202);
+  const unreachableReply = await ticketAt(ticketConfig, true);
+  await newWorker(unreachableReply.origin).runOnce();
+  const lost = await commercialSnapshot(id);
+  expect(lost.intent).toMatchObject({
+    phase: 'ACTIVE',
+    last_error: 'RESULT_UNKNOWN',
+    results: { step: 'PREPARING' },
+  });
+  expect(lost.commands).toHaveLength(1);
+  expect(lost.commands[0].result.outcome).toBe('REJECTED');
+  await send(id, input('0', zone('A', 1))).expect(200);
+  await catalogSql(
+    'UPDATE app.event_intent SET next_attempt_at=clock_timestamp() WHERE operation_id=$1',
+    [op],
+  );
+  await publication.runOnce();
+  const recovered = await commercialSnapshot(id);
+  expect(recovered.intent.results.step).toBe('REJECTED');
+  expect(recovered.intent.results.preparation).toEqual(lost.commands[0].result);
+  expect(recovered.commands).toEqual(lost.commands);
+  expect(recovered.event).toEqual(lost.event);
+  expect(recovered.facts).toEqual(lost.facts);
+  expect(recovered.inventory.gate[0]).toMatchObject({
+    gate: 'CLOSED',
+    generation: '0',
+    config_revision: '1',
+    prepared_revision: null,
+  });
+});
+
+it('REV-067 serializa una configuración inicial válida antes de preparar sin duplicar la puerta', async () => {
+  const id = await createEvent();
+  const op = randomUUID();
+  await publish(id, op).expect(202);
+  const prefix = 'INSERT INTO app.event_sale';
+  await read(`CREATE FUNCTION app.pause_initial_g081() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_advisory_xact_lock(130681); RETURN NEW; END $$`);
+  await read(`CREATE TRIGGER pause_initial_g081 AFTER INSERT ON app.event_sale
+    FOR EACH ROW WHEN (NEW.event_id='${id}'::uuid) EXECUTE FUNCTION app.pause_initial_g081()`);
+  const blocker = await fixture.transaction();
+  let configuration, preparing;
+  try {
+    await read('SELECT pg_advisory_xact_lock(130681)', [], blocker);
+    configuration = send(id, input('0', zone('A', 1))).then((reply) => reply);
+    await waitForLock(prefix, 'advisory');
+    preparing = publication.runOnce();
+    await waitForLock(prefix, 'transactionid');
+    await blocker.commit();
+    expect((await configuration).status).toBe(200);
+    await preparing;
+    const state = await commercialSnapshot(id);
+    expect(state.inventory.gate).toHaveLength(1);
+    expect(state.inventory.gate[0]).toMatchObject({
+      gate: 'CLOSED',
+      generation: '1',
+      config_revision: '1',
+      prepared_revision: '2',
+    });
+    expect(state.inventory.zones[0].capacity).toBe(1);
+    expect(state.commands).toHaveLength(1);
+    expect(state.commands[0].result.outcome).toBe('APPLIED');
+    await drain(publication, 2);
+    expect((await getPublication(id, op).expect(200)).body.phase).toBe(
+      'COMPLETED',
+    );
+  } finally {
+    if (!blocker.finished) await blocker.rollback();
+    try {
+      await Promise.all([configuration, preparing]);
+    } finally {
+      await read('DROP TRIGGER pause_initial_g081 ON app.event_sale');
+      await read('DROP FUNCTION app.pause_initial_g081()');
+    }
+  }
+});
+
+async function numberedFixture(id, state, occupation, seat) {
+  const target = seat ?? (await snapshot(id)).seats[0];
+  const reservationId = randomUUID();
+  const lineId = randomUUID();
+  await fixture.transaction(async (transaction) => {
+    await read(
+      "INSERT INTO app.reservation(id,event_id,customer_id,state,created_at,expires_at) VALUES($1,$2,$3,$4,now()-interval '20 minutes',now()-interval '10 minutes')",
+      [reservationId, id, client.id, state],
+      transaction,
+    );
+    await read(
+      "INSERT INTO app.reservation_line(id,reservation_id,event_id,zone_id,mode,quantity,seat_id,price_revision,unit_minor) VALUES($1,$2,$3,$4,'NUMBERED',1,$5,1,109)",
+      [lineId, reservationId, id, target.zone_id, target.id],
+      transaction,
+    );
+    if (occupation)
+      await read(
+        "INSERT INTO app.seat_occupancy(seat_id,reservation_line_id,state) VALUES($1,$2,'HELD')",
+        [target.id, lineId],
+        transaction,
+      );
+  });
+  return lineId;
+}
+
+it.each([
+  ['A · HELD coherente', 'HELD', true, false, true],
+  ['B · HELD sin ocupación', 'HELD', false, false, false],
+  ['C · CONFIRMED sin SOLD', 'CONFIRMED', false, false, false],
+  ['D · CONFIRMED con ocupación HELD', 'CONFIRMED', true, false, false],
+  ['E · EXPIRED sin ocupación', 'EXPIRED', false, false, true],
+  [
+    'F · otra zona disponible con compromiso incompatible',
+    'HELD',
+    false,
+    true,
+    false,
+  ],
+  ['G · HELD y SOLD coherentes con oferta global', 'mixed', true, true, true],
+  ['H · EXPIRED con ocupación activa residual', 'EXPIRED', true, true, false],
+])('REV-068 %s', async (label, state, occupation, general, accepted) => {
+  const seats = numbered('A');
+  if (state !== 'mixed' && !(state === 'HELD' && occupation))
+    seats.seats = seats.seats.slice(0, 1);
+  const id = await configured(general ? [seats, zone('B', 4)] : [seats]);
+  if (state === 'mixed') await addCompromises(id, await snapshot(id));
+  else await numberedFixture(id, state, occupation);
+  const reservations = () =>
+    read('SELECT * FROM app.reservation WHERE event_id=$1 ORDER BY id', [id]);
+  const prevReservations = await reservations();
+  const before = await commercialSnapshot(id);
+  const op = randomUUID();
+  await publish(id, op).expect(202);
+  const intent = (await commercialSnapshot(id)).intent;
+  await drain();
+  const after = await commercialSnapshot(id);
+  const { commandId } = commandFor(intent, 'PREPARE');
+  expect({
+    phase: after.intent.results.step,
+    state: after.event.state,
+    gate: after.inventory.gate[0].gate,
+    effective: after.inventory.gate[0].generation,
+    prepared: after.inventory.gate[0].prepared_revision,
+    revision: after.event.revision,
+    prepare: after.commands.find(({ command_id }) => command_id === commandId)
+      ?.result.outcome,
+    facts: after.facts.length - before.facts.length,
+  }).toEqual(
+    accepted
+      ? {
+          phase: 'COMPLETED',
+          state: 'PUBLISHED',
+          gate: 'OPEN',
+          effective: '1',
+          prepared: '2',
+          revision: '2',
+          prepare: 'APPLIED',
+          facts: 1,
+        }
+      : {
+          phase: 'REJECTED',
+          state: 'DRAFT',
+          gate: 'CLOSED',
+          effective: '0',
+          prepared: null,
+          revision: '1',
+          prepare: 'REJECTED',
+          facts: 0,
+        },
+  );
+  expect(after.facts[0]).toEqual(before.facts[0]);
+  for (const key of ['zones', 'seats', 'occupations', 'reserved', 'sold'])
+    expect(after.inventory[key]).toEqual(before.inventory[key]);
+  expect(await reservations()).toEqual(prevReservations);
+  expect(after.commands, label).toHaveLength(accepted ? 2 : 1);
+});
+
+it.each([
+  ['HELD', true],
+  ['SOLD', true],
+  ['HELD', false],
+  ['SOLD', false],
+])(
+  'REV-068 conserva historial EXPIRED con ocupación posterior %s y oferta en otra zona %s',
+  async (occupation, available) => {
+    const id = await configured([numbered('A'), zone('B', available ? 4 : 3)]);
+    const initial = await snapshot(id);
+    const seat = initial.seats[occupation === 'HELD' ? 0 : 1];
+    const expiredLine = await numberedFixture(id, 'EXPIRED', false, seat);
+    await addCompromises(id, initial);
+    const before = await commercialSnapshot(id);
+    const history = () =>
+      read('SELECT * FROM app.reservation WHERE event_id=$1 ORDER BY id', [id]);
+    const reservations = await history();
+    const current = before.inventory.occupations.find(
+      ({ seat_id }) => seat_id === seat.id,
+    );
+    expect(current.state).toBe(occupation);
+    expect(current.reservation_line_id).not.toBe(expiredLine);
+    const historical = before.inventory.reserved.find(
+      ({ id: lineId }) => lineId === expiredLine,
+    );
+    expect(historical.seat_id).toBe(current.seat_id);
+    const live = before.inventory.reserved.find(
+      ({ id: lineId }) => lineId === current.reservation_line_id,
+    );
+    const expired = reservations.find(
+      ({ id: reservationId }) => reservationId === historical.reservation_id,
+    );
+    const active = reservations.find(
+      ({ id: reservationId }) => reservationId === live.reservation_id,
+    );
+    expect(expired.state).toBe('EXPIRED');
+    expect(active.state).toBe(occupation === 'HELD' ? 'HELD' : 'CONFIRMED');
+    expect(expired.expires_at.getTime()).toBeLessThan(
+      active.created_at.getTime(),
+    );
+
+    await publish(id, randomUUID()).expect(202);
+    await drain();
+    const after = await commercialSnapshot(id);
+    expect(after.intent.results.step).toBe(
+      available ? 'COMPLETED' : 'REJECTED',
+    );
+    expect(after.intent.results.preparation.outcome).toBe(
+      available ? 'APPLIED' : 'REJECTED',
+    );
+    expect(after.inventory.gate[0].gate).toBe(available ? 'OPEN' : 'CLOSED');
+    expect(after.event.revision).toBe(available ? '2' : '1');
+    expect(after.facts).toHaveLength(available ? 2 : 1);
+    for (const key of ['zones', 'seats', 'occupations', 'reserved', 'sold'])
+      expect(after.inventory[key]).toEqual(before.inventory[key]);
+    expect(await history()).toEqual(reservations);
+  },
+);
+
 it('G08 verifica autorización, transiciones, acuse histórico y repetición compatible', async () => {
   const id = await configured([zone('A', 2)]);
   const op = randomUUID();
@@ -1524,8 +1928,21 @@ it('AP-191 evalúa disponibilidad de todo el evento bajo la guarda de preparaci�
     expect(result.event.state, label).toBe(valid ? 'PUBLISHED' : 'DRAFT');
     expect(result.event.revision, label).toBe(valid ? '2' : '1');
     expect(result.facts, label).toHaveLength(valid ? 2 : 1);
-    if (!valid) expect(result.inventory, label).toEqual(before);
-    else
+    if (!valid) {
+      expect(result.commands, label).toHaveLength(1);
+      expect(result.commands[0].result.outcome, label).toBe('REJECTED');
+      if (label === 'A') {
+        expect(result.inventory.gate[0], label).toMatchObject({
+          gate: 'CLOSED',
+          generation: '0',
+          config_revision: '0',
+          prepared_revision: null,
+          authorized_revision: null,
+          open_evidence: null,
+        });
+        expect({ ...result.inventory, gate: [] }, label).toEqual(before);
+      } else expect(result.inventory, label).toEqual(before);
+    } else
       expect(result.inventory.gate[0], label).toMatchObject({
         gate: 'OPEN',
         generation: '1',

@@ -38,26 +38,32 @@ async function structure(query, id) {
     'SELECT id,zone_id,seat_code,enabled FROM app.seat WHERE event_id=$1 ORDER BY id FOR UPDATE',
     [id],
   );
-  const occupied = await query(
-    'SELECT o.seat_id,o.state,r.state AS reservation_state FROM app.seat_occupancy o JOIN app.reservation_line l ON l.id=o.reservation_line_id JOIN app.reservation r ON r.id=l.reservation_id WHERE l.event_id=$1 ORDER BY o.seat_id',
+  // La FK compuesta vincula toda ocupación existente a su línea y asiento.
+  // Partir de la línea permite detectar también la ausencia de ocupación.
+  const numbered = await query(
+    "SELECT l.seat_id,r.state AS reservation_state,o.state AS occupancy_state FROM app.reservation_line l JOIN app.reservation r ON r.id=l.reservation_id LEFT JOIN app.seat_occupancy o ON o.reservation_line_id=l.id AND o.seat_id=l.seat_id WHERE l.event_id=$1 AND l.mode='NUMBERED'",
     [id],
   );
   const totals = await query(
     "SELECT l.zone_id,COALESCE(sum(l.quantity::numeric) FILTER (WHERE r.state='HELD'),0) AS held,COALESCE(sum(l.quantity::numeric) FILTER (WHERE r.state='CONFIRMED'),0) AS sold FROM app.reservation_line l JOIN app.reservation r ON r.id=l.reservation_id WHERE l.event_id=$1 AND l.mode='GENERAL' GROUP BY l.zone_id",
     [id],
   );
-  const blocked = new Map(occupied.map((item) => [item.seat_id, item]));
+  const enabled = new Set(
+    seats.filter((seat) => seat.enabled).map(({ id }) => id),
+  );
+  const blocked = new Set(
+    numbered
+      .filter(({ reservation_state }) => reservation_state !== 'EXPIRED')
+      .map(({ seat_id }) => seat_id),
+  );
   const byZone = new Map(totals.map((item) => [item.zone_id, item]));
   const compatible =
-    seats.every((seat) => {
-      const occupation = blocked.get(seat.id);
-      return (
-        !occupation ||
-        (seat.enabled &&
-          occupation.reservation_state ===
-            (occupation.state === 'HELD' ? 'HELD' : 'CONFIRMED'))
-      );
-    }) &&
+    numbered.every(({ seat_id, reservation_state, occupancy_state }) =>
+      reservation_state === 'EXPIRED'
+        ? occupancy_state === null
+        : enabled.has(seat_id) &&
+          occupancy_state === (reservation_state === 'HELD' ? 'HELD' : 'SOLD'),
+    ) &&
     zones.every((zone) => {
       if (zone.mode !== 'GENERAL') return true;
       const counts = byZone.get(zone.id);
@@ -145,7 +151,16 @@ export function saleCommands(connection) {
     const auth = await authorize(command.operation_id);
     if (!sameScope(auth, id, commandId, command)) throw conflict();
     return inInventoryUnit(connection, budget, onCommit, async (query) => {
-      let [gate] = await query(gateQuery + ' FOR UPDATE', [id]);
+      const lockGate = () => query(gateQuery + ' FOR UPDATE', [id]);
+      let [gate] = await lockGate();
+      if (!gate && command.phase === 'PREPARE' && !auth.publication) {
+        // El mismo patrón de G07 serializa ambos inicializadores cuando falta la fila.
+        await query(
+          'INSERT INTO app.event_sale(event_id,owner_id) VALUES($1,$2) ON CONFLICT(event_id) DO NOTHING',
+          [id, auth.owner_id],
+        );
+        [gate] = await lockGate();
+      }
       if (!gate) throw conflict();
       const [prior] = await query(commandQuery, [commandId]);
       if (prior) {
