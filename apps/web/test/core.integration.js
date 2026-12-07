@@ -15,15 +15,22 @@ const provisioning = (label) => ({
 });
 
 async function call(path, { method = 'GET', body, token } = {}) {
-  const result = await fetch(gateway + '/api/v1' + path, {
-    method,
-    headers: {
-      ...(token ? { Authorization: 'Bearer ' + token } : {}),
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: result.status, body: await result.json() };
+  try {
+    const result = await fetch(gateway + '/api/v1' + path, {
+      method,
+      headers: {
+        Connection: 'close',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: result.status, body: await result.json() };
+  } catch (cause) {
+    throw new Error('Falló la consulta de prueba ' + method + ' ' + path, {
+      cause,
+    });
+  }
 }
 async function login(account, path, land) {
   await browser.navigate(web + path);
@@ -414,6 +421,9 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
   );
   await clickText('Historial de entradas');
   await browser.text('La sesión anterior venció.');
+  process.stdout.write(
+    'Recorridos Chromium concluidos con sesión vigente comprobada y vencimiento detectado.\n',
+  );
 
   const readCount = (db, table) =>
     Number(core.sql(db, 'SELECT count(*) FROM app.' + table));
@@ -426,6 +436,9 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
   );
   const identityBefore = core.inspect('identity');
   const catalogBefore = core.inspect('catalog');
+  process.stdout.write(
+    'Persistencia inicial cotejada. Comienza la actualización independiente de Catalog.\n',
+  );
   core.compose('stop', 'catalog');
   expect((await call('/events/' + eventId)).status).toBe(503);
   expect(
