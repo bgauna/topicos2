@@ -2137,6 +2137,642 @@
           }
         }
       }
+    },
+    "/api/v1/owner/events/{id}/operations/{operationId}": {
+      "put": {
+        "operationId": "catalog_publication_put",
+        "summary": "Iniciar o recuperar PUBLISH",
+        "description": "Permiso catalog:publication:write.",
+        "security": [
+          {
+            "UserJwt": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "operationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado durable y estado actual separado.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "La intención durable está pendiente. Reconciliar con el mismo operationId.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "INVALID_INPUT": {
+                    "value": {
+                      "code": "INVALID_INPUT",
+                      "message": "La entrada no cumple el contrato.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "MALFORMED_JSON": {
+                    "value": {
+                      "code": "MALFORMED_JSON",
+                      "message": "El cuerpo JSON es inválido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "UNSUPPORTED_BODY": {
+                    "value": {
+                      "code": "UNSUPPORTED_BODY",
+                      "message": "El formato del cuerpo no está admitido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "No se pudo autenticar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "AUTH_VERSION_STALE": {
+                    "value": {
+                      "code": "AUTH_VERSION_STALE",
+                      "message": "La sesión requiere iniciar sesión nuevamente.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "value": {
+                      "code": "FORBIDDEN",
+                      "message": "La operación no está autorizada.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "code": "NOT_FOUND",
+                      "message": "El recurso solicitado no está disponible.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "CONFLICT": {
+                    "value": {
+                      "code": "CONFLICT",
+                      "message": "La operación entra en conflicto con el estado actual.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "OPERATION_CONFLICT": {
+                    "value": {
+                      "code": "OPERATION_CONFLICT",
+                      "message": "La identidad de operación ya está en uso.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "BODY_TOO_LARGE": {
+                    "value": {
+                      "code": "BODY_TOO_LARGE",
+                      "message": "El cuerpo supera el tamaño permitido.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "code": "INTERNAL_ERROR",
+                      "message": "No se pudo completar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "DEPENDENCY_UNAVAILABLE": {
+                    "value": {
+                      "code": "DEPENDENCY_UNAVAILABLE",
+                      "message": "Una dependencia no está disponible.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "RESULT_UNKNOWN": {
+                    "value": {
+                      "code": "RESULT_UNKNOWN",
+                      "message": "No se pudo confirmar el resultado de la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "JSON UTF-8 hasta 16 KiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicationInput"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "catalog_publication_get",
+        "summary": "Consultar el resultado durable de PUBLISH",
+        "description": "Permiso catalog:publication:read.",
+        "security": [
+          {
+            "UserJwt": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "operationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado durable y estado actual separado.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "INVALID_INPUT": {
+                    "value": {
+                      "code": "INVALID_INPUT",
+                      "message": "La entrada no cumple el contrato.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "value": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "No se pudo autenticar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "AUTH_VERSION_STALE": {
+                    "value": {
+                      "code": "AUTH_VERSION_STALE",
+                      "message": "La sesión requiere iniciar sesión nuevamente.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "value": {
+                      "code": "FORBIDDEN",
+                      "message": "La operación no está autorizada.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "value": {
+                      "code": "NOT_FOUND",
+                      "message": "El recurso solicitado no está disponible.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "CONFLICT": {
+                    "value": {
+                      "code": "CONFLICT",
+                      "message": "La operación entra en conflicto con el estado actual.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  },
+                  "OPERATION_CONFLICT": {
+                    "value": {
+                      "code": "OPERATION_CONFLICT",
+                      "message": "La identidad de operación ya está en uso.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "INTERNAL_ERROR": {
+                    "value": {
+                      "code": "INTERNAL_ERROR",
+                      "message": "No se pudo completar la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "DEPENDENCY_UNAVAILABLE": {
+                    "value": {
+                      "code": "DEPENDENCY_UNAVAILABLE",
+                      "message": "Una dependencia no está disponible.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Rechazo o fallo de la operación.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinationError"
+                },
+                "examples": {
+                  "RESULT_UNKNOWN": {
+                    "value": {
+                      "code": "RESULT_UNKNOWN",
+                      "message": "No se pudo confirmar el resultado de la solicitud.",
+                      "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2509,6 +3145,320 @@
               "INTERNAL_ERROR",
               "DEPENDENCY_UNAVAILABLE",
               "RESULT_UNKNOWN",
+              "CRITICAL_CHANGE_REQUIRES_OPERATION"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["code", "message", "requestId"],
+        "additionalProperties": false
+      },
+      "PublicationResult": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "generation": {
+            "type": "string",
+            "maxLength": 19,
+            "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "PREPARING",
+              "PREPARED",
+              "PUBLISHED",
+              "COMPLETED",
+              "REJECTED"
+            ]
+          },
+          "catalog": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["DRAFT", "PUBLISHED", "CANCELLED", "FINISHED"]
+              },
+              "revision": {
+                "type": "string",
+                "maxLength": 19,
+                "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+              }
+            },
+            "required": ["state", "revision"],
+            "additionalProperties": false
+          },
+          "preparation": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "command_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "event_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "operation_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "generation": {
+                    "type": "string",
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+                  },
+                  "revision": {
+                    "type": "string",
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+                  },
+                  "phase": {
+                    "type": "string",
+                    "enum": ["PREPARE", "OPEN"]
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": ["APPLIED", "REJECTED"]
+                  },
+                  "structure_digest": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "command_id",
+                  "event_id",
+                  "operation_id",
+                  "generation",
+                  "revision",
+                  "phase",
+                  "outcome",
+                  "structure_digest"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opening": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "command_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "event_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "operation_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "generation": {
+                    "type": "string",
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+                  },
+                  "revision": {
+                    "type": "string",
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+                  },
+                  "phase": {
+                    "type": "string",
+                    "enum": ["PREPARE", "OPEN"]
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": ["APPLIED", "REJECTED"]
+                  },
+                  "structure_digest": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "command_id",
+                  "event_id",
+                  "operation_id",
+                  "generation",
+                  "revision",
+                  "phase",
+                  "outcome",
+                  "structure_digest"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "event_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "generation": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "0"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 19,
+                        "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+                      }
+                    ]
+                  },
+                  "gate": {
+                    "type": "string",
+                    "enum": ["OPEN", "CLOSED"]
+                  },
+                  "prepared_revision": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 19,
+                        "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "authorized_revision": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 19,
+                        "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "event_id",
+                  "generation",
+                  "gate",
+                  "prepared_revision",
+                  "authorized_revision"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "event_id",
+          "operation_id",
+          "generation",
+          "phase",
+          "catalog",
+          "preparation",
+          "opening",
+          "current"
+        ],
+        "additionalProperties": false
+      },
+      "PublicationInput": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "const": "PUBLISH"
+          },
+          "expected_revision": {
+            "type": "string",
+            "maxLength": 19,
+            "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+          },
+          "payload": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        "required": ["operation", "expected_revision", "payload"],
+        "additionalProperties": false
+      },
+      "CoordinationError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID_INPUT",
+              "MALFORMED_JSON",
+              "BODY_TOO_LARGE",
+              "UNSUPPORTED_BODY",
+              "UNAUTHENTICATED",
+              "AUTH_VERSION_STALE",
+              "FORBIDDEN",
+              "NOT_FOUND",
+              "CONFLICT",
+              "BUSINESS_REJECTED",
+              "INTERNAL_ERROR",
+              "DEPENDENCY_UNAVAILABLE",
+              "RESULT_UNKNOWN",
+              "OPERATION_CONFLICT",
               "CRITICAL_CHANGE_REQUIRES_OPERATION"
             ]
           },

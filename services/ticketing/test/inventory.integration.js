@@ -1,8 +1,28 @@
+import { createInternalClient } from '@ticketera/contracts/transport';
+import {
+  commandAuthorization,
+  commandGet,
+  commandPut,
+  publicationPut,
+  publicationResponse,
+  routePath,
+} from '@ticketera/contracts/publication';
+import {
+  publicationStore,
+  commandFor,
+} from '../../catalog/src/publication-store.js';
+import { publicationWorkflow } from '../../catalog/src/publication-workflow.js';
+import { saleCommands } from '../src/sale-commands.js';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { env, execPath } from 'node:process';
+import { URL } from 'node:url';
 import { Buffer } from 'node:buffer';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { createServer, request } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import supertest from 'supertest';
 import {
   inventoryAuthorityOperation,
@@ -43,7 +63,8 @@ const gi = credential('api-gateway'),
   gt = credential('api-gateway');
 const ci = credential('catalog'),
   ti = credential('ticketing'),
-  tc = credential('ticketing');
+  tc = credential('ticketing'),
+  ct = credential('catalog');
 const denied = credential('unused'),
   password = randomBytes(24).toString('hex');
 const bootstrap = { email: 'g07-admin@example.invalid', password };
@@ -99,7 +120,9 @@ let stack,
   fixture,
   ticketConfig,
   identityDb,
-  catalogMigrator;
+  catalogMigrator,
+  catalogRuntime,
+  publication;
 
 async function listen(app, drop = false) {
   const server = createServer((req, res) => {
@@ -110,7 +133,7 @@ async function listen(app, drop = false) {
         id,
         records.filter((record) => record.requestId === id),
       );
-      if (drop && status === 200) {
+      if (drop === status || (drop === true && status === 200)) {
         req.socket.destroy();
         return res;
       }
@@ -143,20 +166,26 @@ const send = (id, data, token = owner.jwt, via = gateway) =>
   auth(via.api.put(path(id)), token).send(data);
 const ticketAt = (config = ticketConfig, drop = false) =>
   listen(
-    ticketingApp({ config, inventory: ticketingInventory(db), destination }),
+    ticketingApp({
+      config,
+      inventory: ticketingInventory(db),
+      commands: saleCommands(db),
+      destination,
+    }),
     drop,
   );
-const gatewayAt = (target, cred = gt) =>
+const gatewayAt = (target, cred = gt, catalogOrigin = catalog.origin, now) =>
   listen(
     gatewayApp({
       config: {
         jwt,
         identityOrigin: identity.origin,
         credential: gi,
-        catalog: { origin: catalog.origin, credential: gc },
+        catalog: { origin: catalogOrigin, credential: gc },
         ticketing: { origin: target.origin, credential: cred },
       },
       destination,
+      now,
     }),
   );
 async function register(label, promote) {
@@ -208,7 +237,7 @@ beforeAll(async () => {
   identityDb = open(openDatabase, stack.migrator);
   const ids = open(openDatabase, stack.runtime);
   catalogMigrator = open(openCatalogDatabase, stack.catalogMigrator);
-  const cat = open(openCatalogDatabase, stack.catalogRuntime);
+  catalogRuntime = open(openCatalogDatabase, stack.catalogRuntime);
   fixture = open(openTicketingDatabase, stack.ticketingMigrator);
   db = open(openTicketingDatabase, stack.ticketingRuntime);
   await migrateIdentity(identityDb);
@@ -249,6 +278,13 @@ beforeAll(async () => {
       destination,
     }),
   );
+  publication = publicationWorkflow(
+    publicationStore(catalogRuntime),
+    (...args) =>
+      createInternalClient({ origin: ticketing.origin, credential: ct })(
+        ...args,
+      ),
+  );
   catalog = await listen(
     catalogApp({
       config: {
@@ -262,12 +298,21 @@ beforeAll(async () => {
               'catalog:event:edit',
               'catalog:event:list',
               'catalog:event:detail',
+              'catalog:publication:write',
+              'catalog:publication:read',
             ],
           },
-          { ...tc, permissions: ['catalog:inventory:authority'] },
+          {
+            ...tc,
+            permissions: [
+              'catalog:inventory:authority',
+              'catalog:command:authorize',
+            ],
+          },
         ],
       },
-      events: catalogEvents(cat),
+      events: catalogEvents(catalogRuntime),
+      publication,
       destination,
     }),
   );
@@ -277,6 +322,14 @@ beforeAll(async () => {
     catalog: { origin: catalog.origin, credential: tc },
     clients: [
       { ...gt, permissions: [inventoryOperation.permission] },
+      {
+        ...ct,
+        permissions: [
+          'ticketing:command:write',
+          'ticketing:command:read',
+          'ticketing:sale:read',
+        ],
+      },
       { ...denied, permissions: [] },
     ],
   };
@@ -677,12 +730,12 @@ it('protege HELD, SOLD, capacidad e instantáneas y revierte tras una modificaci
   }
 });
 
-async function waitForLock(prefix) {
+async function waitForLock(prefix, event = null) {
   const until = Date.now() + 240;
   while (Date.now() < until) {
     const [rows] = await db.query(
-      "SELECT wait_event_type FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND usename=current_user AND wait_event_type='Lock' AND query LIKE $1",
-      { bind: [prefix + '%'] },
+      "SELECT wait_event_type FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND usename=current_user AND wait_event_type='Lock' AND query LIKE $1 AND ($2::text IS NULL OR wait_event=$2)",
+      { bind: [prefix + '%', event] },
     );
     if (rows.length > 0) return;
     await delay(7);
@@ -1264,3 +1317,1382 @@ it('conserva inventario y revisiones si la representación durable excede 16 KiB
     ),
   });
 }, 20_000);
+
+const publicationPath = (id, operationId) =>
+  routePath(publicationPut, { id, operationId });
+const publish = (
+  id,
+  operationId,
+  jwt = owner.jwt,
+  revision = '1',
+  via = gateway,
+) =>
+  auth(via.api.put(publicationPath(id, operationId)), jwt).send({
+    operation: 'PUBLISH',
+    expected_revision: revision,
+    payload: {},
+  });
+const getPublication = (id, operationId, jwt = owner.jwt, via = gateway) =>
+  auth(via.api.get(publicationPath(id, operationId)), jwt);
+const catalogSql = async (sql, bind) =>
+  (await catalogMigrator.query(sql, { bind }))[0];
+async function commercialSnapshot(id) {
+  const [event] = await catalogSql(
+    'SELECT state,revision,coordination_sequence FROM app.event WHERE id=$1',
+    [id],
+  );
+  const [intent] = await catalogSql(
+    'SELECT * FROM app.event_intent WHERE event_id=$1 ORDER BY generation DESC LIMIT 1',
+    [id],
+  );
+  const facts = await catalogSql(
+    'SELECT event_id, revision, state, payload FROM app.outbox WHERE aggregate_id=$1 ORDER BY revision',
+    [id],
+  );
+  const commands = await read(
+    'SELECT command_id,phase,generation,result FROM app.sale_command WHERE event_id=$1 ORDER BY phase',
+    [id],
+  );
+  return { event, intent, facts, commands, inventory: await snapshot(id) };
+}
+async function configured(zones) {
+  const id = await createEvent();
+  if (zones.length) await send(id, input('0', ...zones)).expect(200);
+  return id;
+}
+async function drain(worker = publication, steps = 3) {
+  for (let i = 0; i < steps; i++) await worker.runOnce();
+}
+function newWorker(target = ticketing.origin) {
+  return publicationWorkflow(
+    publicationStore(catalogRuntime),
+    createInternalClient({ origin: target, credential: ct }),
+  );
+}
+function checkPublicReply(reply, method, status) {
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: '/api/v1/owner/events/{id}/operations/{operationId}',
+      method,
+      security: [{ UserJwt: [] }],
+      status,
+      schema: publicationResponse,
+    },
+    reply,
+  );
+}
+
+const commandRoute = '/internal/v1/events/{id}/commands/{commandId}';
+
+it('REV-067 conserva el rechazo de B cuando A ya obtuvo autorización y espera fuera de la transacción', async () => {
+  const id = await createEvent();
+  const operationId = randomUUID();
+  const before = await commercialSnapshot(id);
+  expect(before.inventory.gate).toEqual([]);
+  await publish(id, operationId).expect(202);
+  const accepted = await commercialSnapshot(id);
+  const { commandId, command } = commandFor(accepted.intent, 'PREPARE');
+  const url = routePath(commandPut, { id, commandId });
+  await internal(ticketing.api.put(url), gt).send(command).expect(403);
+  expect((await commercialSnapshot(id)).inventory.gate).toEqual([]);
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const commands = saleCommands(db);
+  const delayed = await listen(
+    ticketingApp({
+      config: ticketConfig,
+      inventory: ticketingInventory(db),
+      commands: {
+        ...commands,
+        put(eventId, nextId, body, options) {
+          return commands.put(eventId, nextId, body, {
+            ...options,
+            async authorize(op) {
+              const grant = await options.authorize(op);
+              entered.resolve(grant.command_id);
+              await release.promise;
+              return grant;
+            },
+          });
+        },
+      },
+      destination,
+    }),
+  );
+  const running = newWorker(delayed.origin).runOnce();
+  let afterB;
+  try {
+    expect(await entered.promise).toBe(commandId);
+    await publication.runOnce();
+    afterB = await commercialSnapshot(id);
+    await send(id, input('0', zone('A', 1))).expect(200);
+  } finally {
+    release.resolve();
+    await running;
+  }
+  const afterA = await commercialSnapshot(id);
+  expect({
+    outcomeB: afterB.commands[0]?.result.outcome,
+    outcomeA: afterA.commands[0]?.result.outcome,
+    phase: afterA.intent.results.step,
+    state: afterA.event.state,
+    generation: afterA.inventory.gate[0].generation,
+    prepared_revision: afterA.inventory.gate[0].prepared_revision,
+  }).toEqual({
+    outcomeB: 'REJECTED',
+    outcomeA: 'REJECTED',
+    phase: 'REJECTED',
+    state: 'DRAFT',
+    generation: '0',
+    prepared_revision: null,
+  });
+  expect(afterB.inventory.gate).toEqual([
+    {
+      event_id: id,
+      owner_id: owner.id,
+      gate: 'CLOSED',
+      generation: '0',
+      config_revision: '0',
+      authorized_revision: null,
+      prepared_revision: null,
+      open_evidence: null,
+    },
+  ]);
+  expect(afterB.inventory.zones).toEqual([]);
+  expect(afterA.commands).toEqual(afterB.commands);
+  expect(afterA.facts).toEqual(before.facts);
+  const replay = await internal(ticketing.api.put(url), ct)
+    .send(command)
+    .expect(200);
+  expectOpenApiResponse(
+    openApi('ticketing'),
+    {
+      path: commandRoute,
+      method: 'put',
+      security: [{ ServiceId: [], ServiceToken: [] }],
+      status: 200,
+      schema: commandPut.output,
+    },
+    replay,
+  );
+  expect(replay.body.receipt).toEqual(afterB.commands[0].result);
+  const reply = await getPublication(id, operationId).expect(200);
+  checkPublicReply(reply, 'get', 200);
+  expect(reply.body.preparation).toEqual(replay.body.receipt);
+  const repeated = await publish(id, operationId).expect(200);
+  expect(repeated.body).toEqual(reply.body);
+  expect(await commercialSnapshot(id)).toEqual(afterA);
+
+  const next = randomUUID();
+  await publish(id, next).expect(202);
+  await drain();
+  const completed = await commercialSnapshot(id);
+  expect(completed.event).toMatchObject({ state: 'PUBLISHED', revision: '2' });
+  expect(completed.inventory.gate[0]).toMatchObject({
+    gate: 'OPEN',
+    generation: '2',
+    config_revision: '1',
+  });
+  expect(completed.commands).toHaveLength(3);
+  expect(
+    completed.commands.find((row) => row.command_id === commandId),
+  ).toEqual(afterB.commands[0]);
+  expect(completed.facts).toHaveLength(before.facts.length + 1);
+});
+
+it('REV-067 conserva el conflicto genérico pendiente y recupera la misma preparación', async () => {
+  const id = await configured([zone('A', 1)]);
+  const op = randomUUID();
+  await publish(id, op).expect(202);
+  const original = await commercialSnapshot(id);
+  const otherId = await configured([zone('B', 1)]);
+  const otherOperation = randomUUID();
+  await publish(otherId, otherOperation).expect(202);
+  await read('UPDATE app.event_sale SET generation=1 WHERE event_id=$1', [id]);
+  const [cycleStart] = await catalogSql('SELECT clock_timestamp() AS observed');
+  await publication.runOnce();
+  const conflict = await commercialSnapshot(id);
+  const [cycleEnd] = await catalogSql('SELECT clock_timestamp() AS observed');
+  expect(conflict.intent).toMatchObject({
+    phase: 'ACTIVE',
+    last_error: 'CONFLICT',
+    results: { step: 'PREPARING', attempt: 1 },
+  });
+  expect(conflict.intent.next_attempt_at).toBeInstanceOf(Date);
+  expect(conflict.intent.next_attempt_at.getTime()).toBeGreaterThanOrEqual(
+    cycleStart.observed.getTime() + 1000,
+  );
+  expect(conflict.intent.next_attempt_at.getTime()).toBeLessThan(
+    cycleEnd.observed.getTime() + 2000,
+  );
+  expect((await commercialSnapshot(otherId)).intent.results.step).toBe(
+    'PREPARED',
+  );
+  expect(conflict.commands).toEqual([]);
+  expect(conflict.facts).toEqual(original.facts);
+  expect((await getPublication(id, op).expect(200)).body).toMatchObject({
+    phase: 'PREPARING',
+    preparation: null,
+  });
+  await read('UPDATE app.event_sale SET generation=0 WHERE event_id=$1', [id]);
+  await catalogSql(
+    'UPDATE app.event_intent SET next_attempt_at=clock_timestamp() WHERE operation_id=$1',
+    [op],
+  );
+  await drain();
+  const result = await commercialSnapshot(id);
+  expect(result.intent.results.step).toBe('COMPLETED');
+  expect(result.intent.command_ids).toEqual(original.intent.command_ids);
+  expect(result.commands).toHaveLength(2);
+  expect(result.facts).toHaveLength(2);
+  expect(
+    (await getPublication(otherId, otherOperation).expect(200)).body.phase,
+  ).toBe('COMPLETED');
+});
+
+it('REV-067 recupera el mismo rechazo cuando se pierden las respuestas HTTP de Ticketing', async () => {
+  const id = await createEvent();
+  const op = randomUUID();
+  await publish(id, op).expect(202);
+  const unreachableReply = await ticketAt(ticketConfig, true);
+  await newWorker(unreachableReply.origin).runOnce();
+  const lost = await commercialSnapshot(id);
+  expect(lost.intent).toMatchObject({
+    phase: 'ACTIVE',
+    last_error: 'RESULT_UNKNOWN',
+    results: { step: 'PREPARING' },
+  });
+  expect(lost.commands).toHaveLength(1);
+  expect(lost.commands[0].result.outcome).toBe('REJECTED');
+  await send(id, input('0', zone('A', 1))).expect(200);
+  await catalogSql(
+    'UPDATE app.event_intent SET next_attempt_at=clock_timestamp() WHERE operation_id=$1',
+    [op],
+  );
+  await publication.runOnce();
+  const recovered = await commercialSnapshot(id);
+  expect(recovered.intent.results.step).toBe('REJECTED');
+  expect(recovered.intent.results.preparation).toEqual(lost.commands[0].result);
+  expect(recovered.commands).toEqual(lost.commands);
+  expect(recovered.event).toEqual(lost.event);
+  expect(recovered.facts).toEqual(lost.facts);
+  expect(recovered.inventory.gate[0]).toMatchObject({
+    gate: 'CLOSED',
+    generation: '0',
+    config_revision: '1',
+    prepared_revision: null,
+  });
+});
+
+it('REV-067 serializa una configuración inicial válida antes de preparar sin duplicar la puerta', async () => {
+  const id = await createEvent();
+  const op = randomUUID();
+  await publish(id, op).expect(202);
+  const prefix = 'INSERT INTO app.event_sale';
+  await read(`CREATE FUNCTION app.pause_initial_g081() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_advisory_xact_lock(130681); RETURN NEW; END $$`);
+  await read(`CREATE TRIGGER pause_initial_g081 AFTER INSERT ON app.event_sale
+    FOR EACH ROW WHEN (NEW.event_id='${id}'::uuid) EXECUTE FUNCTION app.pause_initial_g081()`);
+  const blocker = await fixture.transaction();
+  let configuration, preparing;
+  try {
+    await read('SELECT pg_advisory_xact_lock(130681)', [], blocker);
+    configuration = send(id, input('0', zone('A', 1))).then((reply) => reply);
+    await waitForLock(prefix, 'advisory');
+    preparing = publication.runOnce();
+    await waitForLock(prefix, 'transactionid');
+    await blocker.commit();
+    expect((await configuration).status).toBe(200);
+    await preparing;
+    const state = await commercialSnapshot(id);
+    expect(state.inventory.gate).toHaveLength(1);
+    expect(state.inventory.gate[0]).toMatchObject({
+      gate: 'CLOSED',
+      generation: '1',
+      config_revision: '1',
+      prepared_revision: '2',
+    });
+    expect(state.inventory.zones[0].capacity).toBe(1);
+    expect(state.commands).toHaveLength(1);
+    expect(state.commands[0].result.outcome).toBe('APPLIED');
+    await drain(publication, 2);
+    expect((await getPublication(id, op).expect(200)).body.phase).toBe(
+      'COMPLETED',
+    );
+  } finally {
+    if (!blocker.finished) await blocker.rollback();
+    try {
+      await Promise.all([configuration, preparing]);
+    } finally {
+      await read('DROP TRIGGER pause_initial_g081 ON app.event_sale');
+      await read('DROP FUNCTION app.pause_initial_g081()');
+    }
+  }
+});
+
+async function numberedFixture(id, state, occupation, seat) {
+  const target = seat ?? (await snapshot(id)).seats[0];
+  const reservationId = randomUUID();
+  const lineId = randomUUID();
+  await fixture.transaction(async (transaction) => {
+    await read(
+      "INSERT INTO app.reservation(id,event_id,customer_id,state,created_at,expires_at) VALUES($1,$2,$3,$4,now()-interval '20 minutes',now()-interval '10 minutes')",
+      [reservationId, id, client.id, state],
+      transaction,
+    );
+    await read(
+      "INSERT INTO app.reservation_line(id,reservation_id,event_id,zone_id,mode,quantity,seat_id,price_revision,unit_minor) VALUES($1,$2,$3,$4,'NUMBERED',1,$5,1,109)",
+      [lineId, reservationId, id, target.zone_id, target.id],
+      transaction,
+    );
+    if (occupation)
+      await read(
+        "INSERT INTO app.seat_occupancy(seat_id,reservation_line_id,state) VALUES($1,$2,'HELD')",
+        [target.id, lineId],
+        transaction,
+      );
+  });
+  return lineId;
+}
+
+it.each([
+  ['A · HELD coherente', 'HELD', true, false, true],
+  ['B · HELD sin ocupación', 'HELD', false, false, false],
+  ['C · CONFIRMED sin SOLD', 'CONFIRMED', false, false, false],
+  ['D · CONFIRMED con ocupación HELD', 'CONFIRMED', true, false, false],
+  ['E · EXPIRED sin ocupación', 'EXPIRED', false, false, true],
+  [
+    'F · otra zona disponible con compromiso incompatible',
+    'HELD',
+    false,
+    true,
+    false,
+  ],
+  ['G · HELD y SOLD coherentes con oferta global', 'mixed', true, true, true],
+  ['H · EXPIRED con ocupación activa residual', 'EXPIRED', true, true, false],
+])('REV-068 %s', async (label, state, occupation, general, accepted) => {
+  const seats = numbered('A');
+  if (state !== 'mixed' && !(state === 'HELD' && occupation))
+    seats.seats = seats.seats.slice(0, 1);
+  const id = await configured(general ? [seats, zone('B', 4)] : [seats]);
+  if (state === 'mixed') await addCompromises(id, await snapshot(id));
+  else await numberedFixture(id, state, occupation);
+  const reservations = () =>
+    read('SELECT * FROM app.reservation WHERE event_id=$1 ORDER BY id', [id]);
+  const prevReservations = await reservations();
+  const before = await commercialSnapshot(id);
+  const op = randomUUID();
+  await publish(id, op).expect(202);
+  const intent = (await commercialSnapshot(id)).intent;
+  await drain();
+  const after = await commercialSnapshot(id);
+  const { commandId } = commandFor(intent, 'PREPARE');
+  expect({
+    phase: after.intent.results.step,
+    state: after.event.state,
+    gate: after.inventory.gate[0].gate,
+    effective: after.inventory.gate[0].generation,
+    prepared: after.inventory.gate[0].prepared_revision,
+    revision: after.event.revision,
+    prepare: after.commands.find(({ command_id }) => command_id === commandId)
+      ?.result.outcome,
+    facts: after.facts.length - before.facts.length,
+  }).toEqual(
+    accepted
+      ? {
+          phase: 'COMPLETED',
+          state: 'PUBLISHED',
+          gate: 'OPEN',
+          effective: '1',
+          prepared: '2',
+          revision: '2',
+          prepare: 'APPLIED',
+          facts: 1,
+        }
+      : {
+          phase: 'REJECTED',
+          state: 'DRAFT',
+          gate: 'CLOSED',
+          effective: '0',
+          prepared: null,
+          revision: '1',
+          prepare: 'REJECTED',
+          facts: 0,
+        },
+  );
+  expect(after.facts[0]).toEqual(before.facts[0]);
+  for (const key of ['zones', 'seats', 'occupations', 'reserved', 'sold'])
+    expect(after.inventory[key]).toEqual(before.inventory[key]);
+  expect(await reservations()).toEqual(prevReservations);
+  expect(after.commands, label).toHaveLength(accepted ? 2 : 1);
+});
+
+it.each([
+  ['HELD', true],
+  ['SOLD', true],
+  ['HELD', false],
+  ['SOLD', false],
+])(
+  'REV-068 conserva historial EXPIRED con ocupación posterior %s y oferta en otra zona %s',
+  async (occupation, available) => {
+    const id = await configured([numbered('A'), zone('B', available ? 4 : 3)]);
+    const initial = await snapshot(id);
+    const seat = initial.seats[occupation === 'HELD' ? 0 : 1];
+    const expiredLine = await numberedFixture(id, 'EXPIRED', false, seat);
+    await addCompromises(id, initial);
+    const before = await commercialSnapshot(id);
+    const history = () =>
+      read('SELECT * FROM app.reservation WHERE event_id=$1 ORDER BY id', [id]);
+    const reservations = await history();
+    const current = before.inventory.occupations.find(
+      ({ seat_id }) => seat_id === seat.id,
+    );
+    expect(current.state).toBe(occupation);
+    expect(current.reservation_line_id).not.toBe(expiredLine);
+    const historical = before.inventory.reserved.find(
+      ({ id: lineId }) => lineId === expiredLine,
+    );
+    expect(historical.seat_id).toBe(current.seat_id);
+    const live = before.inventory.reserved.find(
+      ({ id: lineId }) => lineId === current.reservation_line_id,
+    );
+    const expired = reservations.find(
+      ({ id: reservationId }) => reservationId === historical.reservation_id,
+    );
+    const active = reservations.find(
+      ({ id: reservationId }) => reservationId === live.reservation_id,
+    );
+    expect(expired.state).toBe('EXPIRED');
+    expect(active.state).toBe(occupation === 'HELD' ? 'HELD' : 'CONFIRMED');
+    expect(expired.expires_at.getTime()).toBeLessThan(
+      active.created_at.getTime(),
+    );
+
+    await publish(id, randomUUID()).expect(202);
+    await drain();
+    const after = await commercialSnapshot(id);
+    expect(after.intent.results.step).toBe(
+      available ? 'COMPLETED' : 'REJECTED',
+    );
+    expect(after.intent.results.preparation.outcome).toBe(
+      available ? 'APPLIED' : 'REJECTED',
+    );
+    expect(after.inventory.gate[0].gate).toBe(available ? 'OPEN' : 'CLOSED');
+    expect(after.event.revision).toBe(available ? '2' : '1');
+    expect(after.facts).toHaveLength(available ? 2 : 1);
+    for (const key of ['zones', 'seats', 'occupations', 'reserved', 'sold'])
+      expect(after.inventory[key]).toEqual(before.inventory[key]);
+    expect(await history()).toEqual(reservations);
+  },
+);
+
+it('G08 verifica autorización, transiciones, acuse histórico y repetición compatible', async () => {
+  const id = await configured([zone('A', 2)]);
+  const op = randomUUID();
+  await publish(id, op, other.jwt).expect(404);
+  await publish(id, op, client.jwt).expect(403);
+  await publish(id, op, owner.old).expect(401);
+  await publish(id, op, owner.jwt, '2').expect(409);
+  expect((await commercialSnapshot(id)).intent).toBeUndefined();
+  const accepted = await publish(id, op).expect(202);
+  checkPublicReply(accepted, 'put', 202);
+  checkPublicReply(await publish(id, op, admin).expect(202), 'put', 202);
+  const incompatible = await publish(id, op, owner.jwt, '2').expect(409);
+  expect(incompatible.body.code).toBe('OPERATION_CONFLICT');
+  const pending = await commercialSnapshot(id);
+  const { commandId: opening, command: early } = commandFor(
+    pending.intent,
+    'OPEN',
+  );
+  const direct = () =>
+    internal(
+      ticketing.api.put(routePath(commandPut, { id, commandId: opening })),
+      ct,
+    ).send(early);
+  await direct().expect(404);
+  await ticketing.api
+    .put(routePath(commandPut, { id, commandId: opening }))
+    .send(early)
+    .expect(401);
+  await gateway.api
+    .put(routePath(commandPut, { id, commandId: opening }))
+    .send(early)
+    .expect(404);
+  expect(await commercialSnapshot(id)).toEqual(pending);
+
+  await drain(publication, 1);
+  const prepared = await commercialSnapshot(id);
+  expect(prepared.event).toMatchObject({ state: 'DRAFT', revision: '1' });
+  expect(prepared.inventory.gate[0]).toMatchObject({
+    gate: 'CLOSED',
+    generation: '1',
+    prepared_revision: '2',
+    config_revision: '1',
+  });
+  expect(prepared.commands).toHaveLength(1);
+  expect(prepared.commands[0].result.outcome).toBe('APPLIED');
+  await drain(publication, 1);
+  const published = await commercialSnapshot(id);
+  expect(published.event).toMatchObject({ state: 'PUBLISHED', revision: '2' });
+  expect(published.inventory.gate[0].gate).toBe('CLOSED');
+  expect(published.facts).toHaveLength(2);
+  expect(published.facts[1]).toMatchObject({
+    revision: '2',
+    state: 'PENDING',
+    payload: { action: 'PUBLISHED', state: 'PUBLISHED' },
+  });
+  await drain(publication, 1);
+  const completed = await getPublication(id, op).expect(200);
+  checkPublicReply(completed, 'get', 200);
+  expect(completed.body).toMatchObject({
+    phase: 'COMPLETED',
+    current: { gate: 'OPEN', authorized_revision: '2', prepared_revision: '2' },
+  });
+  const durable = await commercialSnapshot(id);
+  await publish(id, op, admin).expect(200);
+  await drain();
+  expect(await commercialSnapshot(id)).toEqual(durable);
+  expect(durable.intent.requester_id).toBe(owner.id);
+  expect(durable.commands).toHaveLength(2);
+
+  await read(
+    "UPDATE app.event_sale SET gate='CLOSED',generation=2,prepared_revision=NULL,authorized_revision=NULL,open_evidence=NULL WHERE event_id=$1",
+    [id],
+  );
+  const historic = await direct().expect(200);
+  expect(historic.body.receipt).toEqual(completed.body.opening);
+  expect(historic.body.current).toMatchObject({
+    gate: 'CLOSED',
+    generation: '2',
+  });
+  expect((await getPublication(id, op).expect(200)).body.current.gate).toBe(
+    'CLOSED',
+  );
+  const lookup = await internal(
+    ticketing.api.get(routePath(commandGet, { id, commandId: opening })),
+    ct,
+  ).expect(200);
+  expect(lookup.body).toEqual(historic.body);
+}, 30_000);
+
+it('AP-191 evalúa disponibilidad de todo el evento bajo la guarda de preparación', async () => {
+  const none = { ...numbered('A'), seats: [] };
+  const disabled = {
+    ...numbered('A'),
+    seats: [{ seat_code: 'D', enabled: false }],
+  };
+  const cases = [
+    ['A', [], false],
+    ['B', [zone('A', 0)], false],
+    ['C', [none], false],
+    ['D', [disabled], false],
+    ['E', [zone('A', 1)], true],
+    ['F', [{ ...numbered('A'), seats: numbered('A').seats.slice(0, 1) }], true],
+    ['G', [zone('A', 1), zone('B', 0)], true],
+    ['H', [numbered('B'), disabled], true],
+    ['I', [zone('B', 1), none], true],
+    ['J', [numbered('A'), zone('B', 3)], false, true],
+    ['K', [numbered('A'), zone('B', 3), zone('C', 1)], true, true],
+    ['L', [zone('A', 1)], true],
+    ['M', [numbered('A'), zone('B', 3), zone('C', 1)], false, true],
+  ];
+  for (const [label, zones, valid, committed] of cases) {
+    const id = await configured(zones);
+    if (committed) {
+      const initial = await snapshot(id);
+      await addCompromises(id, {
+        ...initial,
+        zones: initial.zones.filter(({ zone_code }) => zone_code !== 'C'),
+      });
+      if (label === 'M')
+        await read('UPDATE app.seat SET enabled=false WHERE id=$1', [
+          initial.seats[0].id,
+        ]);
+    }
+    if (label === 'L') {
+      const original = await snapshot(id);
+      const bad = read(
+        "INSERT INTO app.zone(id,event_id,zone_code,mode,price_minor,capacity,reserved_count,sold_count) VALUES($1,$2,'invalid','GENERAL',0,1,0,0)",
+        [randomUUID(), id],
+      );
+      await expect(bad).rejects.toMatchObject({ original: { code: '23514' } });
+      expect(await snapshot(id)).toEqual(original);
+    }
+    const before = await snapshot(id);
+    const op = randomUUID();
+    await publish(id, op).expect(202);
+    await drain();
+    const result = await commercialSnapshot(id);
+    expect(result.intent.phase, label).toBe(valid ? 'COMPLETED' : 'REJECTED');
+    expect(result.event.state, label).toBe(valid ? 'PUBLISHED' : 'DRAFT');
+    expect(result.event.revision, label).toBe(valid ? '2' : '1');
+    expect(result.facts, label).toHaveLength(valid ? 2 : 1);
+    if (!valid) {
+      expect(result.commands, label).toHaveLength(1);
+      expect(result.commands[0].result.outcome, label).toBe('REJECTED');
+      if (label === 'A') {
+        expect(result.inventory.gate[0], label).toMatchObject({
+          gate: 'CLOSED',
+          generation: '0',
+          config_revision: '0',
+          prepared_revision: null,
+          authorized_revision: null,
+          open_evidence: null,
+        });
+        expect({ ...result.inventory, gate: [] }, label).toEqual(before);
+      } else expect(result.inventory, label).toEqual(before);
+    } else
+      expect(result.inventory.gate[0], label).toMatchObject({
+        gate: 'OPEN',
+        generation: '1',
+      });
+  }
+}, 80_000);
+
+it('G08 recupera la autorización y los acuses después de perder sus respuestas', async () => {
+  const id = await configured([zone('A', 3)]),
+    op = randomUUID();
+  const publicationApp = catalogApp({
+    config: {
+      jwt,
+      identity: { origin: identity.origin, credential: ci },
+      clients: [
+        {
+          ...gc,
+          permissions: ['catalog:publication:write'],
+        },
+      ],
+    },
+    publication,
+    destination,
+  });
+  const droppingCatalog = await listen(publicationApp, 202);
+  const uncertain = await publish(
+    id,
+    op,
+    owner.jwt,
+    '1',
+    await gatewayAt(ticketing, gt, droppingCatalog.origin),
+  ).expect(504);
+  expect(uncertain.body.code).toBe('RESULT_UNKNOWN');
+  const accepted = await commercialSnapshot(id);
+  expect(accepted.intent.results.step).toBe('PREPARING');
+  await publish(id, op).expect(202);
+  expect(await commercialSnapshot(id)).toEqual(accepted);
+  const unreachableReply = await ticketAt(ticketConfig, true);
+  const interrupted = newWorker(unreachableReply.origin);
+  await drain(interrupted, 1);
+  const lostPrepare = await commercialSnapshot(id);
+  expect(lostPrepare.intent.results.step).toBe('PREPARING');
+  expect(lostPrepare.intent.last_error).toBe('RESULT_UNKNOWN');
+  expect(lostPrepare.commands).toHaveLength(1);
+  expect(lostPrepare.inventory.gate[0].gate).toBe('CLOSED');
+
+  const restoredTicketing = await ticketAt();
+  const revived = newWorker(restoredTicketing.origin);
+  const [previousUser] = await identityDb.query(
+    'SELECT enabled,auth_version FROM app.users WHERE id=$1',
+    { bind: [owner.id] },
+  );
+  try {
+    await identityDb.query(
+      'UPDATE app.users SET enabled=false,auth_version=auth_version+1 WHERE id=$1',
+      { bind: [owner.id] },
+    );
+    await publish(id, op).expect(401);
+    await getPublication(id, op).expect(401);
+    await catalogSql(
+      'UPDATE app.event_intent SET next_attempt_at=clock_timestamp() WHERE operation_id=$1',
+      [op],
+    );
+    await drain(revived, 2);
+    const published = await commercialSnapshot(id);
+    expect(published.event.state).toBe('PUBLISHED');
+    expect(published.intent.results.step).toBe('PUBLISHED');
+    expect(published.commands[0]).toEqual(lostPrepare.commands[0]);
+    await drain(interrupted, 1);
+    const lostOpen = await commercialSnapshot(id);
+    expect(lostOpen.inventory.gate[0].gate).toBe('OPEN');
+    expect(lostOpen.intent.results.step).toBe('PUBLISHED');
+    expect(lostOpen.intent.last_error).toBe('RESULT_UNKNOWN');
+    expect(lostOpen.commands).toHaveLength(2);
+    await catalogSql(
+      'UPDATE app.event_intent SET next_attempt_at=clock_timestamp() WHERE operation_id=$1',
+      [op],
+    );
+    await drain(revived, 1);
+    const recovered = await commercialSnapshot(id);
+    expect(recovered.commands).toEqual(lostOpen.commands);
+    expect(recovered.intent.results.step).toBe('COMPLETED');
+    expect(recovered.intent.requester_id).toBe(lostOpen.intent.requester_id);
+    expect(recovered.intent.auth_version).toBe(lostOpen.intent.auth_version);
+    expect(recovered.intent.authorized_at).toEqual(
+      lostOpen.intent.authorized_at,
+    );
+    expect(recovered.facts).toEqual(lostOpen.facts);
+  } finally {
+    await identityDb.query(
+      'UPDATE app.users SET enabled=$2,auth_version=$3 WHERE id=$1',
+      {
+        bind: [owner.id, previousUser[0].enabled, previousUser[0].auth_version],
+      },
+    );
+  }
+  const beforeDelivery = await commercialSnapshot(id);
+  const terminalReplyLost = await listen(publicationApp, 200);
+  const lost = await publish(
+    id,
+    op,
+    owner.jwt,
+    '1',
+    await gatewayAt(ticketing, gt, terminalReplyLost.origin),
+  ).expect(504);
+  expect(lost.body.code).toBe('RESULT_UNKNOWN');
+  const recovered = await getPublication(id, op).expect(200);
+  expect(recovered.body.phase).toBe('COMPLETED');
+  expect((await publish(id, op).expect(200)).body).toEqual(recovered.body);
+  expect(await commercialSnapshot(id)).toEqual(beforeDelivery);
+}, 30_000);
+
+it('G08 revierte la autorización inicial y el commit de publicación cuando PostgreSQL confirma el aborto', async () => {
+  const id = await configured([zone('A', 3)]),
+    op = randomUUID();
+  await catalogSql(`CREATE FUNCTION app.reject_g08_intent() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'fixture' USING ERRCODE='23514'; END $$`);
+  await catalogSql(
+    'CREATE TRIGGER reject_g08_intent BEFORE INSERT ON app.event_intent FOR EACH ROW EXECUTE FUNCTION app.reject_g08_intent()',
+  );
+  try {
+    const before = await commercialSnapshot(id);
+    await publish(id, op).expect(500);
+    expect(await commercialSnapshot(id)).toEqual(before);
+  } finally {
+    await catalogSql('DROP TRIGGER reject_g08_intent ON app.event_intent');
+    await catalogSql('DROP FUNCTION app.reject_g08_intent()');
+  }
+  await publish(id, op).expect(202);
+  await drain(publication, 1);
+  const prepared = await commercialSnapshot(id);
+  await catalogSql(`CREATE FUNCTION app.reject_g08_publish() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN IF NEW.state='PUBLISHED' THEN RAISE EXCEPTION 'fixture' USING ERRCODE='23514'; END IF; RETURN NULL; END $$`);
+  await catalogSql(
+    'CREATE CONSTRAINT TRIGGER reject_g08_publish AFTER UPDATE ON app.event DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.reject_g08_publish()',
+  );
+  try {
+    await drain(publication, 1);
+    const rolledBack = await commercialSnapshot(id);
+    expect(rolledBack.event).toEqual(prepared.event);
+    expect(rolledBack.facts).toEqual(prepared.facts);
+    expect(rolledBack.commands).toEqual(prepared.commands);
+    expect(rolledBack.inventory).toEqual(prepared.inventory);
+    expect(rolledBack.intent.results.step).toBe('PREPARED');
+  } finally {
+    await catalogSql('DROP TRIGGER reject_g08_publish ON app.event');
+    await catalogSql('DROP FUNCTION app.reject_g08_publish()');
+  }
+  await catalogSql(
+    'UPDATE app.event_intent SET next_attempt_at=clock_timestamp() WHERE operation_id=$1',
+    [op],
+  );
+  await drain(publication, 1);
+  const published = await commercialSnapshot(id);
+  expect(published.intent.results.step).toBe('PUBLISHED');
+  await read(`CREATE FUNCTION app.reject_g08_open() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN IF NEW.phase='OPEN' THEN RAISE EXCEPTION 'fixture' USING ERRCODE='23514'; END IF; RETURN NULL; END $$`);
+  await read(
+    'CREATE CONSTRAINT TRIGGER reject_g08_open AFTER INSERT ON app.sale_command DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.reject_g08_open()',
+  );
+  try {
+    await drain(publication, 1);
+    const rolledBack = await commercialSnapshot(id);
+    expect(rolledBack.event).toEqual(published.event);
+    expect(rolledBack.facts).toEqual(published.facts);
+    expect(rolledBack.commands).toEqual(published.commands);
+    expect(rolledBack.inventory).toEqual(published.inventory);
+    expect(rolledBack.intent.results.step).toBe('PUBLISHED');
+    expect(rolledBack.intent.last_error).toBe('CONFLICT');
+  } finally {
+    await read('DROP TRIGGER reject_g08_open ON app.sale_command');
+    await read('DROP FUNCTION app.reject_g08_open()');
+  }
+  await catalogSql(
+    'UPDATE app.event_intent SET next_attempt_at=clock_timestamp() WHERE operation_id=$1',
+    [op],
+  );
+  await drain(publication, 1);
+  const reply = await getPublication(id, op).expect(200);
+  expect(reply.body.phase).toBe('COMPLETED');
+  expect(reply.body.current.gate).toBe('OPEN');
+}, 25_000);
+
+async function obscureCommit(connection, statementPrefix, durable, code, act) {
+  const query = connection.query.bind(connection);
+  let reachedCommit = false;
+  const spy = vi
+    .spyOn(connection, 'query')
+    .mockImplementation(async (statement, options) => {
+      const result = await query(statement, options);
+      if (
+        typeof statement === 'string' &&
+        statement.startsWith(statementPrefix)
+      ) {
+        const transaction = options.transaction;
+        const commit = transaction.commit.bind(transaction);
+        transaction.commit = async () => {
+          reachedCommit = true;
+          if (durable) await commit();
+          else await transaction.rollback();
+          throw Object.assign(
+            new Error('Confirmación ocultada por la prueba'),
+            {
+              original: { code },
+            },
+          );
+        };
+      }
+      return result;
+    });
+  try {
+    const result = await act();
+    expect(reachedCommit).toBe(true);
+    return result;
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+it.each([
+  { label: 'sin efecto durable', durable: false, code: '08006' },
+  { label: 'con efecto durable', durable: true, code: '40003' },
+])(
+  'AP-193 reconcilia COMMIT indeterminado $label en los cuatro puntos',
+  async ({ durable, code }) => {
+    const id = await configured([zone('A', 3)]);
+    const op = randomUUID();
+    const before = await commercialSnapshot(id);
+    const uncertain = await obscureCommit(
+      catalogRuntime,
+      'INSERT INTO app.event_intent',
+      durable,
+      code,
+      () => publish(id, op).expect(504),
+    );
+    expect(uncertain.body.code).toBe('RESULT_UNKNOWN');
+    const afterAcceptance = await commercialSnapshot(id);
+    if (durable) {
+      expect(afterAcceptance.intent.operation_id).toBe(op);
+      expect(afterAcceptance.intent.results.step).toBe('PREPARING');
+    } else expect(afterAcceptance).toEqual(before);
+    await publish(id, op).expect(202);
+    const accepted = await commercialSnapshot(id);
+    expect(accepted.event).toMatchObject({
+      revision: '1',
+      coordination_sequence: '1',
+    });
+    expect(accepted.intent.operation_id).toBe(op);
+    expect(accepted.facts).toEqual(before.facts);
+    if (durable) expect(accepted).toEqual(afterAcceptance);
+
+    const putCommand = async (phase) => {
+      const { commandId, command } = commandFor(accepted.intent, phase);
+      const url = routePath(commandPut, { id, commandId });
+      const response = await obscureCommit(
+        db,
+        'INSERT INTO app.sale_command',
+        durable,
+        code,
+        () => internal(ticketing.api.put(url), ct).send(command).expect(504),
+      );
+      expect(response.body.code).toBe('RESULT_UNKNOWN');
+      const state = await commercialSnapshot(id);
+      const readReceipt = internal(ticketing.api.get(url), ct);
+      if (durable) {
+        const reply = await readReceipt.expect(200);
+        expect(reply.body.receipt.command_id).toBe(commandId);
+        expect(reply.body.receipt).toEqual(
+          state.commands.find((entry) => entry.command_id === commandId).result,
+        );
+      } else {
+        await readReceipt.expect(404);
+        expect(
+          state.commands.some((entry) => entry.command_id === commandId),
+        ).toBe(false);
+      }
+      return state;
+    };
+
+    const preparation = await putCommand('PREPARE');
+    expect(preparation.event).toEqual(accepted.event);
+    expect(preparation.facts).toEqual(accepted.facts);
+    expect(preparation.inventory.gate[0]).toMatchObject({
+      gate: 'CLOSED',
+      generation: durable ? '1' : '0',
+      prepared_revision: durable ? '2' : null,
+    });
+    await drain(publication, 1);
+    const prepared = await commercialSnapshot(id);
+    expect(prepared.intent.results.step).toBe('PREPARED');
+    expect(prepared.commands).toHaveLength(1);
+    if (durable) expect(prepared.commands).toEqual(preparation.commands);
+
+    await obscureCommit(
+      catalogRuntime,
+      "UPDATE app.event SET state='PUBLISHED'",
+      durable,
+      code,
+      () => drain(publication, 1),
+    );
+    const commercial = await commercialSnapshot(id);
+    expect(commercial.inventory).toEqual(prepared.inventory);
+    expect(commercial.commands).toEqual(prepared.commands);
+    expect(commercial.intent.results.step).toBe(
+      durable ? 'PUBLISHED' : 'PREPARED',
+    );
+    if (durable) {
+      expect(commercial.event).toMatchObject({
+        state: 'PUBLISHED',
+        revision: '2',
+      });
+      expect(commercial.facts).toHaveLength(2);
+    } else {
+      expect(commercial.event).toEqual(prepared.event);
+      expect(commercial.facts).toEqual(prepared.facts);
+      expect(commercial.intent.last_error).toBe('RESULT_UNKNOWN');
+      await catalogSql(
+        'UPDATE app.event_intent SET next_attempt_at=clock_timestamp() WHERE operation_id=$1',
+        [op],
+      );
+      await drain(publication, 1);
+    }
+    const published = await commercialSnapshot(id);
+    expect(published.intent.results.step).toBe('PUBLISHED');
+    expect(published.event).toMatchObject({
+      state: 'PUBLISHED',
+      revision: '2',
+    });
+    expect(published.facts).toHaveLength(2);
+    if (durable) expect(published.facts).toEqual(commercial.facts);
+
+    const opening = await putCommand('OPEN');
+    expect(opening.inventory.gate[0]).toMatchObject({
+      gate: durable ? 'OPEN' : 'CLOSED',
+      generation: '1',
+      prepared_revision: '2',
+      authorized_revision: durable ? '2' : null,
+      config_revision: '1',
+    });
+    expect(opening.facts).toEqual(published.facts);
+    await drain(publication, 1);
+    const complete = await commercialSnapshot(id);
+    expect(complete.intent.results.step).toBe('COMPLETED');
+    expect(complete.intent.command_ids).toEqual(accepted.intent.command_ids);
+    expect(complete.intent.authorized_at).toEqual(
+      accepted.intent.authorized_at,
+    );
+    expect(complete.inventory.gate[0].gate).toBe('OPEN');
+    expect(complete.event).toEqual(published.event);
+    expect(complete.facts).toEqual(published.facts);
+    expect(complete.commands).toHaveLength(2);
+    if (durable) expect(complete.commands).toEqual(opening.commands);
+    expect((await publish(id, op).expect(200)).body.phase).toBe('COMPLETED');
+    expect(await commercialSnapshot(id)).toEqual(complete);
+  },
+  35_000,
+);
+
+it('G08 prepara según el orden real de la puerta frente a la configuración local concurrente', async () => {
+  for (const prepareFirst of [false, true]) {
+    const id = await configured([zone('A', prepareFirst ? 1 : 0)]),
+      op = randomUUID();
+    await publish(id, op).expect(202);
+    const blocker = await fixture.transaction();
+    const change = () =>
+      send(id, input('1', zone('A', prepareFirst ? 2 : 1))).then(
+        (reply) => reply,
+      );
+    const worker = () => publication.runOnce();
+    const configPrefix = 'SELECT * FROM app.event_sale';
+    const commandPrefix =
+      'SELECT event_id,owner_id,generation,gate,prepared_revision,authorized_revision,open_evidence FROM app.event_sale';
+    let configuredReply, commandResult;
+    try {
+      await read(
+        'SELECT event_id FROM app.event_sale WHERE event_id=$1 FOR UPDATE',
+        [id],
+        blocker,
+      );
+      if (prepareFirst) {
+        commandResult = worker();
+        await waitForLock(commandPrefix);
+        configuredReply = change();
+        await waitForLock(configPrefix);
+      } else {
+        configuredReply = change();
+        await waitForLock(configPrefix);
+        commandResult = worker();
+        await waitForLock(commandPrefix);
+      }
+      await blocker.commit();
+    } finally {
+      if (!blocker.finished) await blocker.rollback();
+    }
+    await commandResult;
+    const response = await configuredReply;
+    expect(response.status).toBe(prepareFirst ? 409 : 200);
+    if (prepareFirst)
+      expect(response.body.code).toBe('CRITICAL_CHANGE_REQUIRES_OPERATION');
+    const prepared = await commercialSnapshot(id);
+    expect(prepared.inventory.zones[0].capacity).toBe(1);
+    expect(prepared.inventory.gate[0]).toMatchObject({
+      gate: 'CLOSED',
+      generation: '1',
+      config_revision: prepareFirst ? '1' : '2',
+    });
+    const configRevision = prepared.inventory.gate[0].config_revision;
+    await send(id, input(configRevision, zone('A', 1, '2.00'))).expect(200);
+    await drain(publication, 2);
+    await getPublication(id, op).expect(200);
+    const opened = await commercialSnapshot(id);
+    expect(opened.inventory.gate[0]).toMatchObject({
+      gate: 'OPEN',
+      generation: '1',
+      config_revision: (BigInt(configRevision) + 1n).toString(),
+      prepared_revision: '2',
+      authorized_revision: '2',
+    });
+    expect(opened.inventory.zones[0]).toMatchObject({
+      capacity: 1,
+      price_minor: '200',
+      price_revision: '2',
+    });
+  }
+}, 25_000);
+
+async function freePort() {
+  const server = createServer();
+  await new Promise((resolve, reject) =>
+    server.listen(0, '127.0.0.1', resolve).once('error', reject),
+  );
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+async function runService(file, vars) {
+  const child = spawn(execPath, [file], {
+    env: { ...env, ...vars },
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  const finished = once(child, 'exit');
+  const origin = 'http://127.0.0.1:' + vars.PORT;
+  const api = supertest(origin);
+  async function stop() {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await finished;
+  }
+  try {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (child.exitCode !== null)
+        throw new Error('Falló proceso de integración ' + file);
+      try {
+        if ((await api.get('/health/live').timeout(300)).status === 200)
+          return { api, origin, stop, pid: child.pid };
+      } catch {
+        // El proceso aún no escucha.
+      }
+      await delay(100);
+    }
+    throw new Error('No respondió el proceso ' + file);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}
+function serviceVars(prefix, dbConfig, port, serviceToken) {
+  return {
+    PORT: String(port),
+    [prefix + '_DB_HOST']: dbConfig.host,
+    [prefix + '_DB_PORT']: String(dbConfig.port),
+    [prefix + '_RUNTIME_PASSWORD']: dbConfig.password,
+    [prefix + '_JWT_ISSUER']: jwt.issuer,
+    [prefix + '_JWT_AUDIENCE']: jwt.audience,
+    [prefix + '_JWT_PUBLIC_KEYS']: JSON.stringify(jwt.keys),
+    [prefix + '_IDENTITY_ORIGIN']: identity.origin,
+    [prefix + '_IDENTITY_SERVICE_TOKEN']: serviceToken.token,
+  };
+}
+function dockerG08(args) {
+  const reply = spawnSync('docker', args, {
+    encoding: 'utf8',
+    timeout: 90_000,
+    windowsHide: true,
+  });
+  if (reply.status !== 0)
+    throw new Error('Error de Docker en el ensayo NATS G08: ' + args[0]);
+  return reply.stdout.trim();
+}
+
+it('G08 reanuda tras reiniciar procesos reales de Catalog y Ticketing con NATS detenido', async () => {
+  const id = await configured([zone('A', 2)]),
+    op = randomUUID();
+  const cp = await freePort(),
+    tp = await freePort();
+  const corigin = 'http://127.0.0.1:' + cp,
+    torigin = 'http://127.0.0.1:' + tp;
+  const catVars = {
+    ...serviceVars('CATALOG', stack.catalogRuntime, cp, ci),
+    CATALOG_TICKETING_ORIGIN: torigin,
+    CATALOG_TICKETING_SERVICE_TOKEN: ct.token,
+    CATALOG_INTERNAL_CLIENTS: JSON.stringify([
+      {
+        ...gc,
+        permissions: ['catalog:publication:write', 'catalog:publication:read'],
+      },
+      {
+        ...tc,
+        permissions: [
+          'catalog:inventory:authority',
+          'catalog:command:authorize',
+        ],
+      },
+    ]),
+  };
+  const tickVars = {
+    ...serviceVars('TICKETING', stack.ticketingRuntime, tp, ti),
+    TICKETING_CATALOG_ORIGIN: corigin,
+    TICKETING_CATALOG_SERVICE_TOKEN: tc.token,
+    TICKETING_INTERNAL_CLIENTS: JSON.stringify([
+      {
+        ...ct,
+        permissions: [
+          'ticketing:command:write',
+          'ticketing:command:read',
+          'ticketing:sale:read',
+        ],
+      },
+    ]),
+  };
+  const compose = await readFile(
+    new URL('../../../infra/compose.yaml', import.meta.url),
+    'utf8',
+  );
+  const image = /image: (nats:[^\s]+)/.exec(compose)?.[1];
+  expect(image).toBeDefined();
+  const broker = 'ticketera-g08-' + randomUUID().slice(0, 12);
+  let startedBroker = false;
+  let firstCat, firstTick, nextCat, nextTick, privilegeChanged;
+  const [privilege] = await identityDb.query(
+    'SELECT role,auth_version FROM app.users WHERE id=$1',
+    { bind: [owner.id] },
+  );
+  try {
+    dockerG08(['run', '-d', '--name', broker, image, '-js']);
+    startedBroker = true;
+    expect(
+      dockerG08(['inspect', '--format', '{{.State.Running}}', broker]),
+    ).toBe('true');
+    dockerG08(['stop', broker]);
+    expect(
+      dockerG08(['inspect', '--format', '{{.State.Running}}', broker]),
+    ).toBe('false');
+    firstCat = await runService('services/catalog/src/server.js', catVars);
+    firstTick = await runService('services/ticketing/src/server.js', tickVars);
+    await firstTick.stop(); // La intención se acepta sin que Ticketing pueda responder.
+    const publicEntry = await gatewayAt(ticketing, gt, corigin);
+    await publish(id, op, owner.jwt, '1', publicEntry).expect(202);
+    const initial = await commercialSnapshot(id);
+    expect(initial.intent.results.step).toBe('PREPARING');
+    expect(initial.commands).toHaveLength(0);
+    await firstCat.stop();
+    await identityDb.query(
+      "UPDATE app.users SET role='CLIENT',auth_version=auth_version+1 WHERE id=$1",
+      { bind: [owner.id] },
+    );
+    privilegeChanged = true;
+    nextCat = await runService('services/catalog/src/server.js', catVars);
+    nextTick = await runService('services/ticketing/src/server.js', tickVars);
+    expect(nextCat.pid).not.toBe(firstCat.pid);
+    expect(nextTick.pid).not.toBe(firstTick.pid);
+    await getPublication(id, op, owner.jwt, publicEntry).expect(401);
+    const fresh = await gateway.api
+      .post('/api/v1/auth/login')
+      .send({ email: 'g07-owner@example.invalid', password })
+      .expect(200);
+    await getPublication(id, op, fresh.body.token, publicEntry).expect(403);
+    let state;
+    for (let i = 0; i < 90; i++) {
+      state = (await getPublication(id, op, admin, publicEntry).expect(200))
+        .body;
+      if (state.phase === 'COMPLETED') break;
+      await delay(150);
+    }
+    expect(state).toMatchObject({
+      phase: 'COMPLETED',
+      current: { gate: 'OPEN' },
+    });
+    const recovered = await commercialSnapshot(id);
+    expect(recovered.intent.command_ids).toEqual(initial.intent.command_ids);
+    expect(recovered.intent.authorized_at).toEqual(
+      initial.intent.authorized_at,
+    );
+    expect(recovered.intent.requester_role).toBe('EVENT_OWNER');
+    expect(recovered.intent.auth_version).toBe(initial.intent.auth_version);
+    expect(recovered.commands).toHaveLength(2);
+    expect(recovered.facts).toHaveLength(2);
+    expect(recovered.facts[1]).toMatchObject({
+      state: 'PENDING',
+      payload: { action: 'PUBLISHED' },
+    });
+    expect(
+      dockerG08(['inspect', '--format', '{{.State.Running}}', broker]),
+    ).toBe('false');
+  } finally {
+    try {
+      await Promise.all([
+        firstCat?.stop(),
+        firstTick?.stop(),
+        nextCat?.stop(),
+        nextTick?.stop(),
+      ]);
+    } finally {
+      if (privilegeChanged)
+        await identityDb.query(
+          'UPDATE app.users SET role=$2,auth_version=$3 WHERE id=$1',
+          { bind: [owner.id, privilege[0].role, privilege[0].auth_version] },
+        );
+      if (startedBroker) dockerG08(['rm', '-f', broker]);
+    }
+  }
+}, 60_000);
+
+it('G08 preserva pruebas de alcance, exclusión y consultas cuando la autoridad o la puerta cambian', async () => {
+  const id = await configured([zone('A', 2)]),
+    op = randomUUID(),
+    alien = await configured([zone('B', 1)]);
+  const accepted = await publish(id, op).expect(202);
+  const stale = await gatewayAt(
+    ticketing,
+    gt,
+    catalog.origin,
+    () => Date.now() + 1_000_000,
+  );
+  await getPublication(id, op, owner.jwt, stale).expect(401);
+  await publish(alien, op).expect(409);
+  await publish(id, randomUUID()).expect(409);
+  const initial = await commercialSnapshot(id);
+  const { commandId, command } = commandFor(initial.intent, 'PREPARE');
+  const commandUrl = routePath(commandPut, { id, commandId });
+  const authUrl = routePath(commandAuthorization, {
+    id,
+    operationId: op,
+    commandId,
+  });
+  const put = (listener = ticketing, body = command) =>
+    internal(listener.api.put(commandUrl), ct).send(body);
+  const scope = await internal(catalog.api.get(authUrl), tc).expect(200);
+  expectOpenApiResponse(
+    openApi('catalog'),
+    {
+      path: '/internal/v1/events/{id}/operations/{operationId}/commands/{commandId}/authorization',
+      method: 'get',
+      security: [{ ServiceId: [], ServiceToken: [] }],
+      status: 200,
+      schema: commandAuthorization.output,
+    },
+    scope,
+  );
+  expect(scope.body.command).toEqual(command);
+  expect(scope.body.requester_id).toBe(owner.id);
+  expect(scope.body.publication).toBeNull();
+  await internal(catalog.api.get(authUrl), gc).expect(403);
+  await internal(
+    catalog.api.get(authUrl.replace(commandId, randomUUID())),
+    tc,
+  ).expect(404);
+  await internal(ticketing.api.put(commandUrl), gt).send(command).expect(403);
+  await put(ticketing, { ...command, digest: '0'.repeat(64) }).expect(409);
+
+  const unavailable = await listen((req, res) =>
+    req.socket.destroy(res.errored ?? undefined),
+  );
+  const disconnected = await ticketAt({
+    ...ticketConfig,
+    catalog: { ...ticketConfig.catalog, origin: unavailable.origin },
+  });
+  await put(disconnected).expect(503);
+  expect(await commercialSnapshot(id)).toEqual(initial);
+  await read('UPDATE app.event_sale SET generation=2 WHERE event_id=$1', [id]);
+  await put().expect(409);
+  expect((await commercialSnapshot(id)).commands).toHaveLength(0);
+  await read('UPDATE app.event_sale SET generation=0 WHERE event_id=$1', [id]);
+
+  await Promise.all([publication.runOnce(), newWorker().runOnce()]);
+  const durable = await put(disconnected).expect(200);
+  expect(durable.body.receipt.outcome).toBe('APPLIED');
+  const commandReply = await internal(ticketing.api.get(commandUrl), ct).expect(
+    200,
+  );
+  const contract = {
+    path: '/internal/v1/events/{id}/commands/{commandId}',
+    method: 'get',
+    security: [{ ServiceId: [], ServiceToken: [] }],
+    status: 200,
+    schema: commandGet.output,
+  };
+  expectOpenApiResponse(openApi('ticketing'), contract, commandReply);
+  const changed = openApi('ticketing');
+  changed.document.paths[contract.path].get.responses[200].content[
+    'application/json'
+  ].schema = { type: 'string' };
+  expect(() => expectOpenApiResponse(changed, contract, commandReply)).toThrow(
+    /esquema OpenAPI/,
+  );
+  await Promise.all([publication.runOnce(), newWorker().runOnce()]);
+  const afterPublish = await commercialSnapshot(id);
+  expect(afterPublish.intent.results.step).toBe('PUBLISHED');
+  const opening = commandFor(afterPublish.intent, 'OPEN');
+  const open = () =>
+    internal(
+      ticketing.api.put(
+        routePath(commandPut, { id, commandId: opening.commandId }),
+      ),
+      ct,
+    ).send(opening.command);
+  await read(
+    'UPDATE app.event_sale SET prepared_revision=NULL WHERE event_id=$1',
+    [id],
+  );
+  await open().expect(409);
+  await read(
+    'UPDATE app.event_sale SET prepared_revision=3 WHERE event_id=$1',
+    [id],
+  );
+  await open().expect(409);
+  await read(
+    'UPDATE app.event_sale SET prepared_revision=2,generation=2 WHERE event_id=$1',
+    [id],
+  );
+  await open().expect(409);
+  expect((await commercialSnapshot(id)).commands).toHaveLength(1);
+  await read('UPDATE app.event_sale SET generation=1 WHERE event_id=$1', [id]);
+  await Promise.all([publication.runOnce(), newWorker().runOnce()]);
+  const final = await commercialSnapshot(id);
+  expect(final.inventory.gate[0].gate).toBe('OPEN');
+  expect(final.commands).toHaveLength(2);
+  expect(final.facts).toHaveLength(2);
+  expect(final.intent.requester_id).toBe(owner.id);
+  expect(final.intent.results.step).toBe('COMPLETED');
+
+  const flow = records.filter(
+    ({ correlationId }) =>
+      correlationId === accepted.headers['x-correlation-id'],
+  );
+  expect(new Set(flow.map(({ requestId }) => requestId)).size).toBe(
+    flow.length,
+  );
+  expect(flow.map(({ service }) => service)).toEqual(
+    expect.arrayContaining(['api-gateway', 'catalog', 'ticketing', 'identity']),
+  );
+  for (const log of flow) expect(beforeSend.get(log.requestId)).toEqual([log]);
+}, 30_000);

@@ -68,8 +68,9 @@ export async function inInventoryUnit(connection, request, onCommit, work) {
         }
         throw new HttpError('DEPENDENCY_UNAVAILABLE');
       }
-      if (commit && !/^(?:23|40|P0001)/.test(code ?? ''))
-        throw new HttpError('RESULT_UNKNOWN');
+      // 40003 no confirma el aborto de la transacción.
+      const aborted = /^(?:23[0-9A-Z]{3}|4000[02]|P0001)$/.test(code ?? '');
+      if (commit && !aborted) throw new HttpError('RESULT_UNKNOWN');
       if (/^(?:23|22003)/.test(code ?? '')) throw new HttpError('CONFLICT');
       if (
         error instanceof ConnectionError ||

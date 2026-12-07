@@ -86,7 +86,7 @@ async function setNames(query, id, names) {
   );
 }
 
-async function appendFact(query, event, action, trace) {
+export async function appendFact(query, event, action, trace) {
   const [{ occurred_at }] = await query(
     'SELECT clock_timestamp() AS occurred_at',
   );
@@ -125,6 +125,7 @@ async function appendFact(query, event, action, trace) {
       JSON.stringify(fact.payload),
     ],
   );
+  return fact;
 }
 
 export function catalogEvents(connection) {
@@ -161,6 +162,11 @@ export function catalogEvents(connection) {
           isDeepStrictEqual(participants, names)
         )
           return current;
+        const [active] = await query(
+          "SELECT operation_id FROM app.event_intent WHERE event_id=$1 AND phase='ACTIVE' AND operation='PUBLISH'",
+          [id],
+        );
+        if (active) throw new HttpError('CONFLICT');
         if (row.revision === '9223372036854775807')
           throw new HttpError('CONFLICT');
         const [updated] = await query(

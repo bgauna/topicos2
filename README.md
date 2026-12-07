@@ -159,6 +159,16 @@ Los cambios estructurales de inventario activo devuelven `409 CRITICAL_CHANGE_RE
 
 La evidencia de reservas, intentos y compras de G07 procede de fixtures relacionales del migrator. Sirve para probar restricciones y conservación de compromisos. La coordinación de apertura, las reservas, la expiración y la compra se implementarán en etapas posteriores. [OpenAPI de Ticketing](packages/contracts/openapi/ticketing.json) · [OpenAPI público](packages/contracts/openapi/gateway.json)
 
+## Publicación coordinada en G08
+
+Ejecutar las migraciones de Catalog y Ticketing antes de iniciar ambos procesos. Configurar en Catalog `CATALOG_TICKETING_ORIGIN` y `CATALOG_TICKETING_SERVICE_TOKEN` para habilitar el reanudador. El token pertenece al cliente `catalog` en `TICKETING_INTERNAL_CLIENTS` y requiere `ticketing:command:write`, `ticketing:command:read` y `ticketing:sale:read`. En `CATALOG_INTERNAL_CLIENTS`, agregar `catalog:command:authorize` al cliente `ticketing` y `catalog:publication:write` y `catalog:publication:read` al cliente `api-gateway`. Cada sentido de comunicación usa su propia credencial.
+
+El `PUT /api/v1/owner/events/{id}/operations/{operationId}` admite `PUBLISH`, la revisión comercial esperada en formato decimal y un objeto `payload` vacío. Conservar el UUID de operación para consultar el estado con GET o repetir el PUT con los mismos datos. Un 202 acredita la aceptación persistida. Un 200 en PUT devuelve un resultado terminal. Un 504 `RESULT_UNKNOWN` permite consultar la misma identidad. El resultado diferencia los acuses históricos de la puerta actual. Las consultas y repeticiones públicas requieren privilegios vigentes.
+
+Ticketing prepara bajo guarda exclusiva cuando el evento conserva al menos una unidad libre y habilitada en el conjunto de zonas. Catalog confirma `PUBLISHED`, la revisión y el outbox en su propia transacción. Ticketing abre después de contrastar el acuse de preparación y la evidencia persistida de publicación. El reanudador retoma fases pendientes después de un reinicio. El envío del outbox a JetStream corresponde a G13.
+
+[Contrato público](packages/contracts/openapi/gateway.json) · [Catalog](packages/contracts/openapi/catalog.json) · [Ticketing](packages/contracts/openapi/ticketing.json)
+
 ## Documentación
 
 - [Consigna académica](docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](docs/requirements.md).

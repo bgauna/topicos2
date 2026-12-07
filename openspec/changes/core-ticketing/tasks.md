@@ -64,9 +64,9 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **G08 · Bloque H.** Catalog y Ticketing. Precedencia técnica y de contratos: G06, G07. Decisiones DT-I-003, DT-I-007, DT-I-008, DT-I-009, DT-I-010. Referencias RF-005, RF-006, RN-011, REV-023, REV-024, OBS-005, OBS-006. Cierre del grupo: evidencia de Comandos durables e integración, resultados registrados y revisión humana para integrar.
 
-- [ ] 8.1 Implementar PUBLISH y prepare/open con operationId, revisión, generación, digest, acuse y escritura atómica del outbox de publicación; verificar publicación con puerta abierta solo tras preparación válida. Reutilizar el contrato de G06 para `PUBLISHED` dentro del commit propietario. Probar publicación propia válida, inventario inválido y rechazo por Cliente y Owner ajeno. Comparar estado, puerta y outbox.
-- [ ] 8.2 Implementar consulta interna autorizada de intención y reanudación de comandos con credencial de servicio; probar JWT de usuario vencido, cambio de rol e intención ya autorizada tras reinicio, alcance incompatible y credencial interna inválida.
-- [ ] 8.3 Exponer y documentar consulta y repetición comercial por operación estable; probar pérdida de respuesta, mismo ID compatible/incompatible y acuse histórico separado del estado actual.
+- [x] 8.1 Implementar PUBLISH y prepare/open con operationId, revisión, generación, digest, acuse y escritura atómica del outbox de publicación; verificar publicación con puerta abierta solo tras preparación válida. Reutilizar el contrato de G06 para `PUBLISHED` dentro del commit propietario. Probar publicación propia válida, inventario inválido y rechazo por Cliente y Owner ajeno. Comparar estado, puerta y outbox.
+- [x] 8.2 Implementar consulta interna autorizada de intención y reanudación de comandos con credencial de servicio; probar JWT de usuario vencido, cambio de rol e intención ya autorizada tras reinicio, alcance incompatible y credencial interna inválida.
+- [x] 8.3 Exponer y documentar consulta y repetición comercial por operación estable; probar pérdida de respuesta, mismo ID compatible/incompatible y acuse histórico separado del estado actual.
 
 ## 9. Catálogo público y lecturas privadas
 

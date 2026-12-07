@@ -12,7 +12,12 @@ const port = z
   .transform(Number)
   .pipe(z.int().min(1).max(65535));
 const required = z.string().min(1);
-export const ticketingPermissions = ['ticketing:inventory:write'];
+export const ticketingPermissions = [
+  'ticketing:inventory:write',
+  'ticketing:command:write',
+  'ticketing:command:read',
+  'ticketing:sale:read',
+];
 
 function checked(read) {
   try {
