@@ -14,6 +14,7 @@
     "./transport": "./src/internal-http.js",
     "./budget": "./src/budget.js",
     "./authorization": "./src/authorization.js",
+    "./admin": "./src/admin.js",
     "./catalog": "./src/catalog-contract.js",
     "./publication": "./src/publication.js",
     "./inventory": "./src/inventory-contract.js",

@@ -17,6 +17,9 @@ on:
 permissions:
   contents: read
 
+env:
+  SCARF_ANALYTICS: 'false'
+
 jobs:
   quality:
     name: Calidad del monorepo
@@ -41,7 +44,7 @@ jobs:
         run: npm run config:check
       - name: Ejecutar pruebas unitarias y HTTP
         run: npm test
-      - name: Ejecutar integración de Identity, Catalog, Ticketing y Gateway con PostgreSQL
+      - name: Ejecutar integración con PostgreSQL y JetStream
         run: npm run test:integration
       - name: Validar contratos OpenAPI
         run: npm run contracts:check
@@ -82,6 +85,8 @@ jobs:
         run: npm run infra -- status "$G02_PROJECT"
       - name: Verificar almacenamiento y reinicios
         run: npm run infra -- verify-storage "$G02_PROJECT"
+      - name: Aprovisionar el stream comercial y su consumidor de integración
+        run: npm run infra -- provision-stream "$G02_PROJECT"
       - name: Inicializar bases propietarias
         run: npm run infra -- bootstrap "$G02_PROJECT"
       - name: Aplicar migraciones piloto

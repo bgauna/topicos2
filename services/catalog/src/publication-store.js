@@ -5,7 +5,7 @@ import { HttpError } from '@ticketera/contracts/http';
 import {
   commandInput,
   commandReceipt,
-  publicationDigest,
+  intentDigest,
   publicationEvidence,
   saleCommandDigest,
 } from '@ticketera/contracts/publication';
@@ -28,7 +28,7 @@ async function eventFor(query, id, actor, lock = false) {
 }
 async function intentFor(query, id, operationId, lock = false) {
   const [intent] = await query(
-    "SELECT * FROM app.event_intent WHERE event_id=$1 AND operation_id=$2 AND operation='PUBLISH' AND results ? 'step'" +
+    "SELECT * FROM app.event_intent WHERE event_id=$1 AND operation_id=$2 AND results ? 'step'" +
       (lock === true ? ' FOR UPDATE' : lock === 'shared' ? ' FOR SHARE' : ''),
     [id, operationId],
   );
@@ -39,9 +39,9 @@ export function commandFor(intent, phase) {
   const commandId = intent.command_ids[phase];
   const fields = {
     operation_id: intent.operation_id,
-    operation: 'PUBLISH',
+    operation: intent.operation,
     generation: intent.generation,
-    revision: (BigInt(intent.expected_revision) + 1n).toString(),
+    revision: nextRevision(intent),
     phase,
     intent_digest: intent.digest,
   };
@@ -52,6 +52,10 @@ export function commandFor(intent, phase) {
       digest: saleCommandDigest(intent.event_id, commandId, fields),
     }),
   };
+}
+function nextRevision(intent) {
+  const advances = ['PUBLISH', 'CANCEL', 'FINISH'].includes(intent.operation);
+  return (BigInt(intent.expected_revision) + (advances ? 1n : 0n)).toString();
 }
 function checkReceipt(intent, phase, value) {
   const { commandId, command } = commandFor(intent, phase);
@@ -68,8 +72,12 @@ function checkReceipt(intent, phase, value) {
     throw conflict();
   return receipt;
 }
-function initial(trace) {
-  return { step: 'PREPARING', attempt: 0, trace };
+function initial(trace, operation) {
+  return {
+    step: ['PUBLISH', 'REOPEN'].includes(operation) ? 'PREPARING' : 'CLOSING',
+    attempt: 0,
+    trace,
+  };
 }
 export function publicationStore(connection) {
   async function unit(budget, write, work, onCommit) {
@@ -99,7 +107,7 @@ export function publicationStore(connection) {
     budget,
     onCommit,
   ) {
-    const digest = publicationDigest(id, input.expected_revision);
+    const digest = intentDigest(id, input);
     return unit(
       budget,
       true,
@@ -112,15 +120,21 @@ export function publicationStore(connection) {
         if (existing) {
           if (
             existing.event_id !== id ||
-            existing.operation !== 'PUBLISH' ||
+            existing.operation !== input.operation ||
             existing.digest !== digest ||
             !existing.results.step
           )
             throw operationConflict();
           return { event, intent: existing };
         }
+        const states =
+          input.operation === 'CANCEL'
+            ? ['DRAFT', 'PUBLISHED']
+            : input.operation === 'PUBLISH'
+              ? ['DRAFT']
+              : ['PUBLISHED'];
         if (
-          event.state !== 'DRAFT' ||
+          !states.includes(event.state) ||
           event.revision !== input.expected_revision ||
           BigInt(event.revision) >= maxRevision ||
           BigInt(event.coordination_sequence) >= maxRevision
@@ -136,7 +150,7 @@ export function publicationStore(connection) {
           [id],
         );
         const [intent] = await query(
-          "INSERT INTO app.event_intent(operation_id,event_id,generation,expected_revision,operation,requester_id,requester_role,auth_version,authorized_at,payload,digest,phase,command_ids,results,next_attempt_at) VALUES($1,$2,$3,$4,'PUBLISH',$5,$6,$7,clock_timestamp(),'{}',$8,'ACTIVE',$9::jsonb,$10::jsonb,clock_timestamp()) ON CONFLICT(operation_id) DO NOTHING RETURNING *",
+          "INSERT INTO app.event_intent(operation_id,event_id,generation,expected_revision,operation,requester_id,requester_role,auth_version,authorized_at,payload,digest,phase,command_ids,results,next_attempt_at) VALUES($1,$2,$3,$4,$11,$5,$6,$7,clock_timestamp(),$12::jsonb,$8,'ACTIVE',$9::jsonb,$10::jsonb,clock_timestamp()) ON CONFLICT(operation_id) DO NOTHING RETURNING *",
           [
             operationId,
             id,
@@ -146,8 +160,16 @@ export function publicationStore(connection) {
             actor.role,
             actor.auth_version,
             digest,
-            JSON.stringify({ PREPARE: randomUUID(), OPEN: randomUUID() }),
-            JSON.stringify(initial(trace)),
+            JSON.stringify({
+              PREPARE: randomUUID(),
+              OPEN: randomUUID(),
+              ...(['PUBLISH', 'REOPEN'].includes(input.operation)
+                ? {}
+                : { CLOSE: randomUUID() }),
+            }),
+            JSON.stringify(initial(trace, input.operation)),
+            input.operation,
+            JSON.stringify(input.payload),
           ],
         );
         if (!intent) throw operationConflict();
@@ -167,8 +189,11 @@ export function publicationStore(connection) {
       const event = await eventFor(query, id, null, 'shared');
       const intent = await intentFor(query, id, operationId);
       const step = intent.results.step;
-      const phase =
-        step === 'PREPARING' ? 'PREPARE' : step === 'PUBLISHED' ? 'OPEN' : null;
+      const phase = {
+        PREPARING: 'PREPARE',
+        PUBLISHED: 'OPEN',
+        CLOSING: 'CLOSE',
+      }[step];
       if (
         intent.phase !== 'ACTIVE' ||
         !phase ||
@@ -184,21 +209,21 @@ export function publicationStore(connection) {
         if (event.state !== 'PUBLISHED' || event.revision !== command.revision)
           throw notFound();
         const [fact] = await query(
-          "SELECT event_id FROM app.outbox WHERE event_id=$1 AND aggregate_id=$2 AND revision=$3 AND payload->>'action'='PUBLISHED'",
+          "SELECT event_id FROM app.outbox WHERE event_id=$1 AND aggregate_id=$2 AND revision=$3 AND payload->>'state'='PUBLISHED'",
           [publication.fact_id, id, command.revision],
         );
         if (!fact) throw notFound();
-      } else if (
-        event.state !== 'DRAFT' ||
-        event.revision !== intent.expected_revision
-      )
-        throw notFound();
+      } else if (event.revision !== intent.expected_revision) throw notFound();
       return {
         event_id: id,
         command_id: commandId,
         owner_id: event.owner_id,
         command,
         publication,
+        ...(phase === 'PREPARE' &&
+        intent.operation === 'CRITICAL_INVENTORY_CHANGE'
+          ? { change: intent.payload }
+          : {}),
         requester_id: intent.requester_id,
         requester_role: intent.requester_role,
         auth_version: intent.auth_version,
@@ -215,6 +240,30 @@ export function publicationStore(connection) {
       if (intent.phase !== 'ACTIVE' || step !== candidate.results.step) return;
       let phase = 'ACTIVE';
       const results = { ...intent.results, attempt: 0 };
+      if (step === 'CLOSING') {
+        results.closing = checkReceipt(intent, 'CLOSE', received);
+        if (results.closing.outcome === 'REJECTED') {
+          phase = 'REJECTED';
+          results.step = phase;
+        } else if (intent.operation === 'CRITICAL_INVENTORY_CHANGE') {
+          results.step = 'PREPARING';
+        } else {
+          if (['CANCEL', 'FINISH'].includes(intent.operation)) {
+            const [changed] = await query(
+              'UPDATE app.event SET state=$2,revision=revision+1 WHERE id=$1 RETURNING *',
+              [id, intent.operation === 'CANCEL' ? 'CANCELLED' : 'FINISHED'],
+            );
+            await appendFact(
+              query,
+              { ...changed, starts_at: changed.starts_at.toISOString() },
+              'UPDATED',
+              intent.results.trace,
+            );
+          }
+          phase = 'COMPLETED';
+          results.step = phase;
+        }
+      }
       if (step === 'PREPARING') {
         results.preparation = checkReceipt(intent, 'PREPARE', received);
         if (results.preparation.outcome === 'REJECTED') {
@@ -224,7 +273,8 @@ export function publicationStore(connection) {
       }
       if (step === 'PREPARED') {
         if (
-          event.state !== 'DRAFT' ||
+          event.state !==
+            (intent.operation === 'PUBLISH' ? 'DRAFT' : 'PUBLISHED') ||
           event.revision !== intent.expected_revision
         ) {
           phase = 'REJECTED';
@@ -236,16 +286,26 @@ export function publicationStore(connection) {
             intent.results.preparation,
           );
           if (preparation.outcome !== 'APPLIED') throw conflict();
-          const [published] = await query(
-            "UPDATE app.event SET state='PUBLISHED',revision=revision+1 WHERE id=$1 RETURNING *",
-            [id],
-          );
-          const fact = await appendFact(
-            query,
-            { ...published, starts_at: published.starts_at.toISOString() },
-            'PUBLISHED',
-            intent.results.trace,
-          );
+          let published = event;
+          let fact;
+          if (intent.operation === 'PUBLISH') {
+            [published] = await query(
+              "UPDATE app.event SET state='PUBLISHED',revision=revision+1 WHERE id=$1 RETURNING *",
+              [id],
+            );
+            fact = await appendFact(
+              query,
+              { ...published, starts_at: published.starts_at.toISOString() },
+              'PUBLISHED',
+              intent.results.trace,
+            );
+          } else {
+            [fact] = await query(
+              "SELECT event_id FROM app.outbox WHERE aggregate_id=$1 AND revision=$2 AND payload->>'state'='PUBLISHED'",
+              [id, published.revision],
+            );
+            if (!fact) throw conflict();
+          }
           results.step = 'PUBLISHED';
           results.publication = publicationEvidence.parse({
             event_id: id,
@@ -278,7 +338,7 @@ export function publicationStore(connection) {
   const due = (budget) =>
     unit(budget, false, (query) =>
       query(
-        "SELECT * FROM app.event_intent WHERE operation='PUBLISH' AND phase='ACTIVE' AND results ? 'step' AND next_attempt_at<=clock_timestamp() ORDER BY next_attempt_at,operation_id LIMIT 10",
+        "SELECT * FROM app.event_intent WHERE phase='ACTIVE' AND results ? 'step' AND next_attempt_at<=clock_timestamp() ORDER BY next_attempt_at,operation_id LIMIT 10",
       ),
     );
   const defer = (intent, ms, reason, budget) =>

@@ -9,9 +9,11 @@ import { reservations } from './reservations.js';
 import { purchases } from './purchases.js';
 import { salesHistory } from './sales-history.js';
 import { expiration, startSalesMaintenance } from './expiration.js';
+import { ticketingOutbox } from './outbox.js';
 
-let connection;
+let connection, stopOutbox;
 async function fail() {
+  await stopOutbox?.();
   await connection?.close();
   process.stderr.write(
     'Ticketing no pudo iniciar. Compruebe la configuración y las migraciones.\n',
@@ -36,6 +38,10 @@ try {
     .listen(config.port, '127.0.0.1')
     .once('error', fail);
   server.once('listening', () => {
+    if (config.outbox) {
+      stopOutbox = ticketingOutbox(connection, config.outbox).start();
+      server.once('close', stopOutbox);
+    }
     const stop = startSalesMaintenance({
       worker: expiration(connection),
       batch: config.expirationBatch,

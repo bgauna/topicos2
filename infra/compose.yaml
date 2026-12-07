@@ -35,6 +35,9 @@ services:
     command: ['--config', '/etc/nats/nats.conf']
     environment:
       NATS_INFRA_PASSWORD: ${NATS_INFRA_PASSWORD:?falta la clave de infraestructura de NATS}
+      CATALOG_NATS_PASSWORD: ${CATALOG_NATS_PASSWORD:?falta la clave NATS de Catalog}
+      TICKETING_NATS_PASSWORD: ${TICKETING_NATS_PASSWORD:?falta la clave NATS de Ticketing}
+      CORE_INTEGRATION_NATS_PASSWORD: ${CORE_INTEGRATION_NATS_PASSWORD:?falta la clave NATS de integración}
     volumes:
       - jetstream-data:/data
       - ./nats/nats.conf:/etc/nats/nats.conf:ro
@@ -59,6 +62,8 @@ services:
       NATS_URL: nats://nats:4222
       NATS_USER: infra
       NATS_PASSWORD: ${NATS_INFRA_PASSWORD:?falta la clave de infraestructura de NATS}
+    volumes:
+      - ./nats:/opt/core/nats:ro
     networks: [core]
 
 networks:

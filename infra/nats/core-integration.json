@@ -1,0 +1,7 @@
+{
+  "durable_name": "CORE_INTEGRATION",
+  "ack_policy": "explicit",
+  "deliver_policy": "all",
+  "replay_policy": "instant",
+  "max_ack_pending": 64
+}

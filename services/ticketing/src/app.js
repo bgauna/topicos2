@@ -26,6 +26,12 @@ import {
   inventoryRead,
 } from '@ticketera/contracts/sales';
 import { customerRoutes } from './customer-routes.js';
+import {
+  adminAcl,
+  adminRoute,
+  adminSales,
+  adminTicketingStatus,
+} from '@ticketera/contracts/admin';
 
 export function createApp({
   config,
@@ -53,6 +59,7 @@ export function createApp({
     'ticketing',
     config.clients,
     {
+      ...adminAcl('ticketing', [adminSales, adminTicketingStatus]),
       ...Object.fromEntries(
         [commandPut, commandGet, saleStatus].map((op) => [
           op.name,
@@ -83,6 +90,14 @@ export function createApp({
       ),
     },
   );
+  const admin = (operation, read) =>
+    adminRoute(
+      operation,
+      authenticateService,
+      async (token, { trace, budget }) =>
+        fresh(await verify(token), { trace, budget }),
+      read,
+    );
   return createHttpApp({
     service: 'ticketing',
     destination,
@@ -90,7 +105,20 @@ export function createApp({
     routes: [
       livenessRoute,
       ...(sales
-        ? customerRoutes(sales, { authenticateService, verify, fresh, catalog })
+        ? [
+            ...customerRoutes(sales, {
+              authenticateService,
+              verify,
+              fresh,
+              catalog,
+            }),
+            admin(adminSales, ({ input: { query }, actor, budget }) =>
+              sales.history.adminList(query, actor, budget),
+            ),
+            admin(adminTicketingStatus, ({ budget }) =>
+              sales.history.diagnostics(budget),
+            ),
+          ]
         : []),
       ...(commands
         ? saleCommandRoutes(commands, authenticateService, catalog)

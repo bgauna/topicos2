@@ -1,0 +1,14 @@
+{
+  "name": "@ticketera/messaging",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/outbox.js",
+    "./jetstream": "./src/jetstream.js"
+  },
+  "dependencies": {
+    "@nats-io/transport-node": "3.5.0",
+    "@nats-io/jetstream": "3.5.0"
+  }
+}

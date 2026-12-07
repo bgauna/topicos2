@@ -13,6 +13,7 @@ npm run infra -- config ticketera-g02-local
 npm run infra -- up ticketera-g02-local
 npm run infra -- status ticketera-g02-local
 npm run infra -- verify-storage ticketera-g02-local
+npm run infra -- provision-stream ticketera-g02-local
 npm run infra -- bootstrap ticketera-g02-local
 npm run infra -- migrate ticketera-g02-local
 npm run infra -- verify-owners ticketera-g02-local
@@ -21,7 +22,7 @@ npm run infra -- verify-recovery ticketera-g02-local
 
 El nombre de proyecto separa redes, contenedores, volúmenes y configuración. Para repetir el procedimiento desde cero, elegir otro nombre, con letras minúsculas, números y guiones. Las pruebas de almacenamiento y recuperación reinician dependencias del proyecto indicado, así que deben ejecutarse de forma exclusiva sobre un proyecto piloto aislado.
 
-`init` genera en `infra/.env.<proyecto>` ocho credenciales hexadecimales distintas y se niega a sobrescribir un archivo existente. El archivo es local e ignorado en Git. [.env.example](.env.example) enumera las variables. Conservar ese archivo junto con el acceso al volumen. `config` valida la configuración sin imprimirla. El servicio PostgreSQL autentica por TCP con SCRAM y `up` espera una consulta SQL real. NATS espera la salud de JetStream en un endpoint de monitoreo local al contenedor.
+`init` genera en `infra/.env.<proyecto>` once credenciales hexadecimales distintas y se niega a sobrescribir un archivo existente. El archivo es local e ignorado en Git. [.env.example](.env.example) enumera las variables. En un entorno anterior, conservar las credenciales y volúmenes existentes y agregar los tres valores NATS nuevos, independientes y de 48 caracteres hexadecimales, antes de recrear el contenedor NATS. `config` valida la configuración sin imprimirla. PostgreSQL autentica por TCP con SCRAM y `up` espera una consulta SQL real. NATS espera la salud de JetStream en un endpoint de monitoreo local al contenedor.
 
 ## Bases, roles y migraciones
 
@@ -31,7 +32,7 @@ El nombre de proyecto separa redes, contenedores, volúmenes y configuración. P
 | `catalog_db`   | `catalog_migrator`   | `catalog_runtime`   |
 | `ticketing_db` | `ticketing_migrator` | `ticketing_runtime` |
 
-`core_admin` administra la instancia y provisiona bases, roles y permisos. Cada migrador es propietario de los esquemas `app` y `migration` de su base y puede modificar sus objetos. Cada rol de ejecución puede conectar a su propia base y hacer DML sobre tablas futuras de `app` creadas por su migrador. Su acceso a secuencias de ese esquema permite insertar IDs generados. Los roles propietarios carecen de acceso a las otras dos bases y de privilegios de administración de la instancia. El usuario de NATS `infra` se reserva para la comprobación de infraestructura. Sujetos, ACL de aplicación y productores de eventos pertenecen a sus grupos.
+`core_admin` administra la instancia y provisiona bases, roles y permisos. Cada migrador es propietario de los esquemas `app` y `migration` de su base y puede modificar sus objetos. Cada rol de ejecución puede conectar a su propia base y hacer DML sobre tablas futuras de `app` creadas por su migrador. Su acceso a secuencias de ese esquema permite insertar IDs generados. Los roles propietarios carecen de acceso a las otras dos bases y de privilegios de administración de la instancia. El usuario de NATS `infra` administra el stream y comprueba la infraestructura. Los publicadores se autentican por separado y cada uno tiene su subject de escritura y su prefijo de respuestas.
 
 La imagen de PostgreSQL inicializa el clúster y la cuenta de infraestructura al encontrar el volumen vacío. El comando `bootstrap` es explícito y repetible, también con un volumen existente. Crea objetos ausentes, aplica los permisos previstos y conserva las contraseñas ya provisionadas. No usar `init` para intentar rotarlas en un entorno existente.
 
@@ -39,7 +40,8 @@ La imagen de PostgreSQL inicializa el clúster y la cuenta de infraestructura al
 
 ## Verificaciones y recuperación
 
-- `verify-storage` registra una fila piloto en PostgreSQL y un mensaje con confirmación de JetStream en `G02_PILOT`, sobre `g02.pilot.storage`. Reinicia cada dependencia por separado, comprueba el dato tras el reinicio y verifica que la otra respondió con la misma instancia. La prueba usa un stream acotado de almacenamiento en archivo. `CORE_EVENTS` y la publicación del dominio corresponden a G13.
+- `verify-storage` registra una fila piloto en PostgreSQL y un mensaje con confirmación de JetStream en `G02_PILOT`, sobre `g02.pilot.storage`. Reinicia cada dependencia por separado, comprueba el dato tras el reinicio y verifica que la otra respondió con la misma instancia. La prueba usa un stream acotado de almacenamiento en archivo.
+- `provision-stream` crea o verifica `CORE_EVENTS` y el consumidor duradero de integración. Mantiene 7 días de retención, 256 MiB, almacenamiento en archivo, descarte de nuevas publicaciones al saturar, ventana de deduplicación de 2 minutos y una réplica de desarrollo. Si detecta deriva de configuración, se detiene antes de modificar recursos existentes.
 - `verify-owners` prueba DDL del migrador, DML del rol de ejecución, denegación de DDL y de lectura de metadatos al rol de ejecución, y denegación de conexión a bases ajenas para ambos roles. Usa credenciales reales y compara el motivo del rechazo.
 - `verify-recovery` comprueba los datos y versiones existentes, repite el bootstrap y las migraciones, reinicia PostgreSQL y verifica de nuevo datos, versiones y permisos.
 

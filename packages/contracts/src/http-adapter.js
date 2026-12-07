@@ -137,18 +137,20 @@ function validateInput(request, schemas = {}) {
   return input;
 }
 
-function prepare(status, body, trace) {
-  const json = JSON.stringify(body);
-  if (json === undefined)
+function prepare(status, body, trace, document) {
+  const content = document ? body : JSON.stringify(body);
+  if (content === undefined)
     throw new TypeError('La respuesta debe ser serializable como JSON.');
-  const payload = Buffer.from(json);
+  const payload = Buffer.from(content);
   return {
     status,
     payload,
     headers: {
-      'content-type': 'application/json; charset=utf-8',
+      'content-type':
+        document?.contentType ?? 'application/json; charset=utf-8',
       'content-length': payload.length,
       ...outgoingTraceHeaders(trace),
+      ...document?.headers,
     },
   };
 }
@@ -298,7 +300,11 @@ export function createHttpApp({
       ) {
         throw new TypeError('Estado de respuesta JSON inválido.');
       }
-      send(request, response, prepare(status, body, state.trace));
+      send(
+        request,
+        response,
+        prepare(status, body, state.trace, route.document),
+      );
     });
     app[method](route.path, ...middleware);
   }

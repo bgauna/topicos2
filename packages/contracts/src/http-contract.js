@@ -45,6 +45,11 @@ export const errorDefinitions = Object.freeze({
     'La identidad de operación ya está en uso.',
     'business',
   ],
+  EVENT_HAS_CONFIRMED_SALES: [
+    409,
+    'El evento tiene ventas confirmadas.',
+    'business',
+  ],
   PRICE_QUOTE_STALE: [
     409,
     'La cotización cambió. Consulte el precio vigente.',

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { emptyQuerySchema } from './http-contract.js';
+import { inventoryInput } from './inventory-contract.js';
 
 export const stableUuid = z.uuid().toLowerCase();
 export const exactRevision = z
@@ -10,7 +11,15 @@ export const exactRevision = z
   .refine((value) => BigInt(value) <= 9223372036854775807n);
 const generation = z.union([z.literal('0'), exactRevision]);
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
-const phase = z.enum(['PREPARE', 'OPEN']);
+const phase = z.enum(['PREPARE', 'OPEN', 'CLOSE']);
+const operationType = z.enum([
+  'PUBLISH',
+  'TEMPORARY_CLOSE',
+  'FINISH',
+  'CANCEL',
+  'CRITICAL_INVENTORY_CHANGE',
+  'REOPEN',
+]);
 const ids = { id: stableUuid };
 export const operationParams = z.strictObject({
   ...ids,
@@ -20,20 +29,32 @@ export const commandParams = z.strictObject({ ...ids, commandId: stableUuid });
 export const authorizationParams = operationParams.extend({
   commandId: stableUuid,
 });
-export const publicationInput = z.strictObject({
-  operation: z.literal('PUBLISH'),
-  expected_revision: exactRevision,
-  payload: z.strictObject({}),
-});
-export const commandInput = z.strictObject({
-  operation_id: stableUuid,
-  operation: z.literal('PUBLISH'),
-  generation: exactRevision,
-  phase,
-  revision: exactRevision,
-  intent_digest: hash,
-  digest: hash,
-});
+export const publicationInput = z
+  .strictObject({
+    operation: operationType,
+    expected_revision: exactRevision,
+    payload: z.union([z.strictObject({}), inventoryInput]),
+  })
+  .refine(
+    ({ operation, payload }) =>
+      (operation === 'CRITICAL_INVENTORY_CHANGE') === 'zones' in payload,
+  );
+export const commandInput = z
+  .strictObject({
+    operation_id: stableUuid,
+    operation: operationType,
+    generation: exactRevision,
+    phase,
+    revision: exactRevision,
+    intent_digest: hash,
+    digest: hash,
+  })
+  .refine(({ operation, phase }) => {
+    if (operation === 'CRITICAL_INVENTORY_CHANGE') return true;
+    if (operation === 'PUBLISH' || operation === 'REOPEN')
+      return phase !== 'CLOSE';
+    return phase === 'CLOSE';
+  });
 export const publicationEvidence = z.strictObject({
   event_id: stableUuid,
   operation_id: stableUuid,
@@ -59,6 +80,7 @@ export const commandReceipt = z.strictObject({
   phase,
   outcome: z.enum(['APPLIED', 'REJECTED']),
   structure_digest: hash.nullable(),
+  rejection_code: z.literal('EVENT_HAS_CONFIRMED_SALES').optional(),
 });
 export const commandResponse = z.strictObject({
   receipt: commandReceipt,
@@ -74,6 +96,7 @@ export const authorizedCommand = z.strictObject({
   auth_version: exactRevision,
   authorized_at: z.iso.datetime(),
   publication: publicationEvidence.nullable(),
+  change: inventoryInput.optional(),
 });
 export const publicationResponse = z.strictObject({
   event_id: stableUuid,
@@ -82,6 +105,7 @@ export const publicationResponse = z.strictObject({
   phase: z.enum([
     'PREPARING',
     'PREPARED',
+    'CLOSING',
     'PUBLISHED',
     'COMPLETED',
     'REJECTED',
@@ -92,11 +116,34 @@ export const publicationResponse = z.strictObject({
   }),
   preparation: commandReceipt.nullable(),
   opening: commandReceipt.nullable(),
+  closing: commandReceipt.nullable().optional(),
   current: currentSale.nullable(),
 });
 
 export const publicationDigest = (id, expected) =>
   digestTuple(['PUBLISH', 1, id, expected, []]);
+export function intentDigest(id, { operation, expected_revision, payload }) {
+  if (operation === 'PUBLISH') return publicationDigest(id, expected_revision);
+  return digestTuple([
+    operation,
+    1,
+    id,
+    expected_revision,
+    'zones' in payload
+      ? [
+          payload.expected_revision,
+          payload.zones.map((zone) => [
+            zone.zone_code,
+            zone.price,
+            zone.mode ?? null,
+            zone.capacity ?? null,
+            zone.seats?.map(({ seat_code, enabled }) => [seat_code, enabled]) ??
+              null,
+          ]),
+        ]
+      : [],
+  ]);
+}
 export const saleCommandDigest = (id, commandId, command) =>
   digestTuple([
     'SALE_COMMAND',
@@ -123,6 +170,7 @@ const errors = [
   'NOT_FOUND',
   'CONFLICT',
   'OPERATION_CONFLICT',
+  'EVENT_HAS_CONFIRMED_SALES',
   'DEPENDENCY_UNAVAILABLE',
   'INTERNAL_ERROR',
   'RESULT_UNKNOWN',

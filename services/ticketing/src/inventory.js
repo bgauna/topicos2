@@ -155,60 +155,62 @@ export function ticketingInventory(connection) {
       }
       if (gate.owner_id !== authority.owner_id)
         throw new HttpError('NOT_FOUND');
-      if (
-        gate.config_revision !== input.expected_revision ||
-        BigInt(gate.config_revision) === maxInventoryBigint
-      )
-        conflict();
       if (['CANCELLED', 'FINISHED'].includes(authority.state)) conflict();
-
-      const zones = await query(
-        'SELECT * FROM app.zone WHERE event_id=$1 AND zone_code=ANY($2::text[]) ORDER BY id FOR UPDATE',
-        [event, input.zones.map(({ zone_code }) => zone_code)],
-      );
-      const seats = await query(
-        'SELECT * FROM app.seat WHERE zone_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',
-        [zones.map(({ id }) => id)],
-      );
-      const occupied = await query(
-        'SELECT seat_id FROM app.seat_occupancy WHERE seat_id=ANY($1::uuid[]) ORDER BY seat_id',
-        [seats.map(({ id }) => id)],
-      );
-      const held = new Set(occupied.map(({ seat_id }) => seat_id));
       const active =
         authority.state !== 'DRAFT' ||
         gate.gate === 'OPEN' ||
         gate.generation !== '0' ||
         gate.prepared_revision !== null ||
         gate.authorized_revision !== null;
-      const plans = input.zones.map((item) => {
-        const zone = zones.find(
-          ({ zone_code }) => zone_code === item.zone_code,
-        );
-        const ownedSeats = seats.filter(({ zone_id }) => zone_id === zone?.id);
-        const hasCommitments = new Set(
-          ownedSeats.filter(({ id }) => held.has(id)).map(({ id }) => id),
-        );
-        if ((zone?.reserved_count ?? 0) + (zone?.sold_count ?? 0) > 0)
-          hasCommitments.add(zone.id);
-        return planChanges(item, zone, ownedSeats, hasCommitments, active);
-      });
-      // Las filas existentes ya están bloqueadas por UUID antes de clasificar o escribir.
-      const updated = [];
-      for (const change of plans)
-        updated.push(await writeZone(query, event, change));
-      const [next] = await query(
-        'UPDATE app.event_sale SET config_revision=config_revision+1 WHERE event_id=$1 RETURNING config_revision',
-        [event],
-      );
-      const result = inventoryOutput.parse({
-        event_id: event,
-        revision: next.config_revision,
-        zones: updated,
-      });
-      if (Buffer.byteLength(JSON.stringify(result)) > 16 * 1024)
-        throw new HttpError('INVALID_INPUT');
-      return result;
+      return applyInventoryChanges(query, gate, input, active);
     });
   };
+}
+
+export async function applyInventoryChanges(query, gate, input, active) {
+  const event = gate.event_id;
+  if (
+    gate.config_revision !== input.expected_revision ||
+    BigInt(gate.config_revision) === maxInventoryBigint
+  )
+    conflict();
+  const zones = await query(
+    'SELECT * FROM app.zone WHERE event_id=$1 AND zone_code=ANY($2::text[]) ORDER BY id FOR UPDATE',
+    [event, input.zones.map(({ zone_code }) => zone_code)],
+  );
+  const seats = await query(
+    'SELECT * FROM app.seat WHERE zone_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+    [zones.map(({ id }) => id)],
+  );
+  const occupied = await query(
+    'SELECT seat_id FROM app.seat_occupancy WHERE seat_id=ANY($1::uuid[]) ORDER BY seat_id',
+    [seats.map(({ id }) => id)],
+  );
+  const held = new Set(occupied.map(({ seat_id }) => seat_id));
+  const plans = input.zones.map((item) => {
+    const zone = zones.find(({ zone_code }) => zone_code === item.zone_code);
+    const ownedSeats = seats.filter(({ zone_id }) => zone_id === zone?.id);
+    const hasCommitments = new Set(
+      ownedSeats.filter(({ id }) => held.has(id)).map(({ id }) => id),
+    );
+    if ((zone?.reserved_count ?? 0) + (zone?.sold_count ?? 0) > 0)
+      hasCommitments.add(zone.id);
+    return planChanges(item, zone, ownedSeats, hasCommitments, active);
+  });
+  // Las filas existentes ya están bloqueadas por UUID antes de clasificar o escribir.
+  const updated = [];
+  for (const change of plans)
+    updated.push(await writeZone(query, event, change));
+  const [next] = await query(
+    'UPDATE app.event_sale SET config_revision=config_revision+1 WHERE event_id=$1 RETURNING config_revision',
+    [event],
+  );
+  const result = inventoryOutput.parse({
+    event_id: event,
+    revision: next.config_revision,
+    zones: updated,
+  });
+  if (Buffer.byteLength(JSON.stringify(result)) > 16 * 1024)
+    throw new HttpError('INVALID_INPUT');
+  return result;
 }

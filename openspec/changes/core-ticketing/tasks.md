@@ -103,29 +103,29 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **G13 · Bloque M.** Catalog, Ticketing y NATS. Precedencia técnica y de contratos: G06, G08, G12. Decisiones DT-I-010, DT-I-011, DT-I-013. Referencias RNF-005, RNF-006, RNF-022, ADR-005, ADR-009, REV-008. Cierre del grupo: evidencia de JetStream y PostgreSQL reales, resultados registrados y revisión humana para integrar.
 
-- [ ] 13.1 Consumir los contratos de G06 y G12, configurar streams, subjects, ACL y `Nats-Msg-Id`, y cotejar ambos mensajes con un consumidor de integración autorizado. Verificar payload y confirmación de transporte en JetStream real.
-- [ ] 13.2 Implementar reclamación por token y lease, ACK de publicación, despacho posterior a confirmación, backoff y recuperación; probar broker indisponible, ACK perdido, reinicio, múltiples publicadores, lease vencido y repetición fuera de ventana. Registrar el despacho después del ACK y comprobar recuperación con el mismo Event ID sin repetir el efecto de negocio.
+- [x] 13.1 Consumir los contratos de G06 y G12, configurar streams, subjects, ACL y `Nats-Msg-Id`, y cotejar ambos mensajes con un consumidor de integración autorizado. Verificar payload y confirmación de transporte en JetStream real.
+- [x] 13.2 Implementar reclamación por token y lease, ACK de publicación, despacho posterior a confirmación, backoff y recuperación; probar broker indisponible, ACK perdido, reinicio, múltiples publicadores, lease vencido y repetición fuera de ventana. Registrar el despacho después del ACK y comprobar recuperación con el mismo Event ID sin repetir el efecto de negocio.
 
 ## 14. Cierre y carreras transversales
 
 **G14 · Bloque N.** Catalog y Ticketing. Precedencia técnica y de contratos: G08, G10, G11, G12. Decisiones DT-I-003, DT-I-004, DT-I-005, DT-I-007, DT-I-008. Referencias RF-005, RF-009, RF-010, RN-011, REV-023, REV-024, OBS-001 a OBS-006. Cierre del grupo: evidencia de Barreras y estado persistente, resultados registrados y revisión humana para integrar.
 
-- [ ] 14.1 Implementar cierre temporal, finalización, cancelación, reapertura y cambio crítico por intención; probar ruta incorrecta, operación incompatible, reapertura y comandos atrasados.
-- [ ] 14.2 Probar carreras deterministas de cierre frente a reserva/compra, cancelación contra compra y rechazo durable sin cambiar puerta ni generación efectiva ni dejar intención activa. Con PostgreSQL real y dos conexiones de prueba, provocar un `40P01` controlado y comprobar rollback confirmado, reintento de la transacción completa y compromiso final. Ejecutar el cierre real y verificar rechazo de una compra nueva y conservación de compromisos.
-- [ ] 14.3 Probar ambos órdenes confirmación/expiración, espera hasta perder vigencia y reapertura con reservas anteriores y precio inalterado; registrar invariantes y estado final. Obtener un `40001` real con una transacción aislada de prueba configurada para provocar el conflicto y verificar su tratamiento conservando `READ COMMITTED` en los flujos del Core. Con Vitest determinista, comprobar hasta dos reintentos tras rollback confirmado, backoff con jitter según DT-I-003, presupuesto, agotamiento, timeout y ausencia de reintento ante rechazo de negocio.
+- [x] 14.1 Implementar cierre temporal, finalización, cancelación, reapertura y cambio crítico por intención; probar ruta incorrecta, operación incompatible, reapertura y comandos atrasados.
+- [x] 14.2 Probar carreras deterministas de cierre frente a reserva/compra, cancelación contra compra y rechazo durable sin cambiar puerta ni generación efectiva ni dejar intención activa. Con PostgreSQL real y dos conexiones de prueba, provocar un `40P01` controlado y comprobar rollback confirmado, reintento de la transacción completa y compromiso final. Ejecutar el cierre real y verificar rechazo de una compra nueva y conservación de compromisos.
+- [x] 14.3 Probar ambos órdenes confirmación/expiración, espera hasta perder vigencia y reapertura con reservas anteriores y precio inalterado; registrar invariantes y estado final. Obtener un `40001` real con una transacción aislada de prueba configurada para provocar el conflicto y verificar su tratamiento conservando `READ COMMITTED` en los flujos del Core. Con Vitest determinista, comprobar hasta dos reintentos tras rollback confirmado, backoff con jitter según DT-I-003, presupuesto, agotamiento, timeout y ausencia de reintento ante rechazo de negocio.
 
 ## 15. Operaciones administrativas
 
 **G15 · Bloque O.** Identity, Catalog, Ticketing y Gateway. Precedencia técnica y de contratos: G05, G06, G12, G13, G14. Decisiones DT-I-007, DT-I-009, DT-I-011. Referencias RF-026, RN-007, CA-RF-026-01, CA-RF-026-02. Cierre del grupo: evidencia de Supertest y estado protegido, resultados registrados y revisión humana para integrar.
 
-- [ ] 15.1 Exponer gestiones y consultas de usuarios, roles, eventos, ventas y diagnóstico bajo permisos existentes; verificar promoción, consultas operativas, retrasos, outbox y respuestas parciales seguras.
-- [ ] 15.2 Probar prohibiciones de edición directa de ventas o eliminación histórica y acceso Cliente/Event Owner a operaciones administrativas; publicar OpenAPI con permisos y errores. Usar usuarios, roles, eventos y ventas persistidos. Comparar roles, venta, inventario e historial tras los rechazos.
+- [x] 15.1 Exponer gestiones y consultas de usuarios, roles, eventos, ventas y diagnóstico bajo permisos existentes; verificar promoción, consultas operativas, retrasos, outbox y respuestas parciales seguras.
+- [x] 15.2 Probar prohibiciones de edición directa de ventas o eliminación histórica y acceso Cliente/Event Owner a operaciones administrativas; publicar OpenAPI con permisos y errores. Usar usuarios, roles, eventos y ventas persistidos. Comparar roles, venta, inventario e historial tras los rechazos.
 
 ## 16. Consolidación de contratos
 
 **G16 · Bloque P.** Gateway, servicios y contracts. Precedencia técnica y de contratos: G09, G12, G14, G15. Decisiones DT-I-009, DT-I-013. Referencias RNF-001, RNF-016, CA-RNF-016-01, EA-004. Cierre del grupo: evidencia de Swagger UI, OpenAPI y detección de deriva, resultados registrados y revisión humana para integrar.
 
-- [ ] 16.1 Consolidar OpenAPI incremental y Swagger UI, con autenticación, esquemas, errores y ejemplos; comprobar compatibilidad de contratos y que la API rechaza la desviación de control. Verificar compatibilidad del contrato entre la versión previa y la versión aditiva bajo despliegue solapado.
+- [x] 16.1 Consolidar OpenAPI incremental y Swagger UI, con autenticación, esquemas, errores y ejemplos; comprobar compatibilidad de contratos y que la API rechaza la desviación de control. Verificar compatibilidad del contrato entre la versión previa y la versión aditiva bajo despliegue solapado.
 
 ## 17. Mockups académicos
 

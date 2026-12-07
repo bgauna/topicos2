@@ -179,6 +179,18 @@ El catálogo público consulta únicamente eventos PUBLISHED. La disponibilidad 
 
 [OpenAPI del Gateway](packages/contracts/openapi/gateway.json) · [Contrato PurchaseConfirmed v1](packages/contracts/schemas/purchase-confirmed.v1.json)
 
+## Integración y operación del Core
+
+Aplicar las migraciones de ambos propietarios y ejecutar `npm run infra -- provision-stream <proyecto>` desde la red de infraestructura. Configurar `CATALOG_NATS_URL` y `CATALOG_NATS_PASSWORD` en Catalog, y `TICKETING_NATS_URL` y `TICKETING_NATS_PASSWORD` en Ticketing. Si se omiten ambas variables de un servicio, los hechos siguen persistiendo y quedan pendientes de despacho. Una vez configurados, los publicadores reclaman lotes por token y lease, conservan el Event ID como `Nats-Msg-Id` y marcan `SENT` solo tras un ACK válido con lease vigente.
+
+El stream `CORE_EVENTS` recibe `core.catalog.event.revised.v1` y `core.ticketing.purchase.confirmed.v1`. Si el broker falla o alcanza el límite de almacenamiento, observar el volumen y la antigüedad de pendientes desde el diagnóstico administrativo. Tras restablecer capacidad o conexión, los publicadores retoman los pendientes y los leases vencidos. Un ACK perdido puede producir otra entrega fuera de la ventana de deduplicación. El consumidor de integración coteja las identidades. Cualquier consumidor con efectos de negocio debe deduplicar en su propia transacción.
+
+La ruta de operaciones del propietario admite también `TEMPORARY_CLOSE`, `FINISH`, `CANCEL`, `REOPEN` y `CRITICAL_INVENTORY_CHANGE`. El cambio crítico recibe en `payload` el cuerpo de configuración de inventario y su revisión esperada. Si su preparación es incompatible, se revierte la configuración y la puerta queda cerrada. Una cancelación con compras confirmadas devuelve el rechazo durable `409 EVENT_HAS_CONFIRMED_SALES`; la misma identidad permite consultar el rechazo. Cerrar o reabrir conserva los compromisos y los precios congelados.
+
+Administración expone `GET /api/v1/admin/users`, `GET /api/v1/admin/users/{id}`, `GET /api/v1/admin/events`, `GET /api/v1/admin/sales` y `GET /api/v1/admin/operations`. La promoción mantiene su ruta y reglas. Agregar a la credencial de Gateway los permisos `identity:admin:users`, `identity:admin:user`, `identity:admin:diagnostics`, `catalog:admin:events`, `catalog:admin:diagnostics`, `ticketing:admin:sales` y `ticketing:admin:diagnostics` en el propietario correspondiente. El diagnóstico exige autorización vigente de Identity y devuelve `PARTIAL` con el propietario inaccesible en `null` si falla Catalog o Ticketing. Las ventas e historial se consultan por API y mantienen sus reglas de integridad.
+
+Swagger UI se sirve en `/docs` del Gateway con recursos locales, JWT para las rutas protegidas y el OpenAPI público. Las credenciales internas se configuran únicamente entre servicios. Durante una actualización, aplicar primero las migraciones incrementales, desplegar los propietarios y Gateway, y conceder sus permisos antes de habilitar las operaciones nuevas. Los flujos anteriores de publicación mantienen su forma durante el solapamiento.
+
 ## Documentación
 
 - [Consigna académica](docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](docs/requirements.md).

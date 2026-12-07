@@ -41,6 +41,7 @@ describe('6.1 migraciones y aislamiento propietario', () => {
       { name: '001-create-g02-pilot.sql', applied: false },
       { name: '002-create-catalog.sql', applied: true },
       { name: '003-coordinate-publication.sql', applied: true },
+      { name: '004-outbox-delivery.sql', applied: true },
     ]);
     expect(
       (await migrateCatalog(migration)).every(({ applied }) => !applied),
@@ -233,5 +234,57 @@ describe('6.1 migraciones y aislamiento propietario', () => {
     await migration.query(outbox, {
       bind: [randomUUID(), parent, 3, randomUUID(), 'SENT', null, null, stamp],
     });
+  });
+
+  it('protege identidad del hecho y reserva la transición para el token vigente', async () => {
+    const claim = async () =>
+      (await runtime.query('SELECT * FROM app.claim_outbox(8)'))[0];
+    const finish = async (row, delay = null) =>
+      (
+        await runtime.query('SELECT app.settle_outbox($1,$2,$3) AS settled', {
+          bind: [row.event_id, row.claim_token, delay],
+        })
+      )[0][0].settled;
+    const [left, right] = await Promise.all([claim(), claim()]);
+    const firstClaims = [...left, ...right];
+    expect(firstClaims).toHaveLength(2);
+    expect(new Set(firstClaims.map(({ event_id }) => event_id)).size).toBe(2);
+    const [old, retry] = firstClaims;
+    expect(await finish({ ...old, claim_token: randomUUID() })).toBe(false);
+    await expect(
+      runtime.query("UPDATE app.outbox SET payload = '{}'"),
+    ).rejects.toMatchObject({ original: { code: '42501' } });
+    expect(await finish(retry, 60_000)).toBe(true);
+    expect(await claim()).toEqual([]);
+    await migration.query(
+      "UPDATE app.outbox SET lease_until = clock_timestamp() - interval '1 second' WHERE event_id = $1",
+      { bind: [old.event_id] },
+    );
+    expect(await finish(old)).toBe(false);
+    const [fresh] = await claim();
+    expect(fresh).toMatchObject({
+      event_id: old.event_id,
+      aggregate_id: old.aggregate_id,
+      payload: old.payload,
+      state: 'CLAIMED',
+      attempts: old.attempts + 1,
+    });
+    expect(fresh.claim_token).not.toBe(old.claim_token);
+    expect(await finish(old)).toBe(false);
+    expect(await finish(fresh)).toBe(true);
+    expect(await finish(fresh)).toBe(false);
+    expect(await claim()).toEqual([]);
+    const [rows] = await runtime.query(
+      'SELECT state, sent_at, claim_token, lease_until FROM app.outbox WHERE event_id = $1',
+      { bind: [old.event_id] },
+    );
+    expect(rows).toEqual([
+      {
+        state: 'SENT',
+        sent_at: expect.any(Date),
+        claim_token: null,
+        lease_until: null,
+      },
+    ]);
   });
 });

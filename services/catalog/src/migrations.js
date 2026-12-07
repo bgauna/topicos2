@@ -19,5 +19,12 @@ export function migrateCatalog(connection) {
         import.meta.url,
       ),
     ],
+    [
+      '004-outbox-delivery.sql',
+      new URL(
+        '../business-migrations/004-outbox-delivery.sql',
+        import.meta.url,
+      ),
+    ],
   ]);
 }

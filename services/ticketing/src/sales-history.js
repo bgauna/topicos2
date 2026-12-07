@@ -8,6 +8,8 @@ import {
   reservationView,
 } from './reservations.js';
 import { findPurchase } from './purchases.js';
+import { adminAnchor, adminPage } from '@ticketera/contracts/admin';
+import { decimalPrice } from '@ticketera/contracts/inventory';
 
 const ticketSql =
   'SELECT t.id,p.event_id,p.id AS purchase_id,r.zone_id,r.seat_id,t.state,t.issued_at FROM app.ticket t JOIN app.purchase_line l ON l.id=t.purchase_line_id JOIN app.purchase p ON p.id=l.purchase_id JOIN app.reservation_line r ON r.id=l.reservation_line_id';
@@ -44,6 +46,34 @@ export function salesHistory(connection) {
   const unit = (budget, work) =>
     inInventoryUnit(connection, budget, undefined, work);
   return {
+    adminList({ limit, cursor, event_id }, actor, budget) {
+      const scope = ['sales', actor.id, event_id ?? null];
+      const anchor = adminAnchor(cursor, ...scope);
+      return unit(budget, async (query) => {
+        const rows = await query(
+          'SELECT id,event_id,confirmed_at,total_minor,currency,scale FROM app.purchase WHERE ($1::uuid IS NULL OR event_id=$1) AND ($2::uuid IS NULL OR (confirmed_at,id)>(SELECT confirmed_at,id FROM app.purchase WHERE id=$2 AND ($1::uuid IS NULL OR event_id=$1))) ORDER BY confirmed_at,id LIMIT $3',
+          [event_id ?? null, anchor, Number(limit) + 1],
+        );
+        const items = rows.map(({ confirmed_at, total_minor, ...row }) => ({
+          ...row,
+          confirmed_at: confirmed_at.toISOString(),
+          total: decimalPrice(total_minor),
+        }));
+        return adminPage(items, Number(limit), ...scope);
+      });
+    },
+    diagnostics(budget) {
+      const empty = { pending: '0', oldest_seconds: null };
+      return unit(budget, async (query) => {
+        const [outbox] = await query(
+          "SELECT count(*)::text AS pending, GREATEST(0,extract(epoch FROM clock_timestamp()-min(occurred_at)))::float8 AS oldest_seconds FROM app.outbox WHERE state<>'SENT' HAVING count(*)>0",
+        );
+        const [expiration] = await query(
+          "SELECT count(*)::text AS pending, GREATEST(0,extract(epoch FROM clock_timestamp()-min(expires_at)))::float8 AS oldest_seconds FROM app.reservation WHERE state='HELD' AND expires_at<=clock_timestamp() HAVING count(*)>0",
+        );
+        return { outbox: outbox ?? empty, expiration: expiration ?? empty };
+      });
+    },
     reservation(id, actor, budget) {
       return unit(budget, async (query) => {
         const row = await ownedReservation(query, id, actor);

@@ -43,6 +43,14 @@ function publicPrivileges(user) {
 export async function createOperations(users, tokens) {
   const dummyHash = await hashPassword(randomUUID());
   return {
+    adminList(query, actor, budget) {
+      return database(() => users.adminList(query, actor, budget));
+    },
+    async adminUser(id, budget) {
+      const user = await database(() => users.current(id, budget));
+      if (!user) throw new HttpError('NOT_FOUND');
+      return { id: user.id, role: user.role, enabled: user.enabled };
+    },
     async register({ email, password }, budget) {
       const passwordHash = await hashPassword(password);
       budget?.require();

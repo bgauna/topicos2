@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
@@ -22,6 +23,9 @@ const fields = [
   'TICKETING_MIGRATION_PASSWORD',
   'TICKETING_RUNTIME_PASSWORD',
   'NATS_INFRA_PASSWORD',
+  'CATALOG_NATS_PASSWORD',
+  'TICKETING_NATS_PASSWORD',
+  'CORE_INTEGRATION_NATS_PASSWORD',
 ];
 
 const configuration = z
@@ -45,7 +49,9 @@ function loadConfiguration(path) {
   const result = configuration.safeParse(input);
   if (!result.success) {
     throw new Error(
-      'Configuración inválida. Se requieren ocho valores hexadecimales distintos de 48 caracteres.',
+      'Configuración inválida. Se requieren ' +
+        fields.length +
+        ' valores hexadecimales distintos de 48 caracteres.',
     );
   }
   return result.data;
@@ -191,6 +197,57 @@ function main() {
     status: ({ compose }) => compose(['ps']),
     bootstrap: ({ postgres }) => postgres(['bootstrap']),
     migrate: ({ postgres }) => postgres(['migrate']),
+    'provision-stream': ({ nats }) => {
+      const streams = JSON.parse(nats(['stream', 'ls', '--json']).stdout) ?? [];
+      if (
+        !streams.some(
+          (entry) => (entry.config?.name ?? entry) === 'CORE_EVENTS',
+        )
+      ) {
+        nats(['stream', 'add', '--config', '/opt/core/nats/core-events.json']);
+      }
+      const consumers =
+        JSON.parse(nats(['consumer', 'ls', 'CORE_EVENTS', '--json']).stdout) ??
+        [];
+      if (
+        !consumers.some((entry) => (entry.name ?? entry) === 'CORE_INTEGRATION')
+      ) {
+        nats([
+          'consumer',
+          'add',
+          'CORE_EVENTS',
+          '--config',
+          '/opt/core/nats/core-integration.json',
+        ]);
+      }
+      for (const [resource, name, file] of [
+        ['stream', ['CORE_EVENTS'], 'core-events.json'],
+        [
+          'consumer',
+          ['CORE_EVENTS', 'CORE_INTEGRATION'],
+          'core-integration.json',
+        ],
+      ]) {
+        const expected = JSON.parse(
+          readFileSync(new URL('nats/' + file, directory), 'utf8'),
+        );
+        const actual = JSON.parse(
+          nats([resource, 'info', ...name, '--json']).stdout,
+        ).config;
+        if (
+          Object.entries(expected).some(
+            ([key, value]) => !isDeepStrictEqual(actual[key], value),
+          )
+        ) {
+          throw new Error(
+            'La configuración JetStream existente difiere del contrato de ' +
+              file +
+              '.',
+          );
+        }
+      }
+      return nats(['stream', 'info', 'CORE_EVENTS']);
+    },
     'verify-storage': checkStorage,
     'verify-owners': checkOwners,
     'verify-recovery': checkRecovery,

@@ -35,6 +35,11 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/me/purchases/{id}',
       '/api/v1/me/tickets',
       '/api/v1/me/tickets/{id}',
+      '/api/v1/admin/users',
+      '/api/v1/admin/users/{id}',
+      '/api/v1/admin/events',
+      '/api/v1/admin/sales',
+      '/api/v1/admin/operations',
     ]);
     expect(spec.paths['/api/v1/auth/register'].post.security).toEqual([]);
     expect(spec.paths['/api/v1/auth/login'].post.security).toEqual([]);
@@ -53,6 +58,11 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/me/purchases/{id}',
       '/api/v1/me/tickets',
       '/api/v1/me/tickets/{id}',
+      '/api/v1/admin/users',
+      '/api/v1/admin/users/{id}',
+      '/api/v1/admin/events',
+      '/api/v1/admin/sales',
+      '/api/v1/admin/operations',
     ]) {
       for (const operation of Object.values(spec.paths[path])) {
         expect(operation.security).toEqual([{ UserJwt: [] }]);

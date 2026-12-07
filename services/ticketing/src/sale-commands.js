@@ -6,9 +6,10 @@ import {
   commandReceipt,
 } from '@ticketera/contracts/publication';
 import { inInventoryUnit } from './unit.js';
+import { applyInventoryChanges } from './inventory.js';
 
 const gateQuery =
-  'SELECT event_id,owner_id,generation,gate,prepared_revision,authorized_revision,open_evidence FROM app.event_sale WHERE event_id=$1';
+  'SELECT event_id,owner_id,generation,gate,prepared_revision,authorized_revision,open_evidence,config_revision FROM app.event_sale WHERE event_id=$1';
 function current(gate) {
   const {
     event_id,
@@ -28,6 +29,26 @@ function current(gate) {
 const commandQuery =
   'SELECT event_id,digest,result FROM app.sale_command WHERE command_id=$1';
 const conflict = () => new HttpError('CONFLICT');
+
+async function criticalChange(query, gate, change) {
+  await query('SAVEPOINT critical_inventory');
+  try {
+    await applyInventoryChanges(query, gate, change, false);
+    const inventory = await structure(query, gate.event_id);
+    if (!inventory.valid) throw conflict();
+    await query('RELEASE SAVEPOINT critical_inventory');
+    return inventory;
+  } catch (error) {
+    if (
+      !['CONFLICT', 'INVALID_INPUT'].includes(error.code) &&
+      !/^23/.test(error.original?.code ?? '')
+    )
+      throw error;
+    await query('ROLLBACK TO SAVEPOINT critical_inventory');
+    await query('RELEASE SAVEPOINT critical_inventory');
+    return { valid: false };
+  }
+}
 
 async function structure(query, id) {
   const zones = await query(
@@ -153,7 +174,13 @@ export function saleCommands(connection) {
     return inInventoryUnit(connection, budget, onCommit, async (query) => {
       const lockGate = () => query(gateQuery + ' FOR UPDATE', [id]);
       let [gate] = await lockGate();
-      if (!gate && command.phase === 'PREPARE' && !auth.publication) {
+      if (
+        !gate &&
+        ((command.phase === 'PREPARE' &&
+          command.operation === 'PUBLISH' &&
+          !auth.publication) ||
+          (command.phase === 'CLOSE' && command.operation === 'CANCEL'))
+      ) {
         // El mismo patrón de G07 serializa ambos inicializadores cuando falta la fila.
         await query(
           'INSERT INTO app.event_sale(event_id,owner_id) VALUES($1,$2) ON CONFLICT(event_id) DO NOTHING',
@@ -167,21 +194,72 @@ export function saleCommands(connection) {
         sameCommand(prior, id, command.digest);
         return { receipt: prior.result, current: current(gate) };
       }
-      if (gate.owner_id !== auth.owner_id || gate.gate !== 'CLOSED')
-        throw conflict();
+      if (gate.owner_id !== auth.owner_id) throw conflict();
       const [collision] = await query(
         'SELECT command_id FROM app.sale_command WHERE event_id=$1 AND generation=$2 AND phase=$3',
         [id, command.generation, command.phase],
       );
       if (collision) throw conflict();
-      const inventory = await structure(query, id);
       let outcome = 'APPLIED';
-      if (command.phase === 'PREPARE') {
+      let rejection;
+      let inventory;
+      if (command.phase === 'CLOSE') {
         if (
-          BigInt(gate.generation) >= BigInt(command.generation) ||
-          auth.publication
+          ['PUBLISH', 'REOPEN'].includes(command.operation) ||
+          auth.publication ||
+          BigInt(gate.generation) >= BigInt(command.generation)
         )
           throw conflict();
+        const [sales] =
+          command.operation === 'CANCEL'
+            ? await query(
+                'SELECT EXISTS(SELECT 1 FROM app.purchase WHERE event_id=$1) AS confirmed',
+                [id],
+              )
+            : [];
+        if (sales?.confirmed) {
+          outcome = 'REJECTED';
+          rejection = 'EVENT_HAS_CONFIRMED_SALES';
+        } else {
+          [gate] = await query(
+            "UPDATE app.event_sale SET generation=$2,gate='CLOSED',prepared_revision=NULL,authorized_revision=NULL,open_evidence=NULL WHERE event_id=$1 RETURNING *",
+            [id, command.generation],
+          );
+          inventory = {
+            digest: digestTuple(['CLOSE', id, command.generation, commandId]),
+          };
+        }
+      } else if (command.phase === 'PREPARE') {
+        const critical = command.operation === 'CRITICAL_INVENTORY_CHANGE';
+        if (
+          !['PUBLISH', 'REOPEN', 'CRITICAL_INVENTORY_CHANGE'].includes(
+            command.operation,
+          ) ||
+          auth.publication ||
+          (critical
+            ? gate.generation !== command.generation ||
+              gate.prepared_revision !== null ||
+              !auth.change
+            : BigInt(gate.generation) >= BigInt(command.generation))
+        )
+          throw conflict();
+        if (critical) {
+          const [closed] = await query(
+            "SELECT result FROM app.sale_command WHERE event_id=$1 AND generation=$2 AND phase='CLOSE'",
+            [id, command.generation],
+          );
+          if (
+            closed?.result.operation_id !== command.operation_id ||
+            closed.result.outcome !== 'APPLIED'
+          )
+            throw conflict();
+        }
+        inventory =
+          gate.gate !== 'CLOSED'
+            ? { valid: false }
+            : critical
+              ? await criticalChange(query, gate, auth.change)
+              : await structure(query, id);
         if (!inventory.valid) outcome = 'REJECTED';
         else
           [gate] = await query(
@@ -189,6 +267,8 @@ export function saleCommands(connection) {
             [id, command.generation, command.revision],
           );
       } else {
+        if (gate.gate !== 'CLOSED') throw conflict();
+        inventory = await structure(query, id);
         const proof = auth.publication;
         if (
           !proof ||
@@ -228,6 +308,7 @@ export function saleCommands(connection) {
         revision: command.revision,
         outcome,
         structure_digest: outcome === 'APPLIED' ? inventory.digest : null,
+        ...(rejection ? { rejection_code: rejection } : {}),
       });
       await query(
         'INSERT INTO app.sale_command(command_id,event_id,operation_id,generation,phase,digest,result) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)',
