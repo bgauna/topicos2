@@ -1,0 +1,4 @@
+CREATE TABLE app.g02_pilot (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  marker text NOT NULL UNIQUE
+);

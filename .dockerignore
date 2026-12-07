@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/coverage
+**/.env*
+**/*.pem
+**/*.key
+.git
+.agents
+.github
+docs

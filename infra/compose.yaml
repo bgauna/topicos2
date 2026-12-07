@@ -1,0 +1,75 @@
+name: ticketera-core
+
+services:
+  postgres:
+    image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    environment:
+      POSTGRES_USER: core_admin
+      POSTGRES_DB: postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?ejecuta npm run infra -- init}
+      IDENTITY_MIGRATION_PASSWORD: ${IDENTITY_MIGRATION_PASSWORD:?falta la clave de migración de Identity}
+      IDENTITY_RUNTIME_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD:?falta la clave de ejecución de Identity}
+      CATALOG_MIGRATION_PASSWORD: ${CATALOG_MIGRATION_PASSWORD:?falta la clave de migración de Catalog}
+      CATALOG_RUNTIME_PASSWORD: ${CATALOG_RUNTIME_PASSWORD:?falta la clave de ejecución de Catalog}
+      TICKETING_MIGRATION_PASSWORD: ${TICKETING_MIGRATION_PASSWORD:?falta la clave de migración de Ticketing}
+      TICKETING_RUNTIME_PASSWORD: ${TICKETING_RUNTIME_PASSWORD:?falta la clave de ejecución de Ticketing}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres:/opt/g02/postgres:ro
+      - ../services/identity/migrations:/opt/g02/migrations/identity:ro
+      - ../services/catalog/migrations:/opt/g02/migrations/catalog:ro
+      - ../services/ticketing/migrations:/opt/g02/migrations/ticketing:ro
+    networks: [core]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - PGPASSWORD="$$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Atqc 'SELECT 1' | grep -qx 1
+      interval: 2s
+      timeout: 4s
+      retries: 25
+      start_period: 5s
+
+  nats:
+    image: nats:2.14.10-alpine@sha256:311da47e2f31c26e99c623cd78d486a1e8ab039c49b32652770bb91a4f70512e
+    command: ['--config', '/etc/nats/nats.conf']
+    environment:
+      NATS_INFRA_PASSWORD: ${NATS_INFRA_PASSWORD:?falta la clave de infraestructura de NATS}
+      CATALOG_NATS_PASSWORD: ${CATALOG_NATS_PASSWORD:?falta la clave NATS de Catalog}
+      TICKETING_NATS_PASSWORD: ${TICKETING_NATS_PASSWORD:?falta la clave NATS de Ticketing}
+      CORE_INTEGRATION_NATS_PASSWORD: ${CORE_INTEGRATION_NATS_PASSWORD:?falta la clave NATS de integración}
+    volumes:
+      - jetstream-data:/data
+      - ./nats/nats.conf:/etc/nats/nats.conf:ro
+    networks: [core]
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8222/healthz?js-enabled-only=true
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  nats-cli:
+    image: natsio/nats-box:0.20.2@sha256:5162fca0f56ebe6f78e612e1ded143ce978e088393476033020e6251358dba6f
+    profiles: [tools]
+    entrypoint: ['nats']
+    environment:
+      NATS_URL: nats://nats:4222
+      NATS_USER: infra
+      NATS_PASSWORD: ${NATS_INFRA_PASSWORD:?falta la clave de infraestructura de NATS}
+    volumes:
+      - ./nats:/opt/core/nats:ro
+    networks: [core]
+
+networks:
+  core:
+    internal: true
+
+volumes:
+  postgres-data:
+  jetstream-data:

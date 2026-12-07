@@ -1,0 +1,17 @@
+{
+  "name": "@ticketera/api-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ticketera/contracts": "0.1.0",
+    "swagger-ui-dist": "5.36.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "jose": "6.2.19"
+  },
+  "scripts": {
+    "start": "node src/server.js"
+  }
+}

@@ -1,0 +1,140 @@
+import { readFileSync } from 'node:fs';
+import { URL } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { credentialsSchema } from '../src/identity-contract.js';
+import { errorDefinitions, httpErrorSchema } from '../src/http-contract.js';
+import {
+  purchaseConfirmed,
+  purchaseConfirmedSubject,
+} from '../src/sales-contract.js';
+
+const spec = JSON.parse(
+  readFileSync(new URL('../openapi/gateway.json', import.meta.url), 'utf8'),
+);
+
+describe('OpenAPI del Gateway', () => {
+  it('declara las operaciones del Core y la seguridad de cada ruta', () => {
+    expect(Object.keys(spec.paths)).toEqual([
+      '/api/v1/auth/register',
+      '/api/v1/auth/login',
+      '/api/v1/admin/users/{id}/role',
+      '/health/live',
+      '/api/v1/owner/events',
+      '/api/v1/owner/events/{id}',
+      '/api/v1/owner/events/{id}/inventory',
+      '/api/v1/owner/events/{id}/operations/{operationId}',
+      '/api/v1/events',
+      '/api/v1/events/{id}',
+      '/api/v1/events/{id}/availability',
+      '/api/v1/events/{id}/reservations',
+      '/api/v1/reservations/{id}',
+      '/api/v1/reservations/{id}/confirmation',
+      '/api/v1/reservations/{id}/attempts/{attemptRef}',
+      '/api/v1/me/purchases/{id}',
+      '/api/v1/me/tickets',
+      '/api/v1/me/tickets/{id}',
+      '/api/v1/admin/users',
+      '/api/v1/admin/users/{id}',
+      '/api/v1/admin/events',
+      '/api/v1/admin/sales',
+      '/api/v1/admin/operations',
+      '/api/v1/auth/session',
+    ]);
+    expect(spec.paths['/api/v1/auth/register'].post.security).toEqual([]);
+    expect(spec.paths['/api/v1/auth/login'].post.security).toEqual([]);
+    expect(spec.paths['/api/v1/admin/users/{id}/role'].patch.security).toEqual([
+      { UserJwt: [] },
+    ]);
+    for (const path of [
+      '/api/v1/owner/events',
+      '/api/v1/owner/events/{id}',
+      '/api/v1/owner/events/{id}/inventory',
+      '/api/v1/owner/events/{id}/operations/{operationId}',
+      '/api/v1/events/{id}/reservations',
+      '/api/v1/reservations/{id}',
+      '/api/v1/reservations/{id}/confirmation',
+      '/api/v1/reservations/{id}/attempts/{attemptRef}',
+      '/api/v1/me/purchases/{id}',
+      '/api/v1/me/tickets',
+      '/api/v1/me/tickets/{id}',
+      '/api/v1/admin/users',
+      '/api/v1/admin/users/{id}',
+      '/api/v1/admin/events',
+      '/api/v1/admin/sales',
+      '/api/v1/admin/operations',
+      '/api/v1/auth/session',
+    ]) {
+      for (const operation of Object.values(spec.paths[path])) {
+        expect(operation.security).toEqual([{ UserJwt: [] }]);
+      }
+    }
+    for (const path of [
+      '/api/v1/events',
+      '/api/v1/events/{id}',
+      '/api/v1/events/{id}/availability',
+    ])
+      expect(spec.paths[path].get.security).toEqual([]);
+    for (const [path, method] of [
+      ['/api/v1/auth/register', 'post'],
+      ['/api/v1/auth/login', 'post'],
+      ['/api/v1/admin/users/{id}/role', 'patch'],
+    ]) {
+      const result =
+        spec.paths[path][method].responses['504'].content['application/json']
+          .examples.RESULT_UNKNOWN.value;
+      expect(httpErrorSchema.parse(result)).toMatchObject({
+        code: 'RESULT_UNKNOWN',
+        message: errorDefinitions.RESULT_UNKNOWN[1],
+      });
+    }
+    expect(
+      credentialsSchema.safeParse({
+        email: 'client@example.invalid',
+        password: 'a',
+        role: 'ADMIN',
+      }).success,
+    ).toBe(false);
+  });
+});
+
+it('valida PurchaseConfirmed v1 y excluye versiones, identidades y datos ajenos al hecho', () => {
+  const schema = JSON.parse(
+    readFileSync(
+      new URL('../schemas/purchase-confirmed.v1.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const purchase = randomUUID(),
+    line = randomUUID();
+  const valid = {
+    event_id: randomUUID(),
+    type: 'PurchaseConfirmed',
+    version: 1,
+    aggregate_id: purchase,
+    occurred_at: '2026-12-07T00:00:00.000Z',
+    correlation_id: randomUUID(),
+    payload: {
+      purchase_id: purchase,
+      event_id: randomUUID(),
+      customer_id: randomUUID(),
+      purchase_lines: [line],
+    },
+  };
+  expect(purchaseConfirmedSubject).toBe('core.ticketing.purchase.confirmed.v1');
+  expect(purchaseConfirmed.parse(valid)).toEqual(
+    z.fromJSONSchema(schema).parse(valid),
+  );
+  for (const sample of [
+    { ...valid, version: 2 },
+    { ...valid, event_id: purchase },
+    { ...valid, payload: { ...valid.payload, purchase_id: randomUUID() } },
+    { ...valid, payload: { ...valid.payload, purchase_lines: [line, line] } },
+    {
+      ...valid,
+      payload: { ...valid.payload, email: 'privado@example.invalid' },
+    },
+  ])
+    expect(purchaseConfirmed.safeParse(sample).success).toBe(false);
+});

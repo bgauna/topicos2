@@ -19,7 +19,7 @@ Esta guía aplica [AGENTS.md](AGENTS.md), los [requisitos](docs/requirements.md)
 | DEV-009 | Versionar los archivos de integración y skills oficiales de OpenSpec del proyecto. | Aprobada | Briant + Fernando | P-005 |
 | DEV-010 | Usar Node.js 24 LTS como base. La versión exacta seleccionada para el proyecto es 24.22.3, registrada en `.nvmrc`. | Aprobada | Briant + Fernando | P-005 |
 
-Las convenciones definen el flujo del equipo. El agente requiere autorización correspondiente para crear o cambiar ramas, hacer commits, push o merge. El archivado requiere aprobación humana.
+Las convenciones definen el flujo del equipo. Una autorización general de bloque cubre las operaciones ordinarias expresamente incluidas. El merge y el archivado mantienen sus condiciones de verificación y aprobación humana.
 
 ## Flujo de contribución
 
@@ -35,8 +35,21 @@ Estos son nombres reservados para cuando se autorice cada etapa. El flujo del eq
 
 1. Revisa y confirma con los responsables objetivo, alcance y exclusiones de la propuesta, y luego los comportamientos y escenarios de las especificaciones.
 2. Revisa el diseño, sus decisiones pendientes y la evidencia para los [controles OBS](docs/architecture/review-controls.md) de la etapa. Divide la implementación en grupos de tareas con dependencias y verificaciones.
-3. Implementa solo tareas autorizadas con especificaciones y diseño aprobados. Registra el avance real en `tasks.md` después de verificar cada grupo. Mantén la relación entre requisitos, CA, prompts, tareas, código, pruebas y PR.
+3. Implementa solo tareas autorizadas con especificaciones y diseño aprobados. Registra el avance real en `tasks.md` al verificar cada tarea y continúa con las siguientes del bloque autorizado. Mantén la relación entre requisitos, CA, prompts, tareas, código, pruebas y PR.
 4. Verifica el incremento contra sus artefactos. Registra resultados, hallazgos y limitaciones. Archiva únicamente con aprobación expresa de Briant + Fernando.
+
+## Bloques funcionales del Core
+
+Usa el change existente `core-ticketing` y `openspec-apply-change`. Los bloques agrupan el trabajo pendiente según el orden y las dependencias de OpenSpec. Cada uno requiere autorización de alcance y operaciones Git aplicables.
+
+| Bloque | Grupos | Entrega |
+| --- | --- | --- |
+| A · Circuito de venta | G09–G12 | Catálogo y disponibilidad, reservas con precio congelado, expiración, pago simulado, compra y tickets. |
+| B · Consolidación del backend | G13–G16 | JetStream, operaciones de cierre, administración y Swagger. |
+| C · Frontend funcional | G17–G21 | Mockups y recorridos de Cliente, Event Owner y ADMIN con las APIs reales. |
+| D · Cierre del Core | G22–G23 | CI, integración, trazabilidad, documentación y verificación académica previa a solicitar el archivo. |
+
+Resuelve en el mismo bloque decisiones técnicas ordinarias y defectos compatibles con las especificaciones. Agrupa los bloqueos materiales para revisión humana según [AGENTS.md](AGENTS.md#flujo-de-openspec). Las decisiones, requisitos y artefactos vigentes siguen siendo las fuentes de comportamiento.
 
 ## Ramas
 
@@ -46,7 +59,7 @@ Estos son nombres reservados para cuando se autorice cada etapa. El flujo del eq
 | `stage/core-ticketing` | Integración de la Etapa I. |
 | `stage/recommendations-cache` | Integración de la Etapa II. |
 | `stage/scalable-sales` | Integración de la Etapa III. |
-| `feature/*` | Grupos de tareas del incremento. |
+| `feature/*` | Una rama por bloque funcional autorizado del Core. |
 | `fix/*` | Correcciones. |
 | `docs/*` | Documentación. |
 
@@ -68,6 +81,8 @@ Requisitos: RF-008, RF-012
 
 Integra mediante Pull Requests con revisión humana y verificaciones aplicables. Incluye el objetivo, el change, las tareas cubiertas, los requisitos y CA, y los prompts utilizados. Resume las modificaciones y explica los cambios de especificación autorizados. Registra comandos, resultados reales, verificaciones pendientes, riesgos y limitaciones.
 
+La autorización del bloque puede incluir creación de rama, implementación, correcciones, staging, commits convencionales, push y un PR Draft hacia `stage/core-ticketing` al cierre del bloque. Para integrar, verifica CI satisfactoria, vigencia del HEAD revisado, revisión humana registrada en GitHub y autorización correspondiente. Mantén AP-185 y las condiciones específicas de los PR existentes. Preserva el historial mediante cambios aditivos y pushes sin forzar. Reserva `main` para el flujo de integración aprobado de la etapa.
+
 ## Validación e integración continua previstas
 
 | Etapa | Comprobaciones |
@@ -77,6 +92,12 @@ Integra mediante Pull Requests con revisión humana y verificaciones aplicables.
 | III | Mantener las comprobaciones aplicables de etapas anteriores. Verificar admisión, FIFO de turnos, procesamiento ordenado, backpressure, SSE, devoluciones y búsqueda. Ejecutar estrés con k6 conforme al procedimiento y los objetivos acordados antes de medir. |
 
 GitHub Actions es la herramienta aprobada para automatizar validaciones en Pull Requests y ramas de integración. Los scripts de aplicación y workflows ejecutables de CI se incorporarán durante la implementación correspondiente. Las pruebas completas de estrés con k6 se ejecutarán por separado de la CI habitual mediante el procedimiento de la Etapa III. Consulta los manifiestos y configuraciones antes de documentar comandos o resultados.
+
+### Regresión al cierre del bloque
+
+Durante la implementación, ejecuta las pruebas específicas de las funcionalidades afectadas y corrige los fallos dentro del alcance. Al cerrar el bloque, ejecuta `npm ci` cuando corresponda, lint, formato, configuración, pruebas generales y de integración PostgreSQL, contratos OpenAPI, OpenSpec, auditorías npm y `git diff --check`. Registra los resultados reales y la evidencia de las garantías críticas. Conserva las pruebas anteriores y usa los criterios existentes para orientar la revisión.
+
+Para la última entrega del Core, ejecutar `npm run build:web` y `npm run test:core` con Docker, Compose, OpenSSL y Chromium. La segunda suite reconstruye Catalog como servicio independiente y registra la continuidad de Identity y el estado persistente inicial y final. Separar la evidencia de Chromium conectado a Gateway de la navegación sobre datos ficticios que produce `npm run evidence:mockups -w @ticketera/web -- ../../reports/mockups`. Descargar `core-verificacion` de la ejecución asociada al HEAD revisado para conservar ambos tipos de evidencia y los reportes.
 
 ## Cierre de tareas y archivado
 
@@ -93,6 +114,8 @@ Antes de archivar:
 ## Bitácora de desarrollo
 
 Registra cada interacción relevante conforme a EA-006 y [AGENTS.md](AGENTS.md#git-alcance-y-bitácora-de-desarrollo). Usa `P-XXX` en preparación, `I-XXX` en Etapa I, `II-XXX` en Etapa II y `III-XXX` en Etapa III. Usa sufijos `.1`, `.2` y siguientes para correcciones. Conserva entradas anteriores y enlaza prompts, tareas, requisitos, resultados, revisión humana y commits cuando existan.
+
+Organiza el asiento del Core por bloque. Conserva los prompts y las respuestas de las interacciones relevantes, registra alcance, tareas, decisiones, rutas principales, correcciones, resultados, límites, commits, PR y revisión humana, y actualiza el índice al cierre. Usa referencias para los antecedentes y matrices ya registrados. Los informes resumirán funcionalidades, OpenSpec, decisiones, pruebas, estado Git y del PR, limitaciones y próxima acción.
 
 ## Preparar un entorno con OpenSpec 2.2.0
 

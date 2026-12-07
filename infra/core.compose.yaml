@@ -1,0 +1,130 @@
+x-runtime: &runtime
+  build:
+    context: ..
+    dockerfile: infra/Core.Dockerfile
+    target: runtime
+  networks: [core]
+  volumes:
+    - type: bind
+      source: ${CORE_CA_FILE}
+      target: /run/ticketera/ca.pem
+      read_only: true
+
+x-jwt: &jwt
+  CORE_BIND_ADDRESS: '0.0.0.0'
+  NODE_EXTRA_CA_CERTS: /run/ticketera/ca.pem
+
+services:
+  identity:
+    <<: *runtime
+    command: ['node', 'services/identity/src/server.js']
+    environment:
+      <<: *jwt
+      CORE_HEALTH_SCHEME: https
+      CORE_TLS_KEY: ${IDENTITY_TLS_KEY}
+      CORE_TLS_CERT: ${IDENTITY_TLS_CERT}
+      IDENTITY_DB_HOST: postgres
+      IDENTITY_RUNTIME_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD}
+      IDENTITY_JWT_ISSUER: ${CORE_JWT_ISSUER}
+      IDENTITY_JWT_AUDIENCE: ${CORE_JWT_AUDIENCE}
+      IDENTITY_JWT_KID: ${CORE_JWT_KID}
+      IDENTITY_JWT_PUBLIC_KEYS: ${CORE_JWT_PUBLIC_KEYS}
+      IDENTITY_JWT_PRIVATE_KEY: ${IDENTITY_JWT_PRIVATE_KEY}
+      IDENTITY_INTERNAL_CLIENTS: ${IDENTITY_INTERNAL_CLIENTS}
+    healthcheck: &health
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch((process.env.CORE_HEALTH_SCHEME || 'http') + '://127.0.0.1:' + (process.env.PORT || '3001') + '/health/live').then(r => { if(!r.ok) process.exitCode=1 }).catch(() => { process.exitCode=1 })",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+
+  catalog:
+    <<: *runtime
+    build:
+      context: ..
+      dockerfile: infra/Core.Dockerfile
+      target: runtime
+      args:
+        CORE_RELEASE: ${CATALOG_RELEASE:-core-dev}
+    command: ['node', 'services/catalog/src/server.js']
+    environment:
+      <<: *jwt
+      PORT: '3002'
+      CORE_HEALTH_SCHEME: https
+      CORE_TLS_KEY: ${CATALOG_TLS_KEY}
+      CORE_TLS_CERT: ${CATALOG_TLS_CERT}
+      CATALOG_DB_HOST: postgres
+      CATALOG_RUNTIME_PASSWORD: ${CATALOG_RUNTIME_PASSWORD}
+      CATALOG_JWT_ISSUER: ${CORE_JWT_ISSUER}
+      CATALOG_JWT_AUDIENCE: ${CORE_JWT_AUDIENCE}
+      CATALOG_JWT_PUBLIC_KEYS: ${CORE_JWT_PUBLIC_KEYS}
+      CATALOG_INTERNAL_CLIENTS: ${CATALOG_INTERNAL_CLIENTS}
+      CATALOG_IDENTITY_ORIGIN: https://identity:3001
+      CATALOG_IDENTITY_SERVICE_TOKEN: ${CATALOG_IDENTITY_SERVICE_TOKEN}
+      CATALOG_TICKETING_ORIGIN: https://ticketing:3003
+      CATALOG_TICKETING_SERVICE_TOKEN: ${CATALOG_TICKETING_SERVICE_TOKEN}
+      CATALOG_NATS_URL: nats://nats:4222
+      CATALOG_NATS_PASSWORD: ${CATALOG_NATS_PASSWORD}
+    healthcheck: *health
+
+  ticketing:
+    <<: *runtime
+    command: ['node', 'services/ticketing/src/server.js']
+    environment:
+      <<: *jwt
+      PORT: '3003'
+      CORE_HEALTH_SCHEME: https
+      CORE_TLS_KEY: ${TICKETING_TLS_KEY}
+      CORE_TLS_CERT: ${TICKETING_TLS_CERT}
+      TICKETING_DB_HOST: postgres
+      TICKETING_RUNTIME_PASSWORD: ${TICKETING_RUNTIME_PASSWORD}
+      TICKETING_JWT_ISSUER: ${CORE_JWT_ISSUER}
+      TICKETING_JWT_AUDIENCE: ${CORE_JWT_AUDIENCE}
+      TICKETING_JWT_PUBLIC_KEYS: ${CORE_JWT_PUBLIC_KEYS}
+      TICKETING_INTERNAL_CLIENTS: ${TICKETING_INTERNAL_CLIENTS}
+      TICKETING_IDENTITY_ORIGIN: https://identity:3001
+      TICKETING_IDENTITY_SERVICE_TOKEN: ${TICKETING_IDENTITY_SERVICE_TOKEN}
+      TICKETING_CATALOG_ORIGIN: https://catalog:3002
+      TICKETING_CATALOG_SERVICE_TOKEN: ${TICKETING_CATALOG_SERVICE_TOKEN}
+      TICKETING_NATS_URL: nats://nats:4222
+      TICKETING_NATS_PASSWORD: ${TICKETING_NATS_PASSWORD}
+    healthcheck: *health
+
+  gateway:
+    <<: *runtime
+    command: ['node', 'apps/api-gateway/src/server.js']
+    environment:
+      <<: *jwt
+      PORT: '3000'
+      GATEWAY_IDENTITY_ORIGIN: https://identity:3001
+      GATEWAY_CATALOG_ORIGIN: https://catalog:3002
+      GATEWAY_TICKETING_ORIGIN: https://ticketing:3003
+      GATEWAY_IDENTITY_SERVICE_TOKEN: ${GATEWAY_IDENTITY_SERVICE_TOKEN}
+      GATEWAY_CATALOG_SERVICE_TOKEN: ${GATEWAY_CATALOG_SERVICE_TOKEN}
+      GATEWAY_TICKETING_SERVICE_TOKEN: ${GATEWAY_TICKETING_SERVICE_TOKEN}
+      GATEWAY_JWT_ISSUER: ${CORE_JWT_ISSUER}
+      GATEWAY_JWT_AUDIENCE: ${CORE_JWT_AUDIENCE}
+      GATEWAY_JWT_PUBLIC_KEYS: ${CORE_JWT_PUBLIC_KEYS}
+    healthcheck: *health
+    ports: ['127.0.0.1:${CORE_GATEWAY_PORT:-0}:3000']
+    networks: [core, edge]
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Core.Dockerfile
+      target: web
+    environment:
+      PORT: '4173'
+      CORE_GATEWAY_ORIGIN: http://gateway:3000
+    healthcheck: *health
+    ports: ['127.0.0.1:${CORE_WEB_PORT:-0}:4173']
+    networks: [edge]
+
+networks:
+  edge: {}

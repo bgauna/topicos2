@@ -1,0 +1,376 @@
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath, URL } from 'node:url';
+import { parseEnv } from 'node:util';
+import { catalogPermissions } from '../services/catalog/src/config.js';
+import { ticketingPermissions } from '../services/ticketing/src/config.js';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const secret = () => randomBytes(32).toString('base64url');
+const credential = (id, token, permissions) => ({ id, token, permissions });
+const pilotDirectory = join(tmpdir(), 'ticketera-tls-');
+
+function certificates(variables) {
+  const folder = mkdtempSync(pilotDirectory);
+  const preferred = 'C:/Program Files/Git/usr/bin/openssl.exe';
+  const openssl =
+    process.env.OPENSSL_BIN ??
+    (process.platform === 'win32' && existsSync(preferred)
+      ? preferred
+      : 'openssl');
+  const run = (...args) => {
+    const result = spawnSync(openssl, args, {
+      cwd: folder,
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    if (result.status !== 0)
+      throw new Error('OpenSSL no pudo preparar la identidad TLS del piloto.');
+  };
+  try {
+    run(
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-subj',
+      '/CN=Ticketera Core Test CA',
+      '-days',
+      '2',
+      '-keyout',
+      'ca.key',
+      '-out',
+      'ca.pem',
+    );
+    variables.CORE_CA_FILE = join(folder, 'ca.pem');
+    for (const service of ['identity', 'catalog', 'ticketing']) {
+      run(
+        'req',
+        '-newkey',
+        'rsa:2048',
+        '-nodes',
+        '-subj',
+        '/CN=' + service,
+        '-keyout',
+        service + '.key',
+        '-out',
+        service + '.csr',
+      );
+      writeFileSync(
+        join(folder, service + '.ext'),
+        'subjectAltName=DNS:' +
+          service +
+          ',IP:127.0.0.1\nextendedKeyUsage=serverAuth\n',
+      );
+      run(
+        'x509',
+        '-req',
+        '-in',
+        service + '.csr',
+        '-CA',
+        'ca.pem',
+        '-CAkey',
+        'ca.key',
+        '-CAcreateserial',
+        '-days',
+        '2',
+        '-extfile',
+        service + '.ext',
+        '-out',
+        service + '.pem',
+      );
+      variables[service.toUpperCase() + '_TLS_KEY'] = readFileSync(
+        join(folder, service + '.key'),
+        'utf8',
+      );
+      variables[service.toUpperCase() + '_TLS_CERT'] = readFileSync(
+        join(folder, service + '.pem'),
+        'utf8',
+      );
+    }
+    return folder;
+  } catch (error) {
+    removeCertificates(folder);
+    throw error;
+  }
+}
+function removeCertificates(folder) {
+  if (
+    folder &&
+    resolve(folder).startsWith(resolve(tmpdir()) + sep) &&
+    resolve(folder).startsWith(resolve(pilotDirectory))
+  )
+    rmSync(folder, {
+      recursive: true,
+      force: true,
+      maxRetries: 4,
+      retryDelay: 250,
+    });
+}
+
+export function coreProject(
+  project = 'ticketera-core-' + randomUUID().slice(0, 12),
+) {
+  const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const json = JSON.stringify;
+  const gi = secret(),
+    gc = secret(),
+    gt = secret(),
+    ci = secret();
+  const ct = secret(),
+    ti = secret(),
+    tc = secret();
+  const admin = {
+    email: 'admin-' + project + '@example.invalid',
+    password: secret(),
+  };
+  const variables = {
+    CORE_JWT_ISSUER: 'ticketera-core',
+    CORE_JWT_AUDIENCE: 'ticketera-web',
+    CORE_JWT_KID: 'initial',
+    CORE_JWT_PUBLIC_KEYS: json({
+      initial: keys.publicKey.export({ format: 'pem', type: 'spki' }),
+    }),
+    IDENTITY_JWT_PRIVATE_KEY: keys.privateKey.export({
+      format: 'pem',
+      type: 'pkcs8',
+    }),
+    GATEWAY_IDENTITY_SERVICE_TOKEN: gi,
+    GATEWAY_CATALOG_SERVICE_TOKEN: gc,
+    GATEWAY_TICKETING_SERVICE_TOKEN: gt,
+    CATALOG_IDENTITY_SERVICE_TOKEN: ci,
+    CATALOG_TICKETING_SERVICE_TOKEN: ct,
+    TICKETING_IDENTITY_SERVICE_TOKEN: ti,
+    TICKETING_CATALOG_SERVICE_TOKEN: tc,
+    IDENTITY_INTERNAL_CLIENTS: json([
+      credential('api-gateway', gi, [
+        'identity:register',
+        'identity:login',
+        'identity:session',
+        'identity:promote',
+        'identity:admin:users',
+        'identity:admin:user',
+        'identity:admin:diagnostics',
+      ]),
+      credential('catalog', ci, ['identity:authorization:read']),
+      credential('ticketing', ti, ['identity:authorization:read']),
+    ]),
+    CATALOG_INTERNAL_CLIENTS: json([
+      credential(
+        'api-gateway',
+        gc,
+        catalogPermissions.filter(
+          (p) =>
+            ![
+              'catalog:command:authorize',
+              'catalog:inventory:authority',
+            ].includes(p),
+        ),
+      ),
+      credential('ticketing', tc, [
+        'catalog:command:authorize',
+        'catalog:inventory:authority',
+        'catalog:sale:read',
+      ]),
+    ]),
+    TICKETING_INTERNAL_CLIENTS: json([
+      credential(
+        'api-gateway',
+        gt,
+        ticketingPermissions.filter(
+          (p) =>
+            ![
+              'ticketing:command:write',
+              'ticketing:command:read',
+              'ticketing:sale:read',
+            ].includes(p),
+        ),
+      ),
+      credential('catalog', ct, [
+        'ticketing:command:write',
+        'ticketing:command:read',
+        'ticketing:sale:read',
+      ]),
+    ]),
+    IDENTITY_SEED_EMAIL: admin.email,
+    IDENTITY_SEED_PASSWORD: admin.password,
+  };
+  const dockerSecrets = {};
+  let tls;
+  function run(bin, args, timeout = 180_000) {
+    const result = spawnSync(bin, args, {
+      cwd: root,
+      encoding: 'utf8',
+      timeout,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...dockerSecrets, ...variables },
+    });
+    if (result.status !== 0) {
+      const redact = (value) =>
+        [...Object.values(dockerSecrets), ...Object.values(variables)].reduce(
+          (safe, secret) =>
+            secret ? safe.replaceAll(secret, '[redactado]') : safe,
+          value,
+        );
+      throw new Error(
+        bin +
+          ' ' +
+          args.at(-1) +
+          ' falló: ' +
+          (result.error?.code ?? result.status) +
+          '\n' +
+          redact((result.stderr ?? '').slice(-8000)),
+      );
+    }
+    return result.stdout.trim();
+  }
+  const infra = (command) =>
+    run(process.execPath, ['infra/cli.js', command, project]);
+  const compose = (...args) =>
+    run(
+      'docker',
+      [
+        'compose',
+        '--project-name',
+        project,
+        '--env-file',
+        'infra/.env.' + project,
+        '-f',
+        'infra/compose.yaml',
+        '-f',
+        'infra/core.compose.yaml',
+        ...args,
+      ],
+      340_000,
+    );
+  function inspect(name) {
+    const id = compose('ps', '-q', name);
+    if (!id) throw new Error('Servicio ausente: ' + name);
+    const format =
+      '{{.Id}}|{{.Image}}|{{.State.StartedAt}}|{{index .Config.Labels "org.opencontainers.image.version"}}';
+    const [container, image, started, version] = run('docker', [
+      'inspect',
+      '--format',
+      format,
+      id,
+    ]).split('|');
+    return { container, image, started, version };
+  }
+  function start() {
+    tls = certificates(variables);
+    infra('init');
+    Object.assign(
+      dockerSecrets,
+      parseEnv(
+        readFileSync(new URL('.env.' + project, import.meta.url), 'utf8'),
+      ),
+    );
+    infra('up');
+    infra('bootstrap');
+    infra('migrate');
+    infra('provision-stream');
+    compose('build', 'identity', 'catalog', 'ticketing', 'gateway', 'web');
+    for (const owner of ['identity', 'catalog', 'ticketing']) {
+      const prefix = owner.toUpperCase();
+      const password = prefix + '_MIGRATION_PASSWORD';
+      compose(
+        'run',
+        '--rm',
+        '--no-deps',
+        '-e',
+        password,
+        owner,
+        'node',
+        'services/' + owner + '/scripts/migrate.js',
+      );
+    }
+    compose(
+      'run',
+      '--rm',
+      '--no-deps',
+      '-e',
+      'IDENTITY_SEED_EMAIL',
+      '-e',
+      'IDENTITY_SEED_PASSWORD',
+      'identity',
+      'node',
+      'services/identity/scripts/seed.js',
+    );
+    compose(
+      'up',
+      '-d',
+      '--wait',
+      '--wait-timeout',
+      '90',
+      'identity',
+      'catalog',
+      'ticketing',
+      'gateway',
+      'web',
+    );
+  }
+  const origin = (name, port) => {
+    const bound = compose('port', name, String(port));
+    if (!/^127\.0\.0\.1:\d+$/.test(bound))
+      throw new Error('Puerto inesperado de ' + name);
+    return 'http://' + bound;
+  };
+  const sql = (db, text) =>
+    compose(
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-X',
+      '-U',
+      'core_admin',
+      '-d',
+      db,
+      '-At',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      text,
+    );
+  return {
+    project,
+    start,
+    admin,
+    compose,
+    inspect,
+    origin,
+    sql,
+    stop() {
+      try {
+        if (Object.keys(dockerSecrets).length) compose('stop');
+      } finally {
+        removeCertificates(tls);
+      }
+    },
+    rebuildCatalog(version) {
+      variables.CATALOG_RELEASE = version;
+      compose('build', 'catalog');
+      compose(
+        'up',
+        '-d',
+        '--no-deps',
+        '--wait',
+        '--wait-timeout',
+        '60',
+        'catalog',
+      );
+    },
+  };
+}

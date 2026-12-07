@@ -1,0 +1,53 @@
+{
+  "name": "ticketera-virtual",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.22.3"
+  },
+  "workspaces": [
+    "apps/api-gateway",
+    "apps/web",
+    "services/identity",
+    "services/catalog",
+    "services/ticketing",
+    "packages/contracts",
+    "packages/messaging"
+  ],
+  "scripts": {
+    "lint": "eslint .",
+    "format:check": "prettier --check package.json package-lock.json eslint.config.js .prettierrc.json apps services packages infra .github/workflows/ci.yml",
+    "config:check": "npm run config:check --workspace @ticketera/contracts",
+    "test": "vitest run",
+    "infra": "node infra/cli.js",
+    "openspec:check": "openspec validate --all --strict --no-interactive && openspec validate --archived --strict --no-interactive",
+    "contracts:check": "npm run contracts:check --workspace @ticketera/contracts",
+    "test:integration": "vitest run --config services/identity/vitest.integration.config.js",
+    "build:web": "npm run build -w @ticketera/web",
+    "test:core": "vitest run --config vitest.core.config.js"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.2.0",
+    "eslint": "10.16.0",
+    "prettier": "3.10.2",
+    "supertest": "7.3.2",
+    "testcontainers": "12.2.2",
+    "vitest": "4.1.12",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "@fission-ai/openspec": {
+      "cross-spawn": "7.1.2",
+      "skills": {
+        "tar": "8.0.2"
+      }
+    },
+    "vitest": {
+      "vite": "7.3.8"
+    },
+    "sequelize": {
+      "uuid": "11.1.1"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "@ticketera/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/config.js",
+    "./http": "./src/http-adapter.js",
+    "./listener": "./src/listener.js",
+    "./http-contract": "./src/http-contract.js",
+    "./liveness": "./src/liveness.js",
+    "./identity": "./src/identity-contract.js",
+    "./jwt": "./src/jwt.js",
+    "./trust": "./src/service-auth.js",
+    "./transport": "./src/internal-http.js",
+    "./budget": "./src/budget.js",
+    "./authorization": "./src/authorization.js",
+    "./admin": "./src/admin.js",
+    "./catalog": "./src/catalog-contract.js",
+    "./publication": "./src/publication.js",
+    "./inventory": "./src/inventory-contract.js",
+    "./sales": "./src/sales-contract.js",
+    "./postgres-migrations": "./src/postgres-migrations.js"
+  },
+  "scripts": {
+    "config:check": "node scripts/validate-config.js",
+    "contracts:check": "redocly lint openapi/core-liveness.json openapi/identity.json openapi/gateway.json openapi/catalog.json openapi/ticketing.json --config openapi/redocly.yaml && vitest run test/http-contracts.test.js test/identity-contracts.test.js test/gateway-contracts.test.js test/catalog-event.test.js test/inventory.test.js"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "pino": "10.4.0",
+    "zod": "4.6.7",
+    "jose": "6.2.19"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.87.0"
+  }
+}

@@ -57,3 +57,57 @@ La identificación de LTS y la disponibilidad del binario se comprobaron en el [
 ## Acciones que quedaron pendientes en P-005
 
 Activa Node.js **24.22.3** en una terminal convencional y vuelve a ejecutar `node --version`, `npm --version`, `openspec --version` y `openspec list`. Antes de las tareas que usen contenedores vuelve a comprobar el motor con `docker info` y `docker ps`. Esta comprobación no descargó ni ejecutó imágenes de prueba.
+
+## I-005 · Verificación de solo lectura
+
+El 4 de diciembre de 2026 se verificó el repositorio de I-005 en `C:\Users\Apuntes\Documents\topicos2`, Windows NT `10.0.26300.0`. El registro preserva las comprobaciones anteriores de P-005 y P-005.1. La consulta actual seleccionó `C:\Program Files\nodejs\node.exe`, `C:\Program Files\nodejs\npm.ps1`, `C:\Users\Apuntes\AppData\Roaming\npm\openspec.ps1`, `C:\Program Files\Git\cmd\git.exe` y el cliente `docker.exe` de Docker Desktop. `where.exe node` confirmó la prioridad del ejecutable de la instalación del sistema.
+
+| Comando | Código | Resultado |
+| --- | ---: | --- |
+| `node --version` | 0 | v24.22.3, coincide con `.nvmrc`. |
+| `npm --version` | 0 | 11.5.1. |
+| `openspec --version` | 0 | 2.2.0. |
+| `git --version` | 0 | 2.49.0.windows.1. |
+| `docker --version` | 0 | Cliente 28.0.4. |
+| `docker compose version` | 0 | Compose v2.34.0-desktop.1. |
+| `docker context show` | 0 | `desktop-linux`. |
+| `docker version` | 0 | Cliente y motor 28.0.4. Servidor Docker Desktop 4.40.0, motor Linux. |
+| `docker info` | 0 | El motor respondió en el contexto `desktop-linux`. |
+| `docker ps` | 0 | El motor respondió y devolvió una lista vacía. |
+
+El informe de continuidad anterior registró `docker ps` con código 1 y un error de conexión al canal `dockerDesktopLinuxEngine`. En I-005 el motor respondió a las consultas. La ejecución efectiva de contenedores sigue pendiente.
+
+Antes de iniciar G02, repetir `docker version`, `docker info`, `docker ps` y `docker compose version`, y ejecutar `docker run --rm hello-world` en una interacción autorizada. Registrar comando, resultado y código de salida antes de iniciar el grupo. La comprobación de `hello-world` puede descargar la imagen. El arranque y la persistencia de PostgreSQL y JetStream reales corresponden a G02. Las aplicaciones funcionales y sus pruebas corresponden a los grupos propietarios. [Condición de entrada a G02](../../openspec/changes/archive/2026-12-07-core-ticketing/tasks.md#2-entorno-propietario-y-arranque)
+
+
+## I-007 · Condición operativa de G02
+
+La comprobación del 4 de diciembre de 2026 en `feature/core-g02` usó Node.js `24.22.3` desde la instalación del sistema, npm `11.5.1` y OpenSpec `2.2.0`. `.nvmrc` coincide con Node. El contexto de Docker fue `desktop-linux`.
+
+| Consulta | Código | Resultado |
+| --- | ---: | --- |
+| `node --version`, `npm --version`, `openspec --version` | 0 cada una | Versiones indicadas arriba. |
+| `docker context show` | 0 | `desktop-linux`. |
+| `docker version` | 0 | Cliente y motor 28.0.4. Docker Desktop 4.40.0 con motor Linux. |
+| `docker info` | 0 | Motor consultado en `desktop-linux`. |
+| `docker ps` | 0 | Lista vacía antes del ensayo. |
+| `docker compose version` | 0 | v2.34.0-desktop.1. |
+| `docker run --rm hello-world` | 0 | El motor creó y ejecutó un contenedor y este imprimió el saludo oficial. |
+
+Se cumplió la condición operativa de entrada de G02. El [procedimiento de infraestructura](../../infra/README.md) y la [bitácora I-007](../bitacora/I-007.md) registran por separado el arranque, el aislamiento y la persistencia con motores reales.
+
+## I-007 · Reanudación operativa de G02 (REV-048)
+
+El 5 de diciembre de 2026, en `feature/core-g02`, se comprobó el restablecimiento del motor Linux después de la incidencia del día anterior. La comprobación usó Node.js `24.22.3` (igual a `.nvmrc`) y npm `11.5.1`.
+
+| Comando | Código | Evidencia |
+| --- | --- | --- |
+| `wsl.exe --version` | 0 | WSL 2.4.13.0; kernel 5.15.167.4-1. |
+| `docker version`, `docker desktop version` | 0 ambos | Docker Desktop 4.101.0, compilación 247714. Cliente y motor 29.10.1. El servidor informó `linux/amd64`. |
+| `docker info`, `docker context show` | 0 ambos | Contexto `desktop-linux`, 8 CPU y 7,643 GiB de RAM. Cero contenedores y una imagen al iniciar nuestras comprobaciones. |
+| `docker ps -a`, `docker image ls` | 0 ambos | Sin contenedores. La única imagen era `hello-world:latest`, ya presente antes de nuestra ejecución. |
+| `docker volume ls`, `docker compose ls --all` | 0 ambos | Sin volúmenes ni proyectos Compose al inicio. Los proyectos piloto anteriores no estaban disponibles en ese contexto. |
+| `docker compose version` | 0 | Docker Compose v5.8.1. |
+| `docker run --rm hello-world` | 0 | El cliente ejecutó el contenedor en el motor Linux y recibió `Hello from Docker!`. |
+
+El inventario refleja el momento de la comprobación. El informe inicial del equipo indicaba cero imágenes. La ausencia de los volúmenes anteriores impidió volver a consultar sus datos. La [bitácora I-007](../bitacora/I-007.md) documenta por separado los resultados del piloto creado al reanudar.

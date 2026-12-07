@@ -1,0 +1,14 @@
+{
+  "name": "CORE_EVENTS",
+  "subjects": [
+    "core.catalog.event.revised.v1",
+    "core.ticketing.purchase.confirmed.v1"
+  ],
+  "retention": "limits",
+  "storage": "file",
+  "discard": "new",
+  "max_age": 604800000000000,
+  "max_bytes": 268435456,
+  "duplicate_window": 120000000000,
+  "num_replicas": 1
+}

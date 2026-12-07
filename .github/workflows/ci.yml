@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - stage/core-ticketing
+      - stage/recommendations-cache
+      - stage/scalable-sales
+  push:
+    branches:
+      - main
+      - stage/core-ticketing
+      - stage/recommendations-cache
+      - stage/scalable-sales
+
+permissions:
+  contents: read
+
+env:
+  SCARF_ANALYTICS: 'false'
+
+jobs:
+  quality:
+    name: Calidad del monorepo
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Preparar Node.js
+        uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Comprobar formato
+        run: npm run format:check
+      - name: Validar configuración
+        run: npm run config:check
+      - name: Compilar las vistas Vue
+        run: npm run build:web
+      - name: Ejecutar pruebas unitarias y HTTP
+        run: |
+          mkdir -p reports
+          npm test -- --reporter=default --reporter=json --outputFile=reports/unit.json
+      - name: Ejecutar integración con PostgreSQL y JetStream
+        run: npm run test:integration -- --reporter=default --reporter=json --outputFile=reports/integration.json
+      - name: Verificar mockups por separado en Chromium
+        run: npm run evidence:mockups -w @ticketera/web -- ../../reports/mockups
+      - name: Verificar recorridos, Testcontainers y actualización independiente
+        run: npm run test:core -- --reporter=default --reporter=json --outputFile=reports/core.json
+      - name: Validar contratos OpenAPI
+        run: npm run contracts:check
+      - name: Validar OpenSpec
+        run: npm run openspec:check
+      - name: Conservar reportes y evidencia visual
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: core-verificacion
+          path: reports/
+          if-no-files-found: warn
+
+  infrastructure:
+    name: Infraestructura del Core
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      G02_PROJECT: ticketera-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Preparar Node.js
+        uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Verificar Docker
+        run: |
+          docker version
+          docker info --format '{{.ServerVersion}}'
+          docker compose version
+      - name: Generar configuración local
+        id: infra_init
+        run: npm run infra -- init "$G02_PROJECT"
+      - name: Validar Compose
+        run: npm run infra -- config "$G02_PROJECT"
+      - name: Arrancar PostgreSQL y JetStream
+        run: npm run infra -- up "$G02_PROJECT"
+      - name: Informar estado tras readiness
+        run: npm run infra -- status "$G02_PROJECT"
+      - name: Verificar almacenamiento y reinicios
+        run: npm run infra -- verify-storage "$G02_PROJECT"
+      - name: Aprovisionar el stream comercial y su consumidor de integración
+        run: npm run infra -- provision-stream "$G02_PROJECT"
+      - name: Inicializar bases propietarias
+        run: npm run infra -- bootstrap "$G02_PROJECT"
+      - name: Aplicar migraciones piloto
+        run: npm run infra -- migrate "$G02_PROJECT"
+      - name: Verificar permisos y aislamiento
+        run: npm run infra -- verify-owners "$G02_PROJECT"
+      - name: Verificar recuperación
+        run: npm run infra -- verify-recovery "$G02_PROJECT"
+      - name: Verificar rollback de migraciones
+        run: npm run infra -- verify-migration-rollback "$G02_PROJECT"
+      - name: Detener las dependencias del proyecto
+        if: ${{ always() && steps.infra_init.outcome == 'success' }}
+        run: npm run infra -- stop "$G02_PROJECT"
