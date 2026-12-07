@@ -16,6 +16,7 @@ const emit = defineEmits(['navigate']);
 const base = '/api/v1/owner/events';
 const rows = ref([]);
 const event = ref(null);
+const inventoryEpoch = ref(0);
 const success = ref('');
 const form = reactive({
   title: '',
@@ -71,6 +72,10 @@ function save() {
       if (props.create) emit('navigate', '/gestion/' + item.id);
     },
   );
+}
+function refreshAfterOperation() {
+  inventoryEpoch.value++;
+  load();
 }
 onMounted(() => {
   if (!props.create) load();
@@ -192,6 +197,7 @@ onMounted(() => {
     </section>
     <Inventory
       v-if="event"
+      :key="inventoryEpoch"
       :event="event"
       :session="session"
       :operations="operations"
@@ -202,7 +208,7 @@ onMounted(() => {
       :event="event"
       :session="session"
       :operations="operations"
-      @updated="load()"
+      @updated="refreshAfterOperation()"
     />
   </template>
 </template>
