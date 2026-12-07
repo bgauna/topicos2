@@ -173,7 +173,7 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 - [x] 23.1 Verificar desde entorno limpio migraciones, seed, arranque, contratos y recorridos completos de los tres actores. Registrar evidencia de Vue contra APIs y mockups por separado. Con Catalog e Identity en ejecución, reconstruir y desplegar únicamente una versión compatible de Catalog mediante Compose. Registrar versiones y estado antes y después, verificar datos y contrato de Catalog y observar Identity disponible sin reconstrucción. Comprobar respuesta segura de una operación dependiente durante la indisponibilidad temporal y repetirla con éxito tras recuperar Catalog. Inspeccionar las escrituras reales de Identity, Catalog y Ticketing en sus bases propietarias.
 - [x] 23.2 Ejecutar verificación transversal con PostgreSQL y JetStream reales, fallos, reinicio, concurrencia, permisos, privacidad y logs; contrastar resultados persistentes con controles OBS. Verificar pérdida de conexión alrededor del commit, resultado incierto y reconciliación mediante identidad estable, con inventario conservado y una sola compra.
-- [ ] 23.3 Cotejar trazabilidad, artefactos, resultados de suites y CI y documentación de uso; registrar hallazgos y revisión humana previa a cualquier solicitud de archivado.
+- [x] 23.3 Cotejar trazabilidad, artefactos, resultados de suites y CI y documentación de uso; registrar hallazgos y revisión humana previa a cualquier solicitud de archivado.
 
 ## Dependencias y ejecución futura
 

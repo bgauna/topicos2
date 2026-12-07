@@ -3,7 +3,7 @@
 - **Responsables** Briant + Fernando.
 - **Fecha de preparación** 7 de diciembre de 2026 (ART).
 - **Change** `core-ticketing`.
-- **Alcance** Etapa I. Revisión humana del Bloque C pendiente.
+- **Alcance** Etapa I. Conformidad de Briant + Fernando registrada para el HEAD técnico del Bloque C.
 
 ## Alcance del cotejo
 
@@ -12,7 +12,7 @@ La [consigna académica](../sources/trabajo-final-topicos-ii-2026.pdf), páginas
 | Entregable                    | Evidencia y condición de aceptación                                                                                                                                                                       |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | EA-001 — guía de contribución | [CONTRIBUTE.md](../../CONTRIBUTE.md). Flujo, ramas, verificaciones y CI.                                                                                                                                  |
-| EA-002 — change archivado     | Proposal, specs, diseño y tareas disponibles en el change activo. Archivado pendiente de revisión y autorización expresa.                                                                                 |
+| EA-002 — change archivado     | Proposal, specs, diseño y tareas disponibles en el change activo. El archivado autorizado sigue a la integración verificada. |
 | EA-003 — mockups              | [Fuentes Vue](../../apps/web/mockups/) y [evidencia visual de los tres actores](../evidence/core/README.md). Dos capturas por actor.                                                                      |
 | EA-004 — APIs funcionales     | [OpenAPI público](../../packages/contracts/openapi/gateway.json), APIs propietarias y [procedimiento del Core](../../README.md). Se verificaron los recorridos de los tres actores. |
 | EA-005 — tests                | `npm test`, `npm run contracts:check`, `npm run test:integration` y `npm run test:core`. Los reportes de CI identifican las ejecuciones y las fallas.                                                     |
@@ -29,9 +29,11 @@ La [consigna académica](../sources/trabajo-final-topicos-ii-2026.pdf), páginas
 | RNF-008, RNF-014, RNF-015  | Entorno limpio, bases propietarias y [reemplazo independiente de Catalog](../evidence/core/README.md#recorridos-funcionales-y-actualización-independiente) con Identity disponible. |
 | RNF-009, RNF-016 y RNF-017 | Logs HTTP, contratos OpenAPI y suites reproducibles con Node fijado.                                                                        |
 
-Cada verificación se declara satisfecha solo con sus resultados efectivos. La revisión humana definitiva y cualquier solicitud de archivado quedan sujetas al flujo aprobado.
+Cada verificación se declara satisfecha solo con sus resultados efectivos. La conformidad de los responsables y la autorización se registraron en el PR antes de solicitar el archivado.
 
-La [CI 47846222595](https://github.com/bgauna/topicos2/actions/runs/47846222595) verificó ambos jobs, 248 pruebas distintas, cinco OpenAPI, el build Vue y OpenSpec estricto. Los cortes TCP controlados a ambos lados de COMMIT comprobaron incertidumbre y reconciliación con una sola compra y el inventario conservado. El [artefacto de CI](https://github.com/bgauna/topicos2/actions/runs/47846222595/artifacts/16071991230) contiene reportes y capturas funcionales. Queda pendiente el registro de la revisión humana de 23.3 sobre el candidato del Bloque C.
+La [CI definitiva 47847555019](https://github.com/bgauna/topicos2/actions/runs/47847555019) verificó `d3ce56fbb47d4a388fb66e30df3827db56d8ca76`. Aprobaron Calidad del monorepo `146727280187` e Infraestructura del Core `146727279637`. Los resultados incluyen 248 pruebas distintas, cinco OpenAPI, build Vue y OpenSpec estricto. Los cortes TCP controlados a ambos lados de COMMIT comprobaron incertidumbre y reconciliación con una sola compra y el inventario conservado. El [artefacto de CI](https://github.com/bgauna/topicos2/actions/runs/47847555019/artifacts/16069934887) contiene reportes y capturas funcionales. El 504 histórico de compra concurrente GENERAL no reapareció y su causa quedó indeterminada.
+
+El [comentario de conformidad y autorización](https://github.com/bgauna/topicos2/pull/16#issuecomment-7488401582) se publicó el 7 de diciembre de 2026 a las 13:18:09 ART (`16:18:09Z`). Es la constancia de Briant + Fernando para `d3ce56f`, publicada por instrucción expresa y ratificada en I-017. GitHub no registra una aprobación formal de revisión. La evidencia y la conformidad registrada completan 23.3 y dejan OpenSpec en 56/56.
 
 ## Trazabilidad del Bloque C
 
