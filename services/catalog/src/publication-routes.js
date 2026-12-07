@@ -37,6 +37,8 @@ export function publicationRoutes(
               onCommit,
             )
           : await workflow.get(id, operationId, actor, trace, budget);
+      if (operation.method === 'PUT' && body.closing?.rejection_code)
+        throw new HttpError(body.closing.rejection_code);
       return {
         status: operation.statusFor?.(body) ?? 200,
         body: operation.output.parse(body),

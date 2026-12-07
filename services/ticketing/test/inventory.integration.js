@@ -1,12 +1,19 @@
 import { createInternalClient } from '@ticketera/contracts/transport';
 import { createBudget } from '@ticketera/contracts/budget';
 import {
+  adminEvents,
+  adminOperations,
+  adminSales,
+  adminUsers,
+} from '@ticketera/contracts/admin';
+import {
   commandAuthorization,
   commandGet,
   commandPut,
   publicationPut,
   publicationResponse,
   routePath,
+  saleCommandDigest,
 } from '@ticketera/contracts/publication';
 import {
   publicationStore,
@@ -19,6 +26,9 @@ import { reservations } from '../src/reservations.js';
 import { purchases } from '../src/purchases.js';
 import { salesHistory } from '../src/sales-history.js';
 import { expiration } from '../src/expiration.js';
+import { ticketingOutbox } from '../src/outbox.js';
+import { jetstream } from '@ticketera/messaging/jetstream';
+import { startJetStream } from '../../catalog/test/support/jetstream.js';
 import {
   availability,
   catalogSale,
@@ -289,6 +299,9 @@ beforeAll(async () => {
             'identity:register',
             'identity:login',
             'identity:promote',
+            'identity:admin:users',
+            'identity:admin:user',
+            'identity:admin:diagnostics',
           ],
         },
         ...[ci, ti].map((item) => ({
@@ -324,6 +337,8 @@ beforeAll(async () => {
               'catalog:sale:read',
               'catalog:publication:write',
               'catalog:publication:read',
+              'catalog:admin:events',
+              'catalog:admin:diagnostics',
             ],
           },
           {
@@ -353,6 +368,8 @@ beforeAll(async () => {
           ...customerSales.map(({ permission }) => permission),
           'ticketing:inventory:read',
           'ticketing:inventory:public',
+          'ticketing:admin:sales',
+          'ticketing:admin:diagnostics',
         ],
       },
       {
@@ -1512,6 +1529,370 @@ const pay = (simulationCase = 'APPROVAL_PATH') => ({
   simulationCase,
 });
 
+const operate = (
+  id,
+  operationId,
+  operation,
+  revision,
+  payload = {},
+  jwt = owner.jwt,
+) =>
+  auth(gateway.api.put(publicationPath(id, operationId)), jwt).send({
+    operation,
+    expected_revision: revision,
+    payload,
+  });
+
+it('G14 cierra, reabre y aplica cambios críticos conservando precios congelados', async () => {
+  const id = await sellable();
+  const general = (await snapshot(id)).zones[0];
+  const held = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const close = randomUUID();
+  await operate(id, close, 'TEMPORARY_CLOSE', '2').expect(202);
+  await drain();
+  expect((await getPublication(id, close).expect(200)).body).toMatchObject({
+    phase: 'COMPLETED',
+    catalog: { state: 'PUBLISHED', revision: '2' },
+    closing: { outcome: 'APPLIED' },
+    current: { gate: 'CLOSED', generation: '2' },
+  });
+  const denial = await confirmAt(held.id, randomUUID(), pay()).expect(409);
+  expect(denial.body.code).toBe('SALE_DISABLED');
+  await reserveAt(id, [quoteLine(general)]).expect(409);
+  const [first] = await catalogSql(
+    "SELECT * FROM app.event_intent WHERE event_id=$1 AND operation='PUBLISH'",
+    [id],
+  );
+  const opening = commandFor(first, 'OPEN');
+  const old = await internal(
+    ticketing.api.put(
+      routePath(commandPut, { id, commandId: opening.commandId }),
+    ),
+    ct,
+  )
+    .send(opening.command)
+    .expect(200);
+  expect(old.body).toMatchObject({
+    receipt: { outcome: 'APPLIED', generation: '1' },
+    current: { gate: 'CLOSED', generation: '2' },
+  });
+  const late = randomUUID();
+  await internal(
+    ticketing.api.put(routePath(commandPut, { id, commandId: late })),
+    ct,
+  )
+    .send({
+      ...opening.command,
+      digest: saleCommandDigest(id, late, opening.command),
+    })
+    .expect(404);
+  const reopen = randomUUID();
+  await operate(id, reopen, 'REOPEN', '2').expect(202);
+  await drain();
+  expect(
+    (await getPublication(id, reopen).expect(200)).body.current,
+  ).toMatchObject({
+    gate: 'OPEN',
+    generation: '3',
+  });
+  const change = randomUUID();
+  await send(id, input('1', zone('A', 6, '2.00'))).expect(409);
+  await operate(
+    id,
+    change,
+    'CRITICAL_INVENTORY_CHANGE',
+    '2',
+    input('1', zone('A', 6, '2.00')),
+  ).expect(202);
+  await drain(publication, 4);
+  expect((await getPublication(id, change).expect(200)).body).toMatchObject({
+    phase: 'COMPLETED',
+    current: { gate: 'OPEN', generation: '4' },
+  });
+  const purchase = (await confirmAt(held.id, randomUUID(), pay()).expect(201))
+    .body;
+  expect(purchase.total).toBe('1.00');
+  const previous = await commercialSnapshot(id);
+  const cancel = randomUUID();
+  await operate(id, cancel, 'CANCEL', '2').expect(202);
+  await drain();
+  const refusal = await operate(id, cancel, 'CANCEL', '2').expect(409);
+  expect(refusal.body.code).toBe('EVENT_HAS_CONFIRMED_SALES');
+  const after = await commercialSnapshot(id);
+  expect(after.intent.phase).toBe('REJECTED');
+  expect(after.inventory).toEqual(previous.inventory);
+  expect(after.facts).toEqual(previous.facts);
+  expect(after.event).toMatchObject({ state: 'PUBLISHED', revision: '2' });
+  const finish = randomUUID();
+  await operate(id, finish, 'FINISH', '2').expect(202);
+  await drain();
+  expect((await getPublication(id, finish).expect(200)).body).toMatchObject({
+    phase: 'COMPLETED',
+    catalog: { state: 'FINISHED', revision: '3' },
+    current: { gate: 'CLOSED', generation: '6' },
+  });
+  await operate(id, randomUUID(), 'REOPEN', '3').expect(409);
+  expect(
+    await read('SELECT id FROM app.purchase WHERE id=$1', [purchase.id]),
+  ).toEqual([{ id: purchase.id }]);
+}, 45_000);
+
+it('G14 cancela un borrador sin inventario y no concede apertura a una generación anterior', async () => {
+  const id = await createEvent();
+  const operationId = randomUUID();
+  await operate(id, operationId, 'CANCEL', '1').expect(202);
+  await drain();
+  const { inventory, facts } = await commercialSnapshot(id);
+  expect(inventory.gate).toMatchObject([{ gate: 'CLOSED', generation: '1' }]);
+  expect(facts.at(-1).payload).toMatchObject({
+    action: 'UPDATED',
+    state: 'CANCELLED',
+  });
+  await operate(id, randomUUID(), 'PUBLISH', '2').expect(409);
+  await operate(id, randomUUID(), 'REOPEN', '2').expect(409);
+});
+
+it('G14 serializa compra, cancelación, cierre y reserva en ambos órdenes de la puerta', async () => {
+  const id = await sellable();
+  const general = (await snapshot(id)).zones[0];
+  const held = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const reserved = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const blocker = await fixture.transaction();
+  let buying, closing;
+  const cancelled = randomUUID();
+  await operate(id, cancelled, 'CANCEL', '2').expect(202);
+  try {
+    await read(
+      'SELECT id FROM app.zone WHERE id=$1 FOR UPDATE',
+      [general.id],
+      blocker,
+    );
+    buying = confirmAt(held.id, randomUUID(), pay()).then(
+      (response) => response,
+    );
+    await waitForLock('SELECT * FROM app.zone WHERE event_id=$1 AND id=$2');
+    closing = publication.runOnce();
+    await waitForLock(
+      'SELECT event_id,owner_id,generation,gate,prepared_revision,authorized_revision,open_evidence,config_revision FROM app.event_sale',
+    );
+  } finally {
+    await blocker.rollback();
+  }
+  expect((await buying).status).toBe(201);
+  await closing;
+  expect(
+    (await operate(id, cancelled, 'CANCEL', '2').expect(409)).body.code,
+  ).toBe('EVENT_HAS_CONFIRMED_SALES');
+  expect((await snapshot(id)).gate[0]).toMatchObject({
+    gate: 'OPEN',
+    generation: '1',
+  });
+
+  const operation = randomUUID();
+  const lockKey = 81415023;
+  await operate(id, operation, 'TEMPORARY_CLOSE', '2').expect(202);
+  await read(`
+    CREATE FUNCTION app.g14_barrier() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.phase='CLOSE' THEN PERFORM pg_advisory_xact_lock(${lockKey}); END IF;
+      RETURN NEW;
+    END; $$;
+    CREATE TRIGGER g14_barrier BEFORE INSERT ON app.sale_command
+      FOR EACH ROW EXECUTE FUNCTION app.g14_barrier();
+  `);
+  let nextReservation, nextPurchase, worker;
+  const hold = await fixture.transaction();
+  try {
+    await read('SELECT pg_advisory_xact_lock($1)', [lockKey], hold);
+    worker = publication.runOnce();
+    await waitForLock('INSERT INTO app.sale_command', 'advisory');
+    nextReservation = reserveAt(id, [quoteLine(general)]).then(
+      (reply) => reply,
+    );
+    nextPurchase = confirmAt(reserved.id, randomUUID(), pay()).then(
+      (reply) => reply,
+    );
+    await waitForLock(
+      'SELECT * FROM app.event_sale WHERE event_id=$1 FOR SHARE',
+    );
+  } finally {
+    await hold.rollback();
+    try {
+      await Promise.all([worker, nextReservation, nextPurchase]);
+    } finally {
+      await read(
+        'DROP TRIGGER g14_barrier ON app.sale_command; DROP FUNCTION app.g14_barrier()',
+      );
+    }
+  }
+  for (const response of [await nextReservation, await nextPurchase])
+    expect(response.body.code).toBe('SALE_DISABLED');
+  expect((await snapshot(id)).zones[0]).toMatchObject({
+    sold_count: 1,
+    reserved_count: 1,
+    price_minor: '100',
+  });
+  expect(
+    (await getPublication(id, operation).expect(200)).body.current,
+  ).toMatchObject({ gate: 'CLOSED', generation: '3' });
+  const reopen = randomUUID();
+  await operate(id, reopen, 'REOPEN', '2').expect(202);
+  await drain();
+  expect(
+    (await confirmAt(reserved.id, randomUUID(), pay()).expect(201)).body.total,
+  ).toBe('1.00');
+}, 45_000);
+
+it('G14 preserva el desenlace ganador entre confirmar y expirar y libera una sola vez', async () => {
+  const id = await sellable();
+  const general = (await snapshot(id)).zones[0];
+  const first = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const second = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const worker = expiration(db);
+  const blockZone = async () => {
+    const lock = await fixture.transaction();
+    try {
+      await read(
+        'SELECT id FROM app.zone WHERE id=$1 FOR UPDATE',
+        [general.id],
+        lock,
+      );
+      return lock;
+    } catch (error) {
+      await lock.rollback();
+      throw error;
+    }
+  };
+  const left = await blockZone();
+  let buying, expiring;
+  try {
+    buying = confirmAt(first.id, randomUUID(), pay()).then((reply) => reply);
+    await waitForLock('SELECT * FROM app.zone WHERE event_id=$1 AND id=$2');
+    expiring = worker.expire({ id: first.id, event_id: id });
+    await waitForLock(
+      'SELECT * FROM app.reservation WHERE id=$1 AND event_id=$2 FOR UPDATE',
+    );
+  } finally {
+    await left.rollback();
+  }
+  expect((await buying).status).toBe(201);
+  expect(await expiring).toBe(false);
+  await read(
+    "UPDATE app.reservation SET created_at=clock_timestamp()-interval '2 seconds',expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+    [second.id],
+  );
+  const right = await blockZone();
+  try {
+    expiring = worker.expire({ id: second.id, event_id: id });
+    await waitForLock('SELECT * FROM app.zone WHERE event_id=$1 AND id=$2');
+    buying = confirmAt(second.id, randomUUID(), pay()).then((reply) => reply);
+    await waitForLock(
+      'SELECT * FROM app.reservation WHERE id=$1 AND customer_id=$2 FOR UPDATE',
+    );
+  } finally {
+    await right.rollback();
+  }
+  expect(await expiring).toBe(true);
+  const denied = await buying;
+  expect(denied.status).toBe(409);
+  expect(denied.body.code).toBe('RESERVATION_EXPIRED');
+  expect(await worker.expire({ id: second.id, event_id: id })).toBe(false);
+  expect((await snapshot(id)).zones[0]).toMatchObject({
+    sold_count: 1,
+    reserved_count: 0,
+    price_minor: '100',
+  });
+}, 25_000);
+
+it('G15 consulta recursos persistidos y bloquea a Cliente, Owner y escrituras de historial', async () => {
+  const id = await sellable();
+  const general = (await snapshot(id)).zones[0];
+  const held = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const sale = (await confirmAt(held.id, randomUUID(), pay()).expect(201)).body;
+  const state = await snapshot(id);
+  const purchase = await read('SELECT * FROM app.purchase WHERE id=$1', [
+    sale.id,
+  ]);
+  const user = await register('g15-user', false);
+  const path = '/api/v1/admin/users/' + user.id;
+  const fetch = (route, jwt = admin, via = gateway) =>
+    auth(via.api.get(route), jwt);
+  for (const query of [adminUsers, adminEvents, adminSales, adminOperations]) {
+    for (const jwt of [client.jwt, owner.jwt])
+      await fetch(query.path, jwt).expect(403);
+  }
+  expect((await fetch(path).expect(200)).body).toEqual({
+    id: user.id,
+    role: 'CLIENT',
+    enabled: true,
+  });
+  await auth(gateway.api.patch(path + '/role'), owner.jwt)
+    .send({ role: 'EVENT_OWNER' })
+    .expect(403);
+  expect((await fetch(path).expect(200)).body.role).toBe('CLIENT');
+  await auth(gateway.api.patch(path + '/role'), admin)
+    .send({ role: 'EVENT_OWNER' })
+    .expect(200);
+  expect((await fetch(path).expect(200)).body.role).toBe('EVENT_OWNER');
+  const list = await fetch(adminUsers.path + '?limit=1').expect(200);
+  const next = await fetch(adminUsers.path)
+    .query({ limit: '1', cursor: list.body.next_cursor })
+    .expect(200);
+  expect(next.body.items[0].id).not.toBe(list.body.items[0].id);
+  const sales = await fetch(adminSales.path + '?event_id=' + id).expect(200);
+  expect(sales.body.items).toHaveLength(1);
+  expect(sales.body.items[0]).toMatchObject({
+    id: sale.id,
+    event_id: id,
+    total: '1.00',
+  });
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: adminSales.path,
+      method: 'get',
+      security: [{ UserJwt: [] }],
+      status: 200,
+      schema: adminSales.output,
+    },
+    sales,
+  );
+  expect(
+    (await fetch(adminEvents.path + '?owner_id=' + owner.id).expect(200)).body
+      .items,
+  ).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id, owner_id: owner.id }),
+    ]),
+  );
+  const diagnostic = await fetch(adminOperations.path).expect(200);
+  expect(diagnostic.body).toMatchObject({
+    status: 'COMPLETE',
+    catalog: { outbox: {} },
+    ticketing: { expiration: {} },
+  });
+  const unavailable = await listen((request) => request.socket.destroy());
+  const partial = await fetch(
+    adminOperations.path,
+    admin,
+    await gatewayAt(ticketing, gt, unavailable.origin),
+  ).expect(200);
+  expect(partial.body).toMatchObject({
+    status: 'PARTIAL',
+    identity: { available: true },
+    catalog: null,
+  });
+  for (const method of ['patch', 'delete'])
+    await auth(
+      gateway.api[method](adminSales.path + '/' + sale.id),
+      admin,
+    ).expect(404);
+  expect(
+    await read('SELECT * FROM app.purchase WHERE id=$1', [sale.id]),
+  ).toEqual(purchase);
+  expect(await snapshot(id)).toEqual(state);
+}, 35_000);
+
 async function assertGuardHeld(sql, id) {
   await expect(read(sql, [id])).rejects.toMatchObject({
     original: { code: '55P03' },
@@ -1996,6 +2377,56 @@ it('G12 recupera intentos, confirma una sola compra, conserva precio e historial
       ])
     )[0],
   ).toEqual(fact);
+  const delivery = await startJetStream();
+  let consumerConnection;
+  try {
+    const publisher = ticketingOutbox(
+      db,
+      delivery.settings('ticketing_publisher'),
+    );
+    const stop = publisher.start();
+    try {
+      consumerConnection = await delivery.connectAs('core_integration');
+      const consumer = await jetstream(consumerConnection).consumers.get(
+        'CORE_EVENTS',
+        'CORE_INTEGRATION',
+      );
+      let received;
+      for (let i = 0; i < 20; i++) {
+        const message = await consumer.next({ expires: 2500 });
+        expect(message).toBeTruthy();
+        const envelope = purchaseConfirmed.parse(message.json());
+        expect(message.headers.get('Nats-Msg-Id')).toBe(envelope.event_id);
+        expect(await message.ackAck()).toBe(true);
+        if (envelope.event_id === fact.event_id) {
+          received = envelope;
+          break;
+        }
+      }
+      expect(received).toMatchObject({
+        event_id: fact.event_id,
+        aggregate_id: purchase.id,
+        payload: fact.payload,
+      });
+    } finally {
+      await stop();
+    }
+    expect(
+      (
+        await read('SELECT state FROM app.outbox WHERE event_id=$1', [
+          fact.event_id,
+        ])
+      )[0].state,
+    ).toBe('SENT');
+    expect(
+      await read('SELECT id FROM app.purchase WHERE reservation_id=$1', [
+        held.id,
+      ]),
+    ).toEqual([{ id: purchase.id }]);
+  } finally {
+    await consumerConnection?.close();
+    delivery.close();
+  }
 }, 65000);
 
 it('G12 emite compras GENERAL grandes por lotes acotados sin perder ordinales ni duplicar tickets', async () => {
@@ -3246,7 +3677,7 @@ it('G08 prepara según el orden real de la puerta frente a la configuración loc
     const worker = () => publication.runOnce();
     const configPrefix = 'SELECT * FROM app.event_sale';
     const commandPrefix =
-      'SELECT event_id,owner_id,generation,gate,prepared_revision,authorized_revision,open_evidence FROM app.event_sale';
+      'SELECT event_id,owner_id,generation,gate,prepared_revision,authorized_revision,open_evidence,config_revision FROM app.event_sale';
     let configuredReply, commandResult;
     try {
       await read(

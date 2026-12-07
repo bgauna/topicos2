@@ -18,6 +18,7 @@ function view({ event, intent }, current = null) {
     catalog: { state: event.state, revision: event.revision },
     preparation: intent.results.preparation ?? null,
     opening: intent.results.opening ?? null,
+    ...(intent.results.closing ? { closing: intent.results.closing } : {}),
     current,
   };
 }
@@ -45,7 +46,9 @@ export function publicationWorkflow(store, call) {
   }
   async function attempt(intent) {
     const budget = createBudget();
-    const phase = intent.results.step === 'PREPARING' ? 'PREPARE' : 'OPEN';
+    const phase = { PREPARING: 'PREPARE', CLOSING: 'CLOSE', PUBLISHED: 'OPEN' }[
+      intent.results.step
+    ];
     if (intent.results.step === 'PREPARED')
       return store.advance(intent, null, budget);
     const { commandId, command } = commandFor(intent, phase);

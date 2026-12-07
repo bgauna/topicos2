@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +8,8 @@ import { migrateVersions } from '@ticketera/contracts/postgres-migrations';
 import { startPostgres } from '../../identity/test/support/postgres.js';
 import { openTicketingDatabase } from '../src/database.js';
 import { migrateTicketing } from '../src/migrations.js';
+import { inInventoryUnit } from '../src/unit.js';
+import { createBudget } from '@ticketera/contracts/budget';
 
 let stack, migrator, runtime, first;
 const id = randomUUID;
@@ -40,6 +43,133 @@ afterAll(async () => {
   }
 });
 
+it('G14 reintenta la unidad completa después de un 40P01 real y revierte la escritura intermedia', async () => {
+  const grant = spawnSync(
+    'docker',
+    [
+      'exec',
+      stack.name,
+      'psql',
+      '-X',
+      '-U',
+      'core_admin',
+      '-d',
+      'ticketing_db',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      'GRANT SET ON PARAMETER deadlock_timeout TO ticketing_migrator',
+    ],
+    { encoding: 'utf8' },
+  );
+  expect(grant.status).toBe(0);
+  const original = 'deadlock-original';
+  await query('INSERT INTO app.g02_pilot(marker) VALUES ($1)', [original]);
+  const key = [81415071, 81415072];
+  const rival = await migrator.transaction();
+  const locked = Promise.withResolvers();
+  const failures = [];
+  let attempts = 0;
+  const unit = {
+    query: migrator.query.bind(migrator),
+    transaction: (options, work) =>
+      migrator
+        .transaction(options, async (transaction) => {
+          await migrator.query("SET LOCAL deadlock_timeout='75ms'", {
+            transaction,
+          });
+          return work(transaction);
+        })
+        .catch((error) => {
+          failures.push(error.original?.code);
+          throw error;
+        }),
+  };
+  const lock = (value, transaction) =>
+    migrator.query('SELECT pg_advisory_xact_lock($1)', {
+      bind: [value],
+      transaction,
+    });
+  await lock(key[1], rival);
+  const operation = inInventoryUnit(
+    unit,
+    createBudget(),
+    undefined,
+    async (sql) => {
+      attempts++;
+      await sql('SELECT pg_advisory_xact_lock($1)', [key[0]]);
+      await sql('UPDATE app.g02_pilot SET marker=$2 WHERE marker=$1', [
+        original,
+        'deadlock-attempt-' + attempts,
+      ]);
+      locked.resolve();
+      await sql('SELECT pg_advisory_xact_lock($1)', [key[1]]);
+    },
+  );
+  try {
+    await locked.promise;
+    await lock(key[0], rival);
+    const [rows] = await migrator.query(
+      "SELECT marker FROM app.g02_pilot WHERE marker LIKE 'deadlock-%'",
+      { transaction: rival },
+    );
+    expect(rows).toEqual([{ marker: original }]);
+    await rival.commit();
+    await operation;
+    expect(failures).toEqual(['40P01']);
+    expect(attempts).toBe(2);
+    expect(
+      await query(
+        "SELECT marker FROM app.g02_pilot WHERE marker LIKE 'deadlock-%'",
+      ),
+    ).toEqual([{ marker: 'deadlock-attempt-2' }]);
+  } finally {
+    if (!rival.finished) await rival.rollback();
+    await operation.catch(() => {});
+  }
+});
+
+it('G14 trata un 40001 real de una transacción de prueba aislada', async () => {
+  const initial = 'serialization-original';
+  await query('INSERT INTO app.g02_pilot(marker) VALUES($1)', [initial]);
+  const failures = [];
+  let attempts = 0;
+  const unit = {
+    query: migrator.query.bind(migrator),
+    transaction: (options, work) => {
+      expect(options.isolationLevel).toBe('READ COMMITTED');
+      return migrator
+        .transaction({ ...options, isolationLevel: 'REPEATABLE READ' }, work)
+        .catch((error) => {
+          failures.push(error.original?.code);
+          throw error;
+        });
+    },
+  };
+  await inInventoryUnit(unit, createBudget(), undefined, async (sql) => {
+    attempts++;
+    const [row] = await sql(
+      "SELECT id,marker FROM app.g02_pilot WHERE marker LIKE 'serialization-%'",
+    );
+    if (attempts === 1)
+      await query('UPDATE app.g02_pilot SET marker=$2 WHERE id=$1', [
+        row.id,
+        'serialization-rival',
+      ]);
+    return sql('UPDATE app.g02_pilot SET marker=$2 WHERE id=$1 RETURNING id', [
+      row.id,
+      'serialization-committed',
+    ]);
+  });
+  expect(failures).toEqual(['40001']);
+  expect(attempts).toBe(2);
+  expect(
+    await query(
+      "SELECT marker FROM app.g02_pilot WHERE marker LIKE 'serialization-%'",
+    ),
+  ).toEqual([{ marker: 'serialization-committed' }]);
+});
+
 it('preserva piloto y comprueba aplicación única, rollback DDL e historial y reejecución', async () => {
   expect(first).toEqual([
     { name: '001-create-g02-pilot.sql', applied: false },
@@ -47,6 +177,8 @@ it('preserva piloto y comprueba aplicación única, rollback DDL e historial y r
     { name: '003-coordinate-sale.sql', applied: true },
     { name: '004-reservation-runtime.sql', applied: true },
     { name: '005-purchase-runtime.sql', applied: true },
+    { name: '006-outbox-delivery.sql', applied: true },
+    { name: '007-close-sale.sql', applied: true },
   ]);
   expect(await migrateTicketing(migrator)).toEqual(
     first.map((item) => ({ ...item, applied: false })),

@@ -19,6 +19,12 @@ import {
 import { publicationRoutes } from './publication-routes.js';
 import { catalogOperations } from '@ticketera/contracts/catalog';
 import {
+  adminAcl,
+  adminCatalogStatus,
+  adminEvents,
+  adminRoute,
+} from '@ticketera/contracts/admin';
+import {
   catalogSale,
   publicDetail,
   publicList,
@@ -54,6 +60,7 @@ export function createApp({
       },
     ]),
   );
+  Object.assign(acl, adminAcl('catalog', [adminEvents, adminCatalogStatus]));
   acl[inventoryAuthorityOperation.name] = {
     method: inventoryAuthorityOperation.method,
     receiver: 'catalog',
@@ -98,6 +105,14 @@ export function createApp({
     config.clients,
     acl,
   );
+  const admin = (operation, read) =>
+    adminRoute(
+      operation,
+      authenticateService,
+      async (token, { trace, budget }) =>
+        fresh(await verify(token), { trace, budget }),
+      read,
+    );
   const handlers = {
     'catalog.event.create': (input, actor, trace, budget) =>
       events.create(actor, input.body, trace, budget),
@@ -135,6 +150,10 @@ export function createApp({
     clock,
     routes: [
       livenessRoute,
+      admin(adminEvents, ({ input: { query }, actor, budget }) =>
+        events.adminList(query, actor, budget),
+      ),
+      admin(adminCatalogStatus, ({ budget }) => events.diagnostics(budget)),
       ...routes,
       ...queries.map(([operation, , read]) => ({
         ...operation,

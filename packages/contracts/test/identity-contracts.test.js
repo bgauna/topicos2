@@ -50,7 +50,19 @@ const mappings = [
 
 describe('OpenAPI de Identity', () => {
   it('expone solo las operaciones de Identity y protege los contratos internos y de Admin', () => {
-    expect(Object.keys(document.paths)).toEqual(mappings.map(([path]) => path));
+    const adminReads = [
+      '/api/v1/admin/users',
+      '/api/v1/admin/users/{id}',
+      '/internal/v1/admin/diagnostics',
+    ];
+    expect(Object.keys(document.paths)).toEqual([
+      ...mappings.map(([path]) => path),
+      ...adminReads,
+    ]);
+    for (const path of adminReads)
+      expect(document.paths[path].get.security).toEqual([
+        { UserJwt: [], ServiceId: [], ServiceToken: [] },
+      ]);
     expect(document.paths[mappings[2][0]].patch.security).toEqual([
       { UserJwt: [], ServiceId: [], ServiceToken: [] },
     ]);

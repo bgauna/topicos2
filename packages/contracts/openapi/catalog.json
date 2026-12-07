@@ -1313,8 +1313,8 @@
     "/api/v1/owner/events/{id}/operations/{operationId}": {
       "put": {
         "operationId": "catalog_publication_put",
-        "summary": "Iniciar o recuperar PUBLISH",
-        "description": "Permiso catalog:publication:write.",
+        "summary": "Iniciar o recuperar una operación de venta",
+        "description": "Publicación, cierre temporal, finalización, cancelación, reapertura y cambio crítico. Identidad estable por operación. El 202 admite consulta posterior. Un rechazo durable por ventas confirmadas conserva estado, puerta y compromisos.",
         "security": [
           {
             "UserJwt": [],
@@ -1546,6 +1546,13 @@
                       "message": "La identidad de operación ya está en uso.",
                       "requestId": "8bb76421-7b6e-4d0f-9411-5ea00cc631a1"
                     }
+                  },
+                  "EVENT_HAS_CONFIRMED_SALES": {
+                    "value": {
+                      "code": "EVENT_HAS_CONFIRMED_SALES",
+                      "message": "El evento tiene ventas confirmadas.",
+                      "requestId": "ff2b1867-1079-4946-a253-5c4e92b1f85b"
+                    }
                   }
                 }
               }
@@ -1674,7 +1681,7 @@
       },
       "get": {
         "operationId": "catalog_publication_get",
-        "summary": "Consultar el resultado durable de PUBLISH",
+        "summary": "Consultar el estado durable de la operación",
         "description": "Permiso catalog:publication:read.",
         "security": [
           {
@@ -3397,6 +3404,270 @@
           }
         }
       }
+    },
+    "/api/v1/admin/events": {
+      "get": {
+        "operationId": "catalog_admin_events",
+        "summary": "Eventos y titularidad",
+        "description": "Requiere cuenta habilitada y rol ADMIN vigente. Permiso de servicio: catalog:admin:events.",
+        "security": [
+          {
+            "UserJwt": [],
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "25",
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]?|100)$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 320
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta autorizada",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Correlation-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "owner_id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "starts_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "DRAFT",
+                              "PUBLISHED",
+                              "CANCELLED",
+                              "FINISHED"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "owner_id",
+                          "title",
+                          "starts_at",
+                          "state"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 320
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["items", "next_cursor"],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "items": [],
+                  "next_cursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminReadForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "500": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AdminReadError"
+          }
+        }
+      }
+    },
+    "/internal/v1/admin/diagnostics": {
+      "get": {
+        "operationId": "catalog_admin_diagnostics",
+        "summary": "Diagnóstico operativo propietario",
+        "description": "Requiere cuenta habilitada y rol ADMIN vigente. Permiso de servicio: catalog:admin:diagnostics.",
+        "security": [
+          {
+            "UserJwt": [],
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta autorizada",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Correlation-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "outbox": {
+                      "type": "object",
+                      "properties": {
+                        "pending": {
+                          "type": "string",
+                          "pattern": "^\\d+$"
+                        },
+                        "oldest_seconds": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["pending", "oldest_seconds"],
+                      "additionalProperties": false
+                    },
+                    "intents": {
+                      "type": "object",
+                      "properties": {
+                        "pending": {
+                          "type": "string",
+                          "pattern": "^\\d+$"
+                        },
+                        "oldest_seconds": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["pending", "oldest_seconds"],
+                      "additionalProperties": false
+                    },
+                    "retrying_intents": {
+                      "type": "string",
+                      "pattern": "^\\d+$"
+                    }
+                  },
+                  "required": ["outbox", "intents", "retrying_intents"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminReadForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "500": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AdminReadError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3772,6 +4043,7 @@
             "enum": [
               "PREPARING",
               "PREPARED",
+              "CLOSING",
               "PUBLISHED",
               "COMPLETED",
               "REJECTED"
@@ -3825,7 +4097,7 @@
                   },
                   "phase": {
                     "type": "string",
-                    "enum": ["PREPARE", "OPEN"]
+                    "enum": ["PREPARE", "OPEN", "CLOSE"]
                   },
                   "outcome": {
                     "type": "string",
@@ -3841,6 +4113,10 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "rejection_code": {
+                    "type": "string",
+                    "const": "EVENT_HAS_CONFIRMED_SALES"
                   }
                 },
                 "required": [
@@ -3892,7 +4168,7 @@
                   },
                   "phase": {
                     "type": "string",
-                    "enum": ["PREPARE", "OPEN"]
+                    "enum": ["PREPARE", "OPEN", "CLOSE"]
                   },
                   "outcome": {
                     "type": "string",
@@ -3908,6 +4184,81 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "rejection_code": {
+                    "type": "string",
+                    "const": "EVENT_HAS_CONFIRMED_SALES"
+                  }
+                },
+                "required": [
+                  "command_id",
+                  "event_id",
+                  "operation_id",
+                  "generation",
+                  "revision",
+                  "phase",
+                  "outcome",
+                  "structure_digest"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closing": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "command_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "event_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "operation_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "generation": {
+                    "type": "string",
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+                  },
+                  "revision": {
+                    "type": "string",
+                    "maxLength": 19,
+                    "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+                  },
+                  "phase": {
+                    "type": "string",
+                    "enum": ["PREPARE", "OPEN", "CLOSE"]
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "enum": ["APPLIED", "REJECTED"]
+                  },
+                  "structure_digest": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "rejection_code": {
+                    "type": "string",
+                    "const": "EVENT_HAS_CONFIRMED_SALES"
                   }
                 },
                 "required": [
@@ -4007,25 +4358,164 @@
         "additionalProperties": false
       },
       "PublicationInput": {
-        "type": "object",
-        "properties": {
-          "operation": {
-            "type": "string",
-            "const": "PUBLISH"
-          },
-          "expected_revision": {
-            "type": "string",
-            "maxLength": 19,
-            "pattern": "^[1-9][0-9]*(?![\\s\\S])"
-          },
-          "payload": {
+        "oneOf": [
+          {
             "type": "object",
-            "properties": {},
+            "properties": {
+              "operation": {
+                "type": "string",
+                "enum": [
+                  "PUBLISH",
+                  "TEMPORARY_CLOSE",
+                  "FINISH",
+                  "CANCEL",
+                  "REOPEN"
+                ]
+              },
+              "expected_revision": {
+                "type": "string",
+                "maxLength": 19,
+                "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+              },
+              "payload": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            "required": ["operation", "expected_revision", "payload"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "operation": {
+                "type": "string",
+                "const": "CRITICAL_INVENTORY_CHANGE"
+              },
+              "expected_revision": {
+                "type": "string",
+                "maxLength": 19,
+                "pattern": "^[1-9][0-9]*(?![\\s\\S])"
+              },
+              "payload": {
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "string",
+                    "maxLength": 19,
+                    "pattern": "^(0|[1-9][0-9]*)(?![\\s\\S])"
+                  },
+                  "zones": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "zone_code": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                "price": {
+                                  "type": "string",
+                                  "maxLength": 20,
+                                  "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}(?![\\s\\S])"
+                                },
+                                "mode": {
+                                  "type": "string",
+                                  "const": "GENERAL"
+                                },
+                                "capacity": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 2147483647
+                                }
+                              },
+                              "required": [
+                                "zone_code",
+                                "price",
+                                "mode",
+                                "capacity"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "zone_code": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                "price": {
+                                  "type": "string",
+                                  "maxLength": 20,
+                                  "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}(?![\\s\\S])"
+                                },
+                                "mode": {
+                                  "type": "string",
+                                  "const": "NUMBERED"
+                                },
+                                "seats": {
+                                  "maxItems": 80,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "seat_code": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64
+                                      },
+                                      "enabled": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": ["seat_code", "enabled"],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": ["zone_code", "price", "mode"],
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "zone_code": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "price": {
+                              "type": "string",
+                              "maxLength": 20,
+                              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}(?![\\s\\S])"
+                            }
+                          },
+                          "required": ["zone_code", "price"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": ["expected_revision", "zones"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["operation", "expected_revision", "payload"],
             "additionalProperties": false
           }
-        },
-        "required": ["operation", "expected_revision", "payload"],
-        "additionalProperties": false
+        ]
       },
       "CoordinationError": {
         "type": "object",
@@ -4048,7 +4538,8 @@
               "RESULT_UNKNOWN",
               "OPERATION_CONFLICT",
               "CRITICAL_CHANGE_REQUIRES_OPERATION",
-              "SERVICE_FORBIDDEN"
+              "SERVICE_FORBIDDEN",
+              "EVENT_HAS_CONFIRMED_SALES"
             ]
           },
           "message": {
@@ -4092,7 +4583,14 @@
               },
               "operation": {
                 "type": "string",
-                "const": "PUBLISH"
+                "enum": [
+                  "PUBLISH",
+                  "TEMPORARY_CLOSE",
+                  "FINISH",
+                  "CANCEL",
+                  "CRITICAL_INVENTORY_CHANGE",
+                  "REOPEN"
+                ]
               },
               "generation": {
                 "type": "string",
@@ -4101,7 +4599,7 @@
               },
               "phase": {
                 "type": "string",
-                "enum": ["PREPARE", "OPEN"]
+                "enum": ["PREPARE", "OPEN", "CLOSE"]
               },
               "revision": {
                 "type": "string",
@@ -4202,6 +4700,119 @@
                 "type": "null"
               }
             ]
+          },
+          "change": {
+            "type": "object",
+            "properties": {
+              "expected_revision": {
+                "type": "string",
+                "maxLength": 19,
+                "pattern": "^(0|[1-9][0-9]*)(?![\\s\\S])"
+              },
+              "zones": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "zone_code": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "price": {
+                              "type": "string",
+                              "maxLength": 20,
+                              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}(?![\\s\\S])"
+                            },
+                            "mode": {
+                              "type": "string",
+                              "const": "GENERAL"
+                            },
+                            "capacity": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 2147483647
+                            }
+                          },
+                          "required": [
+                            "zone_code",
+                            "price",
+                            "mode",
+                            "capacity"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "zone_code": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "price": {
+                              "type": "string",
+                              "maxLength": 20,
+                              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}(?![\\s\\S])"
+                            },
+                            "mode": {
+                              "type": "string",
+                              "const": "NUMBERED"
+                            },
+                            "seats": {
+                              "maxItems": 80,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "seat_code": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  "enabled": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": ["seat_code", "enabled"],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": ["zone_code", "price", "mode"],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "zone_code": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "price": {
+                          "type": "string",
+                          "maxLength": 20,
+                          "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}(?![\\s\\S])"
+                        }
+                      },
+                      "required": ["zone_code", "price"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": ["expected_revision", "zones"],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -4216,6 +4827,63 @@
           "publication"
         ],
         "additionalProperties": false
+      }
+    },
+    "responses": {
+      "AdminReadError": {
+        "description": "Solicitud rechazada o dependencia indisponible",
+        "headers": {
+          "X-Request-ID": {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "X-Correlation-ID": {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AdminReadForbidden": {
+        "description": "Solicitud rechazada o dependencia indisponible",
+        "headers": {
+          "X-Request-ID": {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "X-Correlation-ID": {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "$ref": "./identity.json#/components/schemas/ServiceForbidden"
+                }
+              ]
+            }
+          }
+        }
       }
     }
   }

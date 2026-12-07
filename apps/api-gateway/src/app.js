@@ -12,8 +12,19 @@ import {
   routePath,
 } from '@ticketera/contracts/publication';
 import { gatewayRoutes } from './routes.js';
+import { documentationRoutes } from './documentation.js';
 import { inventoryOperation } from '@ticketera/contracts/inventory';
 import { catalogOperations } from '@ticketera/contracts/catalog';
+import {
+  adminCatalogStatus,
+  adminEvents,
+  adminIdentityStatus,
+  adminOperations,
+  adminSales,
+  adminTicketingStatus,
+  adminUser,
+  adminUsers,
+} from '@ticketera/contracts/admin';
 import {
   availability,
   catalogSale,
@@ -73,8 +84,54 @@ export function createApp({ config, destination, clock, now } = {}) {
     },
   });
   const routes = gatewayRoutes.map((operation) => define(operation, call));
+  routes.push(define(adminUsers, call), define(adminUser, call), {
+    ...adminOperations,
+    budget: true,
+    async authenticate(request) {
+      const token = userBearer(request);
+      await verify(token);
+      return token;
+    },
+    // eslint-disable-next-line no-unused-vars -- El diagnóstico no recibe filtros.
+    async handle(_input, trace, token, budget) {
+      const request = (target, operation) =>
+        target(operation, {
+          path: operation.path,
+          token,
+          budget,
+          retry: false,
+          correlationId: trace.correlationId,
+        });
+      const identity = await request(call, adminIdentityStatus);
+      async function optional(target, operation) {
+        if (!target) return null;
+        try {
+          return await request(target, operation);
+        } catch (error) {
+          if (
+            !(error instanceof HttpError) ||
+            !['DEPENDENCY_UNAVAILABLE', 'INTERNAL_ERROR'].includes(error.code)
+          )
+            throw error;
+          return null;
+        }
+      }
+      const [catalogView, ticketingView] = await Promise.all([
+        optional(catalog, adminCatalogStatus),
+        optional(ticketing, adminTicketingStatus),
+      ]);
+      const body = adminOperations.output.parse({
+        status: catalogView && ticketingView ? 'COMPLETE' : 'PARTIAL',
+        identity,
+        catalog: catalogView,
+        ticketing: ticketingView,
+      });
+      return { status: 200, body };
+    },
+  });
   if (catalog)
     routes.push(
+      define(adminEvents, catalog),
       ...[...catalogOperations, publicationPut, publicationGet].map(
         (operation) => define({ ...operation, protected: true }, catalog),
       ),
@@ -122,6 +179,7 @@ export function createApp({ config, destination, clock, now } = {}) {
     });
   if (ticketing)
     routes.push(
+      define(adminSales, ticketing),
       define({ ...inventoryOperation, protected: true }, ticketing),
       define(inventoryRead, ticketing),
       ...customerSales.map((operation) => define(operation, ticketing)),
@@ -130,6 +188,6 @@ export function createApp({ config, destination, clock, now } = {}) {
     service: 'api-gateway',
     destination,
     clock,
-    routes: [livenessRoute, ...routes],
+    routes: [livenessRoute, ...routes, ...documentationRoutes],
   });
 }

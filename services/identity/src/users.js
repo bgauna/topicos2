@@ -3,6 +3,7 @@ import { clearTimeout, setTimeout } from 'node:timers';
 import { DataTypes } from 'sequelize';
 import { createBudget, limits } from '@ticketera/contracts/budget';
 import { HttpError } from '@ticketera/contracts/http';
+import { adminAnchor, adminPage } from '@ticketera/contracts/admin';
 
 async function bounded(connection, budget, work, write = false) {
   const requestBudget = budget ?? createBudget();
@@ -83,6 +84,16 @@ export function createUsers(connection) {
 
   const privileges = ['id', 'role', 'enabled', 'authVersion'];
   return {
+    adminList: ({ limit, cursor }, actor, budget) =>
+      bounded(connection, budget, async (next) => {
+        const scope = ['users', actor.id];
+        const anchor = adminAnchor(cursor, ...scope);
+        const [rows] = await connection.query(
+          'SELECT id,role,enabled FROM app.users WHERE ($1::uuid IS NULL OR (created_at,id)>(SELECT created_at,id FROM app.users WHERE id=$1)) ORDER BY created_at,id LIMIT $2',
+          { ...(await next()), bind: [anchor, Number(limit) + 1] },
+        );
+        return adminPage(rows, Number(limit), ...scope);
+      }),
     authenticate: () => User.findOne({ attributes: ['id'] }),
     byEmail: (email, budget) =>
       bounded(connection, budget, async (next) =>

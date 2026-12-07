@@ -1099,6 +1099,285 @@
           }
         }
       }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "operationId": "identity_admin_users",
+        "summary": "Usuarios y roles",
+        "description": "Requiere cuenta habilitada y rol ADMIN vigente. Permiso de servicio: identity:admin:users.",
+        "security": [
+          {
+            "UserJwt": [],
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "25",
+              "type": "string",
+              "pattern": "^(?:[1-9][0-9]?|100)$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 320
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta autorizada",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Correlation-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": ["CLIENT", "EVENT_OWNER", "ADMIN"]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": ["id", "role", "enabled"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 320
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["items", "next_cursor"],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "items": [],
+                  "next_cursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminReadForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "500": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AdminReadError"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "get": {
+        "operationId": "identity_admin_user",
+        "summary": "Cuenta y rol",
+        "description": "Requiere cuenta habilitada y rol ADMIN vigente. Permiso de servicio: identity:admin:user.",
+        "security": [
+          {
+            "UserJwt": [],
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta autorizada",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Correlation-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": ["CLIENT", "EVENT_OWNER", "ADMIN"]
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "role", "enabled"],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "id": "ff2b1867-1079-4946-a253-5c4e92b1f85b",
+                  "role": "ADMIN",
+                  "enabled": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminReadForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "500": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AdminReadError"
+          }
+        }
+      }
+    },
+    "/internal/v1/admin/diagnostics": {
+      "get": {
+        "operationId": "identity_admin_diagnostics",
+        "summary": "Diagnóstico operativo propietario",
+        "description": "Requiere cuenta habilitada y rol ADMIN vigente. Permiso de servicio: identity:admin:diagnostics.",
+        "security": [
+          {
+            "UserJwt": [],
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta autorizada",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Correlation-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "available": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": ["available"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminReadForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "500": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AdminReadError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1288,6 +1567,63 @@
         },
         "required": ["code", "message", "requestId"],
         "additionalProperties": false
+      }
+    },
+    "responses": {
+      "AdminReadError": {
+        "description": "Solicitud rechazada o dependencia indisponible",
+        "headers": {
+          "X-Request-ID": {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "X-Correlation-ID": {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "AdminReadForbidden": {
+        "description": "Solicitud rechazada o dependencia indisponible",
+        "headers": {
+          "X-Request-ID": {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "X-Correlation-ID": {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Error"
+                },
+                {
+                  "$ref": "./identity.json#/components/schemas/ServiceForbidden"
+                }
+              ]
+            }
+          }
+        }
       }
     }
   }

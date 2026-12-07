@@ -1,14 +1,24 @@
 import { createServiceAuthentication } from '@ticketera/contracts/trust';
+import {
+  adminAcl,
+  adminIdentityStatus,
+  adminUser,
+  adminUsers,
+} from '@ticketera/contracts/admin';
 
 export const identityPermissions = [
   'identity:authorization:read',
   'identity:register',
   'identity:login',
   'identity:promote',
+  ...[adminUsers, adminUser, adminIdentityStatus].map(
+    ({ permission }) => permission,
+  ),
 ];
 
 export function identityAuthentication(clients) {
   return createServiceAuthentication('identity', clients, {
+    ...adminAcl('identity', [adminUsers, adminUser, adminIdentityStatus]),
     'identity.register': {
       receiver: 'identity',
       method: 'POST',

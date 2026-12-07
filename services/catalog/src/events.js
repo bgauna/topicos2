@@ -6,6 +6,7 @@ import { HttpError } from '@ticketera/contracts/http';
 import { catalogEventRevised, eventSchema } from '@ticketera/contracts/catalog';
 import { userIdSchema } from '@ticketera/contracts/identity';
 import { inCatalogUnit } from './unit.js';
+import { adminAnchor, adminPage } from '@ticketera/contracts/admin';
 
 const columns =
   'id, owner_id, title, description, category, organizer, venue, starts_at, display_tz, state, revision';
@@ -130,6 +131,32 @@ export async function appendFact(query, event, action, trace) {
 
 export function catalogEvents(connection) {
   return {
+    adminList({ limit, cursor, owner_id }, actor, budget) {
+      const scope = ['events', actor.id, owner_id ?? null];
+      const anchor = adminAnchor(cursor, ...scope);
+      return inCatalogUnit(connection, budget, false, async (query) => {
+        const rows = await query(
+          'SELECT id,owner_id,title,starts_at,state FROM app.event WHERE ($1::uuid IS NULL OR owner_id=$1) AND ($2::uuid IS NULL OR (starts_at,id)>(SELECT starts_at,id FROM app.event WHERE id=$2 AND ($1::uuid IS NULL OR owner_id=$1))) ORDER BY starts_at,id LIMIT $3',
+          [owner_id ?? null, anchor, Number(limit) + 1],
+        );
+        return adminPage(rows.map(dates), Number(limit), ...scope);
+      });
+    },
+    diagnostics(budget) {
+      return inCatalogUnit(connection, budget, false, async (query) => {
+        const [outbox] = await query(
+          "SELECT count(*)::text AS pending, GREATEST(0,extract(epoch FROM clock_timestamp()-min(occurred_at)))::float8 AS oldest_seconds FROM app.outbox WHERE state<>'SENT' HAVING count(*)>0",
+        );
+        const [{ pending, oldest_seconds, retrying_intents }] = await query(
+          "SELECT count(*)::text AS pending, CASE WHEN count(*)>0 THEN GREATEST(0,extract(epoch FROM clock_timestamp()-min(authorized_at)))::float8 END AS oldest_seconds, count(*) FILTER (WHERE last_error IS NOT NULL)::text AS retrying_intents FROM app.event_intent WHERE phase='ACTIVE'",
+        );
+        return {
+          outbox: outbox ?? { pending: '0', oldest_seconds: null },
+          intents: { pending, oldest_seconds },
+          retrying_intents,
+        };
+      });
+    },
     create(actor, input, trace, budget) {
       return inCatalogUnit(connection, budget, true, async (query) => {
         const [row] = await query(
@@ -163,7 +190,7 @@ export function catalogEvents(connection) {
         )
           return current;
         const [active] = await query(
-          "SELECT operation_id FROM app.event_intent WHERE event_id=$1 AND phase='ACTIVE' AND operation='PUBLISH'",
+          "SELECT operation_id FROM app.event_intent WHERE event_id=$1 AND phase='ACTIVE'",
           [id],
         );
         if (active) throw new HttpError('CONFLICT');

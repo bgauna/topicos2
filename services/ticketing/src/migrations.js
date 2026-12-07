@@ -33,5 +33,16 @@ export function migrateTicketing(connection) {
         import.meta.url,
       ),
     ],
+    [
+      '006-outbox-delivery.sql',
+      new URL(
+        '../business-migrations/006-outbox-delivery.sql',
+        import.meta.url,
+      ),
+    ],
+    [
+      '007-close-sale.sql',
+      new URL('../business-migrations/007-close-sale.sql', import.meta.url),
+    ],
   ]);
 }

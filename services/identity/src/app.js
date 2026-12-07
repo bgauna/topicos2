@@ -11,6 +11,12 @@ import {
 } from '@ticketera/contracts/identity';
 import { userBearer } from '@ticketera/contracts/trust';
 import { identityAuthentication } from './service-auth.js';
+import {
+  adminIdentityStatus,
+  adminRoute,
+  adminUser,
+  adminUsers,
+} from '@ticketera/contracts/admin';
 
 export function createApp({
   operations,
@@ -32,7 +38,21 @@ export function createApp({
   ];
   if (operations) {
     const authenticateService = identityAuthentication(clients);
+    const admin = (operation, read) =>
+      adminRoute(
+        operation,
+        authenticateService,
+        (token, { budget }) => operations.authenticate(token, budget),
+        read,
+      );
     routes.push(
+      admin(adminUsers, ({ input: { query }, actor, budget }) =>
+        operations.adminList(query, actor, budget),
+      ),
+      admin(adminUser, ({ input: { params }, budget }) =>
+        operations.adminUser(params.id, budget),
+      ),
+      admin(adminIdentityStatus, () => ({ available: true })),
       {
         method: 'post',
         path: identityPaths.register,

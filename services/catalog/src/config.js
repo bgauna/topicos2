@@ -1,5 +1,6 @@
 import { env } from 'node:process';
 import { z } from 'zod';
+import { publisherSettings } from '@ticketera/messaging';
 import { internalOrigin } from '@ticketera/contracts/transport';
 import {
   serviceIdSchema,
@@ -24,6 +25,8 @@ export const catalogPermissions = [
   'catalog:public:list',
   'catalog:public:detail',
   'catalog:sale:read',
+  'catalog:admin:events',
+  'catalog:admin:diagnostics',
 ];
 
 function checked(read) {
@@ -49,6 +52,11 @@ export function catalogSettings(vars = env) {
   return checked(() => ({
     port: port.parse(vars.PORT ?? '3002'),
     database: databaseSettings(true, vars),
+    outbox: publisherSettings(
+      'catalog_publisher',
+      vars.CATALOG_NATS_URL,
+      vars.CATALOG_NATS_PASSWORD,
+    ),
     identity: {
       origin: internalOrigin(vars.CATALOG_IDENTITY_ORIGIN).origin,
       credential: {

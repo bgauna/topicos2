@@ -12,7 +12,8 @@
     "services/identity",
     "services/catalog",
     "services/ticketing",
-    "packages/contracts"
+    "packages/contracts",
+    "packages/messaging"
   ],
   "scripts": {
     "lint": "eslint .",

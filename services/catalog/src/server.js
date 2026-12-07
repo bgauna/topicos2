@@ -6,10 +6,12 @@ import { createInternalClient } from '@ticketera/contracts/transport';
 import { publicationStore } from './publication-store.js';
 import { publicationWorkflow } from './publication-workflow.js';
 import { catalogEvents } from './events.js';
+import { catalogOutbox } from './outbox.js';
 
-let connection, stop;
+let connection, stop, stopOutbox;
 async function fail() {
   stop?.();
+  await stopOutbox?.();
   await connection?.close();
   process.stderr.write(
     'Catalog no pudo iniciar. Compruebe la configuración y las migraciones.\n',
@@ -31,7 +33,13 @@ try {
     publication,
   });
   stop = publication?.start();
-  app.listen(config.port, '127.0.0.1').once('error', fail);
+  const server = app.listen(config.port, '127.0.0.1').once('error', fail);
+  if (config.outbox) {
+    server.once('listening', () => {
+      stopOutbox = catalogOutbox(connection, config.outbox).start();
+      server.once('close', stopOutbox);
+    });
+  }
 } catch {
   await fail();
 }

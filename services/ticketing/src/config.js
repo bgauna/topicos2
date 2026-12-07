@@ -1,5 +1,6 @@
 import { env } from 'node:process';
 import { z } from 'zod';
+import { publisherSettings } from '@ticketera/messaging';
 import { internalOrigin } from '@ticketera/contracts/transport';
 import {
   serviceIdSchema,
@@ -33,6 +34,8 @@ export const ticketingPermissions = [
   'ticketing:command:write',
   'ticketing:command:read',
   'ticketing:sale:read',
+  'ticketing:admin:sales',
+  'ticketing:admin:diagnostics',
 ];
 
 function checked(read) {
@@ -75,6 +78,11 @@ export function ticketingSettings(vars = env) {
       2147483647,
     ),
     database: databaseSettings(true, vars),
+    outbox: publisherSettings(
+      'ticketing_publisher',
+      vars.TICKETING_NATS_URL,
+      vars.TICKETING_NATS_PASSWORD,
+    ),
     identity: {
       origin: internalOrigin(vars.TICKETING_IDENTITY_ORIGIN).origin,
       credential: {
