@@ -1998,6 +1998,165 @@ it('G12 recupera intentos, confirma una sola compra, conserva precio e historial
   ).toEqual(fact);
 }, 65000);
 
+it('G12 emite compras GENERAL grandes por lotes acotados sin perder ordinales ni duplicar tickets', async () => {
+  const id = await sellable([zone('A', 3000), zone('B', 30)]);
+  const buyer = await register('bounded-sale-buyer', false);
+  const { zones } = await snapshot(id);
+  const held = (
+    await reserveAt(
+      id,
+      [
+        quoteLine(
+          zones.find((item) => item.zone_code === 'A'),
+          2049,
+        ),
+        quoteLine(
+          zones.find((item) => item.zone_code === 'B'),
+          17,
+        ),
+      ],
+      buyer.jwt,
+    ).expect(201)
+  ).body;
+  await read(`CREATE FUNCTION app.check_ticket_batch() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF (SELECT count(*) FROM issued) > 512 THEN RAISE EXCEPTION 'fixture: lote excesivo'; END IF;
+      RETURN NULL;
+    END $$`);
+  await read(
+    'CREATE TRIGGER check_ticket_batch AFTER INSERT ON app.ticket REFERENCING NEW TABLE AS issued FOR EACH STATEMENT EXECUTE FUNCTION app.check_ticket_batch()',
+  );
+  try {
+    const key = randomUUID();
+    const input = pay();
+    const purchase = (
+      await confirmAt(held.id, key, input, buyer.jwt).expect(201)
+    ).body;
+    expect(purchase.ticket_count).toBe('2066');
+    const ordinalRanges = await read(
+      'SELECT l.quantity,count(t.id)::int AS issued,min(t.unit_ordinal) AS first,max(t.unit_ordinal) AS last FROM app.purchase_line l JOIN app.ticket t ON t.purchase_line_id=l.id WHERE l.purchase_id=$1 GROUP BY l.id,l.quantity ORDER BY l.quantity',
+      [purchase.id],
+    );
+    expect(ordinalRanges).toEqual([
+      { quantity: 17, issued: 17, first: 1, last: 17 },
+      { quantity: 2049, issued: 2049, first: 1, last: 2049 },
+    ]);
+    expect(
+      (await confirmAt(held.id, key, input, buyer.jwt).expect(201)).body,
+    ).toEqual(purchase);
+    expect(
+      await read(
+        'SELECT count(*)::int AS amount FROM app.outbox WHERE aggregate_id=$1',
+        [purchase.id],
+      ),
+    ).toEqual([{ amount: 1 }]);
+  } finally {
+    await read('DROP TRIGGER check_ticket_batch ON app.ticket');
+    await read('DROP FUNCTION app.check_ticket_batch()');
+  }
+});
+
+it('G12 revierte una compra GENERAL al agotar el presupuesto de PostgreSQL tras insertar lotes parciales', async () => {
+  const id = await sellable([zone('A', 2147483647)]);
+  const [general] = (await snapshot(id)).zones;
+  const held = (
+    await reserveAt(id, [quoteLine(general, 2147483647)]).expect(201)
+  ).body;
+  const before = await snapshot(id);
+  await read('CREATE SEQUENCE app.ticket_batch_probe');
+  await read(`CREATE FUNCTION app.delayed_ticket_batch() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF (SELECT count(*) FROM issued) > 512 THEN RAISE EXCEPTION 'fixture: lote excesivo'; END IF;
+      PERFORM nextval('app.ticket_batch_probe');
+      IF EXISTS (SELECT 1 FROM issued WHERE unit_ordinal > 512) THEN PERFORM pg_sleep(1.5); END IF;
+      RETURN NULL;
+    END $$`);
+  await read(
+    'GRANT USAGE ON SEQUENCE app.ticket_batch_probe TO ticketing_runtime',
+  );
+  await read(
+    'CREATE TRIGGER delayed_ticket_batch AFTER INSERT ON app.ticket REFERENCING NEW TABLE AS issued FOR EACH STATEMENT EXECUTE FUNCTION app.delayed_ticket_batch()',
+  );
+  const key = randomUUID();
+  const input = pay();
+  try {
+    const response = await confirmAt(held.id, key, input).expect(503);
+    expect(response.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+    expect(
+      await read(
+        'SELECT last_value::int AS batches FROM app.ticket_batch_probe',
+      ),
+    ).toEqual([{ batches: 2 }]);
+    expect(await snapshot(id)).toEqual(before);
+    expect(
+      await read('SELECT state FROM app.reservation WHERE id=$1', [held.id]),
+    ).toEqual([{ state: 'HELD' }]);
+    expect(
+      await read('SELECT id FROM app.payment_attempt WHERE reservation_id=$1', [
+        held.id,
+      ]),
+    ).toEqual([]);
+    expect(
+      await read('SELECT id FROM app.purchase WHERE reservation_id=$1', [
+        held.id,
+      ]),
+    ).toEqual([]);
+    expect(
+      await read(
+        'SELECT key FROM app.idempotency WHERE actor_id=$1 AND key=$2',
+        [client.id, key],
+      ),
+    ).toEqual([]);
+    expect(
+      await read(
+        'SELECT t.id FROM app.ticket t JOIN app.purchase_line l ON l.id=t.purchase_line_id WHERE l.reservation_id=$1',
+        [held.id],
+      ),
+    ).toEqual([]);
+    expect(
+      await read(
+        "SELECT event_id FROM app.outbox WHERE payload->>'event_id'=$1",
+        [id],
+      ),
+    ).toEqual([]);
+  } finally {
+    await read('DROP TRIGGER delayed_ticket_batch ON app.ticket');
+    await read('DROP FUNCTION app.delayed_ticket_batch()');
+    await read('DROP SEQUENCE app.ticket_batch_probe');
+  }
+  const natural = await internal(
+    auth(
+      ticketing.api.post(reservationPath(held.id) + '/confirmation'),
+      client.jwt,
+    ),
+    gt,
+  )
+    .set('Idempotency-Key', key)
+    .send(input)
+    .expect(503);
+  expect(natural.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+  expect(await snapshot(id)).toEqual(before);
+  expect(
+    await read('SELECT state FROM app.reservation WHERE id=$1', [held.id]),
+  ).toEqual([{ state: 'HELD' }]);
+  expect(
+    await read('SELECT key FROM app.idempotency WHERE actor_id=$1 AND key=$2', [
+      client.id,
+      key,
+    ]),
+  ).toEqual([]);
+  expect(
+    await read('SELECT id FROM app.payment_attempt WHERE reservation_id=$1', [
+      held.id,
+    ]),
+  ).toEqual([]);
+  expect(
+    await read('SELECT id FROM app.purchase WHERE reservation_id=$1', [
+      held.id,
+    ]),
+  ).toEqual([]);
+});
+
 it('G12 revierte antes del commit, recupera una respuesta perdida y aísla claves por actor y operación', async () => {
   const id = await sellable([zone('A', 6), zone('B', 3)]);
   const inventory = (await snapshot(id)).zones;

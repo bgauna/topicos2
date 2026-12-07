@@ -82,6 +82,34 @@ const completed = (query, scope, result) =>
 const rejected = () => ({ status: 422 });
 const approved = (body) => ({ status: 201, body });
 
+// Límite por sentencia, independiente de la cantidad de la compra.
+const ticketBatchSize = 512;
+
+async function emitTickets(query, lines, lineIds, instant) {
+  let batch = { ids: [], from: [], to: [] };
+  let remaining = ticketBatchSize;
+  const flush = async () => {
+    await query(
+      'INSERT INTO app.ticket(id,purchase_line_id,unit_ordinal,issued_at) SELECT gen_random_uuid(),l.id,g.ordinal,$4 FROM unnest($1::uuid[],$2::integer[],$3::integer[]) AS l(id,first,last) CROSS JOIN LATERAL generate_series(l.first,l.last) AS g(ordinal)',
+      [batch.ids, batch.from, batch.to, instant],
+    );
+    batch = { ids: [], from: [], to: [] };
+    remaining = ticketBatchSize;
+  };
+  for (const [index, { quantity }] of lines.entries()) {
+    for (let first = 1; first <= quantity;) {
+      const size = Math.min(remaining, quantity - first + 1);
+      batch.ids.push(lineIds[index]);
+      batch.from.push(first);
+      batch.to.push(first + size - 1);
+      first += size;
+      remaining -= size;
+      if (remaining === 0) await flush();
+    }
+  }
+  if (batch.ids.length) await flush();
+}
+
 async function purchaseEffects(
   query,
   row,
@@ -133,10 +161,7 @@ async function purchaseEffects(
           );
     if (changed.length !== 1) throw new HttpError('CONFLICT');
   }
-  await query(
-    'INSERT INTO app.ticket(id,purchase_line_id,unit_ordinal,issued_at) SELECT gen_random_uuid(),l.id,g.ordinal,$2 FROM app.purchase_line l CROSS JOIN LATERAL generate_series(1,l.quantity) AS g(ordinal) WHERE l.purchase_id=$1',
-    [id, instant],
-  );
+  await emitTickets(query, lines, lineIds, instant);
   await query(
     "UPDATE app.reservation SET state='CONFIRMED',transitioned_at=$2 WHERE id=$1",
     [row.id, instant],
