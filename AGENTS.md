@@ -46,6 +46,8 @@ Cada etapa corresponde a un único change. Consulta el flujo y las [skills y com
 
 - Consulta el change activo antes de modificar código. Inicia implementación únicamente con especificaciones y diseño aprobados.
 - Implementa solo tareas autorizadas del incremento. Cualquier change adicional o adelanto de etapa requiere autorización expresa.
+- En el Core, ejecuta los [bloques funcionales de `core-ticketing`](CONTRIBUTE.md#bloques-funcionales-del-core) que autoricen Briant + Fernando. Usa `openspec-apply-change`, consulta los contextFiles y sigue el orden y las dependencias de `tasks.md`. Continúa dentro del bloque autorizado conforme se verifique cada tarea.
+- Decide dentro del alcance los detalles de implementación, correcciones, migraciones incrementales, pruebas y ajustes de contrato compatibles con las decisiones aprobadas. Agrupa las consultas sobre decisiones materiales de negocio, contradicciones con las fuentes, arquitectura o stack, dependencias externas, riesgos de seguridad, pérdida de datos o sobreventa, bloqueos irresolubles y ampliaciones de alcance.
 - Vincula tareas y cambios con requisitos, criterios de aceptación y controles OBS aplicables.
 - En cada diseño registra cómo se abordarán los controles de su etapa y qué evidencia permitirá verificarlos.
 - Actualiza `tasks.md` con trabajo realmente completado y verificado. Deja abiertas las tareas incompletas.
@@ -124,15 +126,18 @@ Cada etapa corresponde a un único change. Consulta el flujo y las [skills y com
 - Agrega una prueba de regresión para cada corrección relevante cuando corresponda. Conserva las pruebas y la fuerza de sus aserciones.
 - Consulta [CONTRIBUTE.md](CONTRIBUTE.md) y la configuración de las suites cuando se incorporen. Comprueba que los scripts y suites estén disponibles antes de ejecutarlos.
 - Informa comandos, resultados reales y verificaciones omitidas o bloqueadas. Usa [ADR-011](docs/architecture/adr/ADR-011.md) como guía.
+- Durante un bloque ejecuta las pruebas específicas de lo modificado. Al cerrarlo aplica la [regresión de bloque](CONTRIBUTE.md#regresión-al-cierre-del-bloque) y revisa con mayor profundidad los cambios de autorización, concurrencia, idempotencia, atomicidad, persistencia, recuperación y aislamiento.
 
 ## Git, alcance y bitácora de desarrollo
 
 - Inspecciona Git antes de editar e informa cambios preexistentes relevantes. Preserva cambios ajenos y limita los tuyos al alcance autorizado.
 - Evita refactorizaciones sin relación y operaciones destructivas. Commit, push, merge y cambios de rama requieren autorización correspondiente.
+- Una autorización general de bloque puede cubrir rama, implementación, staging, commits, push y PR Draft si los incluye expresamente. La integración sigue condicionada a CI satisfactoria, HEAD revisado vigente, revisión humana registrada y autorización correspondiente. Preserva AP-185 para los PR existentes.
 - Aplica las [convenciones DEV aprobadas](CONTRIBUTE.md#convenciones-de-desarrollo-aprobadas) y respeta las autorizaciones de Git de esta guía.
 - Registra cada interacción relevante conforme a EA-006 cuando la bitácora esté dentro del alcance autorizado. Conserva entradas y correcciones anteriores.
 - Cada entrada incluye identificador, fecha, fase, etapa, objetivo, prompt completo, respuesta, artefactos, decisiones, observaciones, verificación humana, pruebas y resultados cuando correspondan, correcciones, prompts relacionados y commit cuando exista.
 - Registra solo resultados y aprobaciones con evidencia. Las entradas históricas conservan sus resultados originales.
+- Agrupa la bitácora del Core por bloque y conserva cada interacción relevante con los campos de EA-006. Referencia matrices, decisiones y resultados existentes para evitar duplicaciones. Registra las correcciones ordinarias en el asiento del bloque y reserva una nueva REV para hallazgos materiales que requieran atención diferenciada.
 
 ### Protocolo obligatorio de cierre de bitácora
 
@@ -172,7 +177,7 @@ Briant + Fernando son responsables de revisar la evidencia y autorizar las opera
 
 **Durante.** Realiza cambios mínimos y autorizados, respeta invariantes y contratos, conserva la trazabilidad y ejecuta las verificaciones aplicables.
 
-**Después.** Revisa los archivos afectados y los criterios de finalización. Actualiza únicamente los artefactos autorizados y termina al completar la tarea. La siguiente tarea o etapa requiere autorización propia.
+**Después.** Revisa los archivos afectados y los criterios de finalización. Actualiza únicamente los artefactos autorizados y continúa con las tareas siguientes incluidas en el alcance vigente. Un bloque o etapa adicional requiere su propia autorización.
 
 El informe de ejecución incluye:
 

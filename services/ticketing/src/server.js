@@ -4,6 +4,11 @@ import { ticketingSettings } from './config.js';
 import { openTicketingDatabase } from './database.js';
 import { saleCommands } from './sale-commands.js';
 import { ticketingInventory } from './inventory.js';
+import { inventoryReads } from './inventory-reads.js';
+import { reservations } from './reservations.js';
+import { purchases } from './purchases.js';
+import { salesHistory } from './sales-history.js';
+import { expiration, startSalesMaintenance } from './expiration.js';
 
 let connection;
 async function fail() {
@@ -16,13 +21,33 @@ async function fail() {
 try {
   const config = ticketingSettings();
   connection = openTicketingDatabase(config.database);
-  createApp({
+  const purchasing = purchases(connection);
+  const server = createApp({
     config,
     inventory: ticketingInventory(connection),
+    reads: inventoryReads(connection),
+    sales: {
+      reservations: reservations(connection, config),
+      purchases: purchasing,
+      history: salesHistory(connection),
+    },
     commands: saleCommands(connection),
   })
     .listen(config.port, '127.0.0.1')
     .once('error', fail);
+  server.once('listening', () => {
+    const stop = startSalesMaintenance({
+      worker: expiration(connection),
+      batch: config.expirationBatch,
+      intervalMs: config.expirationIntervalMs,
+      prune: purchasing.prune,
+      observe: (record) =>
+        process.stdout.write(
+          JSON.stringify({ service: 'ticketing', ...record }) + '\n',
+        ),
+    });
+    server.once('close', stop);
+  });
 } catch {
   await fail();
 }

@@ -22,11 +22,11 @@ const editFields = [
 ];
 const cursorSchema = z.strictObject({
   id: userIdSchema,
-  actor: userIdSchema,
-  role: z.enum(['EVENT_OWNER', 'ADMIN']),
+  actor: userIdSchema.optional(),
+  role: z.enum(['EVENT_OWNER', 'ADMIN']).optional(),
   starts_at: z.iso.datetime({ precision: 3 }),
 });
-const scope = (actor) => (actor.role === 'ADMIN' ? null : actor.id);
+const scope = (actor) => (actor && actor.role !== 'ADMIN' ? actor.id : null);
 const dates = (row) => ({ ...row, starts_at: row.starts_at.toISOString() });
 const body = (row, participants) =>
   eventSchema.parse({ ...dates(row), participants });
@@ -53,8 +53,8 @@ function cursorFor(actor, row) {
   return Buffer.from(
     JSON.stringify({
       id: row.id,
-      actor: actor.id,
-      role: actor.role,
+      actor: actor?.id,
+      role: actor?.role,
       starts_at: row.starts_at,
     }),
   ).toString('base64url');
@@ -67,8 +67,8 @@ function decodeCursor(value, actor) {
       JSON.parse(Buffer.from(value, 'base64url').toString('utf8')),
     );
     if (
-      cursor.actor !== actor.id ||
-      cursor.role !== actor.role ||
+      cursor.actor !== actor?.id ||
+      cursor.role !== actor?.role ||
       value !== cursorFor(actor, cursor)
     )
       throw new Error();
@@ -196,11 +196,13 @@ export function catalogEvents(connection) {
         const [row] = await query(
           'SELECT ' +
             columns +
-            ', ARRAY(SELECT name FROM app.participant WHERE event_id=e.id ORDER BY position) AS participants FROM app.event e WHERE id=$1 AND ($2::uuid IS NULL OR owner_id=$2)',
-          [id, scope(actor)],
+            ", ARRAY(SELECT name FROM app.participant WHERE event_id=e.id ORDER BY position) AS participants FROM app.event e WHERE id=$1 AND ($2::uuid IS NULL OR owner_id=$2) AND ($3::boolean OR state='PUBLISHED')",
+          [id, scope(actor), actor !== null],
         );
         if (!row) throw new HttpError('NOT_FOUND');
-        return eventSchema.parse(dates(row));
+        const result = eventSchema.parse(dates(row));
+        if (!actor) delete result.owner_id;
+        return result;
       });
     },
     list(actor, { limit, cursor }, budget) {
@@ -208,26 +210,28 @@ export function catalogEvents(connection) {
       return inCatalogUnit(connection, budget, false, async (query) => {
         if (anchor) {
           const [found] = await query(
-            'SELECT id FROM app.event WHERE id=$1 AND starts_at=$2 AND ($3::uuid IS NULL OR owner_id=$3)',
-            [anchor.id, anchor.starts_at, scope(actor)],
+            "SELECT id FROM app.event WHERE id=$1 AND starts_at=$2 AND ($3::uuid IS NULL OR owner_id=$3) AND ($4::boolean OR state='PUBLISHED')",
+            [anchor.id, anchor.starts_at, scope(actor), actor !== null],
           );
           if (!found) throw new HttpError('INVALID_INPUT');
         }
         const rows = await query(
           'SELECT ' +
             summaryColumns +
-            ', ARRAY(SELECT name FROM app.participant WHERE event_id=e.id ORDER BY position) AS participants FROM app.event e WHERE ($1::uuid IS NULL OR owner_id=$1) AND ($2::timestamptz IS NULL OR (starts_at,id)>($2,$3::uuid)) ORDER BY starts_at,id LIMIT $4',
+            ", ARRAY(SELECT name FROM app.participant WHERE event_id=e.id ORDER BY position) AS participants FROM app.event e WHERE ($1::uuid IS NULL OR owner_id=$1) AND ($2::timestamptz IS NULL OR (starts_at,id)>($2,$3::uuid)) AND ($5::boolean OR state='PUBLISHED') ORDER BY starts_at,id LIMIT $4",
           [
             scope(actor),
             anchor?.starts_at ?? null,
             anchor?.id ?? null,
             Number(limit) + 1,
+            actor !== null,
           ],
         );
         const items = [];
         let bytes = 1024;
         for (const row of rows.slice(0, Number(limit))) {
           const item = dates(row);
+          if (!actor) delete item.owner_id;
           bytes += Buffer.byteLength(JSON.stringify(item)) + 1;
           if (bytes > 16 * 1024) break;
           items.push(item);
@@ -237,6 +241,16 @@ export function catalogEvents(connection) {
           next_cursor:
             rows.length > items.length ? cursorFor(actor, items.at(-1)) : null,
         };
+      });
+    },
+    saleStatus(id, budget) {
+      return inCatalogUnit(connection, budget, false, async (query) => {
+        const [row] = await query(
+          "SELECT id,state,revision,EXISTS(SELECT 1 FROM app.event_intent i WHERE i.event_id=e.id AND i.operation='PUBLISH' AND i.phase='ACTIVE' AND i.results->>'step'='PUBLISHED') AS pending FROM app.event e WHERE id=$1",
+          [id],
+        );
+        if (!row) throw new HttpError('NOT_FOUND');
+        return row;
       });
     },
   };

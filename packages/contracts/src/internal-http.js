@@ -189,7 +189,17 @@ export function createInternalClient({
   const identity = serviceCredentialHeaders(credential);
   return async function call(
     operation,
-    { path, query, body, token, correlationId, budget, retry = true, onSend },
+    {
+      path,
+      query,
+      body,
+      token,
+      correlationId,
+      budget,
+      retry = true,
+      onSend,
+      idempotencyKey,
+    },
   ) {
     const payload =
       body === undefined ? undefined : Buffer.from(JSON.stringify(body));
@@ -198,6 +208,8 @@ export function createInternalClient({
       const trace = { requestId: randomUUID(), correlationId };
       const headers = { ...identity, ...outgoingTraceHeaders(trace) };
       if (token) headers.authorization = 'Bearer ' + token;
+      if (idempotencyKey !== undefined)
+        headers['idempotency-key'] = idempotencyKey;
       if (payload) {
         headers['content-type'] = 'application/json; charset=utf-8';
         headers['content-length'] = payload.length;

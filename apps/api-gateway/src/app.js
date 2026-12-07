@@ -2,7 +2,7 @@ import {
   createLivenessApp,
   livenessRoute,
 } from '@ticketera/contracts/liveness';
-import { createHttpApp } from '@ticketera/contracts/http';
+import { createHttpApp, HttpError } from '@ticketera/contracts/http';
 import { createJwtVerifier } from '@ticketera/contracts/jwt';
 import { createInternalClient } from '@ticketera/contracts/transport';
 import { userBearer } from '@ticketera/contracts/trust';
@@ -14,6 +14,15 @@ import {
 import { gatewayRoutes } from './routes.js';
 import { inventoryOperation } from '@ticketera/contracts/inventory';
 import { catalogOperations } from '@ticketera/contracts/catalog';
+import {
+  availability,
+  catalogSale,
+  customerSales,
+  inventoryPublic,
+  inventoryRead,
+  publicDetail,
+  publicList,
+} from '@ticketera/contracts/sales';
 
 export function createApp({ config, destination, clock, now } = {}) {
   if (config === undefined)
@@ -24,6 +33,7 @@ export function createApp({ config, destination, clock, now } = {}) {
     credential: config.credential,
   });
   const catalog = config.catalog && createInternalClient(config.catalog);
+  const ticketing = config.ticketing && createInternalClient(config.ticketing);
   const define = (operation, target) => ({
     ...operation,
     budget: true,
@@ -34,12 +44,19 @@ export function createApp({ config, destination, clock, now } = {}) {
           return token;
         }
       : undefined,
-    handle: async ({ body, params, query }, trace, token, budget, onSend) => {
+    handle: async (
+      { body, params, query, headers },
+      trace,
+      token,
+      budget,
+      onSend,
+    ) => {
       const reply = await target(operation, {
         path: routePath(operation, params ?? {}),
         body,
         query,
         token,
+        idempotencyKey: headers?.['idempotency-key'],
         budget,
         onSend: operation.method === 'GET' ? undefined : onSend,
         retry:
@@ -62,12 +79,52 @@ export function createApp({ config, destination, clock, now } = {}) {
         (operation) => define({ ...operation, protected: true }, catalog),
       ),
     );
-  if (config.ticketing)
+  if (catalog)
+    routes.push(define(publicList, catalog), define(publicDetail, catalog), {
+      ...availability,
+      budget: true,
+      // eslint-disable-next-line no-unused-vars -- Composición pública sin actor.
+      async handle(input, trace, _actor, budget) {
+        const { id } = input.params;
+        const options = {
+          correlationId: trace.correlationId,
+          budget,
+          retry: false,
+        };
+        const proof = await catalog(catalogSale, {
+          ...options,
+          path: routePath(catalogSale, { id }),
+        });
+        if (proof.id !== id || proof.state !== 'PUBLISHED')
+          throw new HttpError('NOT_FOUND');
+        let body = { status: 'UNKNOWN' };
+        if (ticketing) {
+          try {
+            body = await ticketing(inventoryPublic, {
+              ...options,
+              path: routePath(inventoryPublic, { id }),
+              query: {
+                ...input.query,
+                revision: proof.revision,
+                pending: String(proof.pending),
+              },
+            });
+          } catch (error) {
+            if (
+              !(error instanceof HttpError) ||
+              !['DEPENDENCY_UNAVAILABLE', 'INTERNAL_ERROR'].includes(error.code)
+            )
+              throw error;
+          }
+        }
+        return { status: 200, body: availability.output.parse(body) };
+      },
+    });
+  if (ticketing)
     routes.push(
-      define(
-        { ...inventoryOperation, protected: true },
-        createInternalClient(config.ticketing),
-      ),
+      define({ ...inventoryOperation, protected: true }, ticketing),
+      define(inventoryRead, ticketing),
+      ...customerSales.map((operation) => define(operation, ticketing)),
     );
   return createHttpApp({
     service: 'api-gateway',

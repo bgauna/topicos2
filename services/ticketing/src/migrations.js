@@ -19,5 +19,19 @@ export function migrateTicketing(connection) {
         import.meta.url,
       ),
     ],
+    [
+      '004-reservation-runtime.sql',
+      new URL(
+        '../business-migrations/004-reservation-runtime.sql',
+        import.meta.url,
+      ),
+    ],
+    [
+      '005-purchase-runtime.sql',
+      new URL(
+        '../business-migrations/005-purchase-runtime.sql',
+        import.meta.url,
+      ),
+    ],
   ]);
 }

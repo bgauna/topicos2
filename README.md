@@ -169,6 +169,16 @@ Ticketing prepara bajo guarda exclusiva cuando el evento conserva al menos una u
 
 [Contrato público](packages/contracts/openapi/gateway.json) · [Catalog](packages/contracts/openapi/catalog.json) · [Ticketing](packages/contracts/openapi/ticketing.json)
 
+## Circuito de venta del Core
+
+Aplicar las migraciones de Ticketing antes de arrancar su servidor. El servidor ejecuta expiración y limpieza de claves con `TICKETING_EXPIRATION_BATCH` (50) y `TICKETING_EXPIRATION_INTERVAL_MS` (1000). `TICKETING_RESERVATION_TTL_SECONDS` fija la vigencia de reservas nuevas (600). PostgreSQL determina los instantes efectivos.
+
+Agregar a las ACL existentes de Catalog los permisos `catalog:public:list`, `catalog:public:detail` y `catalog:sale:read` para Gateway, y `catalog:sale:read` para Ticketing. En Ticketing, Gateway requiere `ticketing:inventory:read`, `ticketing:inventory:public`, `ticketing:reservation:create`, `ticketing:reservation:read`, `ticketing:confirmation:create`, `ticketing:attempt:read`, `ticketing:purchase:read`, `ticketing:tickets:list` y `ticketing:tickets:detail` conforme a las operaciones habilitadas.
+
+El catálogo público consulta únicamente eventos PUBLISHED. La disponibilidad es orientativa. Para reservar se envían líneas con cantidad, zona, asiento cuando aplica, precio ARS y revisión de precio de la misma consulta. La confirmación académica acepta `APPROVAL_PATH` o `DECLINE_PATH`, `contractVersion: 1`, un UUID `attemptRef` y `Idempotency-Key`. Con un resultado incierto se conservan ambos identificadores para la consulta o repetición compatible. La compra, los tickets y el hecho pendiente `PurchaseConfirmed v1` se confirman juntos. El despacho a JetStream corresponde a G13.
+
+[OpenAPI del Gateway](packages/contracts/openapi/gateway.json) · [Contrato PurchaseConfirmed v1](packages/contracts/schemas/purchase-confirmed.v1.json)
+
 ## Documentación
 
 - [Consigna académica](docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](docs/requirements.md).

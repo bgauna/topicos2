@@ -20,10 +20,18 @@ import {
   inventoryAuthorityOperation,
   inventoryOperation,
 } from '@ticketera/contracts/inventory';
+import {
+  customerSales,
+  inventoryPublic,
+  inventoryRead,
+} from '@ticketera/contracts/sales';
+import { customerRoutes } from './customer-routes.js';
 
 export function createApp({
   config,
   inventory,
+  reads,
+  sales,
   commands,
   destination,
   clock,
@@ -62,6 +70,17 @@ export function createApp({
         senders: ['api-gateway'],
         permission: inventoryOperation.permission,
       },
+      ...Object.fromEntries(
+        [inventoryRead, inventoryPublic, ...customerSales].map((op) => [
+          op.name,
+          {
+            method: op.method,
+            receiver: 'ticketing',
+            senders: ['api-gateway'],
+            permission: op.permission,
+          },
+        ]),
+      ),
     },
   );
   return createHttpApp({
@@ -70,50 +89,75 @@ export function createApp({
     clock,
     routes: [
       livenessRoute,
+      ...(sales
+        ? customerRoutes(sales, { authenticateService, verify, fresh, catalog })
+        : []),
       ...(commands
         ? saleCommandRoutes(commands, authenticateService, catalog)
         : []),
-      {
-        ...inventoryOperation,
-        budget: true,
-        authenticateService,
-        async authenticate(request, trace, budget) {
-          const token = userBearer(request);
-          const actor = await fresh(await verify(token), { trace, budget });
-          return { token, actor };
-        },
-        authorize({ actor }) {
-          if (!['EVENT_OWNER', 'ADMIN'].includes(actor.role))
-            throw new HttpError('FORBIDDEN');
-        },
-        async handle(input, trace, { token, actor }, budget, onCommit) {
-          const authority = await catalog(inventoryAuthorityOperation, {
-            path: inventoryAuthorityOperation.path.replace(
-              ':id',
-              input.params.id,
-            ),
-            token,
-            correlationId: trace.correlationId,
-            budget,
-            retry: false,
-          });
-          if (authority.id !== input.params.id)
-            throw new HttpError('DEPENDENCY_UNAVAILABLE');
-          if (actor.role === 'EVENT_OWNER' && actor.id !== authority.owner_id)
-            throw new HttpError('NOT_FOUND');
-          return {
-            status: 200,
-            body: inventoryOperation.output.parse(
-              await inventory({
-                authority,
-                input: input.body,
-                budget,
-                onCommit,
-              }),
-            ),
-          };
-        },
-      },
+      ...(reads
+        ? [
+            {
+              ...inventoryPublic,
+              budget: true,
+              authenticateService,
+              // eslint-disable-next-line no-unused-vars -- La disponibilidad depende solo de la prueba de composición.
+              async handle(input, _trace, _actor, budget) {
+                return {
+                  status: 200,
+                  body: inventoryPublic.output.parse(
+                    await reads.public(input.params.id, input.query, budget),
+                  ),
+                };
+              },
+            },
+          ]
+        : []),
+      ...[inventoryOperation, ...(reads ? [inventoryRead] : [])].map(
+        (operation) => ({
+          ...operation,
+          budget: true,
+          authenticateService,
+          async authenticate(request, trace, budget) {
+            const token = userBearer(request);
+            const actor = await fresh(await verify(token), { trace, budget });
+            return { token, actor };
+          },
+          authorize({ actor }) {
+            if (!['EVENT_OWNER', 'ADMIN'].includes(actor.role))
+              throw new HttpError('FORBIDDEN');
+          },
+          async handle(input, trace, { token, actor }, budget, onCommit) {
+            const authority = await catalog(inventoryAuthorityOperation, {
+              path: inventoryAuthorityOperation.path.replace(
+                ':id',
+                input.params.id,
+              ),
+              token,
+              correlationId: trace.correlationId,
+              budget,
+              retry: false,
+            });
+            if (authority.id !== input.params.id)
+              throw new HttpError('DEPENDENCY_UNAVAILABLE');
+            if (actor.role === 'EVENT_OWNER' && actor.id !== authority.owner_id)
+              throw new HttpError('NOT_FOUND');
+            return {
+              status: 200,
+              body: operation.output.parse(
+                operation === inventoryRead
+                  ? await reads.private(authority, input.query, budget)
+                  : await inventory({
+                      authority,
+                      input: input.body,
+                      budget,
+                      onCommit,
+                    }),
+              ),
+            };
+          },
+        }),
+      ),
     ],
   });
 }

@@ -18,6 +18,11 @@ import {
 } from '@ticketera/contracts/publication';
 import { publicationRoutes } from './publication-routes.js';
 import { catalogOperations } from '@ticketera/contracts/catalog';
+import {
+  catalogSale,
+  publicDetail,
+  publicList,
+} from '@ticketera/contracts/sales';
 
 export function createApp({
   config,
@@ -55,6 +60,31 @@ export function createApp({
     senders: ['ticketing'],
     permission: inventoryAuthorityOperation.permission,
   };
+  const queries = [
+    [
+      publicList,
+      ['api-gateway'],
+      (input, budget) => events.list(null, input.query, budget),
+    ],
+    [
+      publicDetail,
+      ['api-gateway'],
+      (input, budget) => events.detail(null, input.params.id, budget),
+    ],
+    [
+      catalogSale,
+      ['api-gateway', 'ticketing'],
+      (input, budget) => events.saleStatus(input.params.id, budget),
+    ],
+  ];
+  for (const [operation, senders] of queries) {
+    acl[operation.name] = {
+      method: operation.method,
+      receiver: 'catalog',
+      senders,
+      permission: operation.permission,
+    };
+  }
   for (const op of [publicationPut, publicationGet, commandAuthorization]) {
     acl[op.name] = {
       method: op.method,
@@ -106,6 +136,18 @@ export function createApp({
     routes: [
       livenessRoute,
       ...routes,
+      ...queries.map(([operation, , read]) => ({
+        ...operation,
+        budget: true,
+        authenticateService,
+        // eslint-disable-next-line no-unused-vars -- La consulta delega la traza al adaptador.
+        async handle(input, _trace, _actor, budget) {
+          return {
+            status: 200,
+            body: operation.output.parse(await read(input, budget)),
+          };
+        },
+      })),
       ...(publication
         ? publicationRoutes(publication, authenticateService, verify, fresh)
         : []),

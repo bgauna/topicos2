@@ -45,6 +45,35 @@ export const errorDefinitions = Object.freeze({
     'La identidad de operación ya está en uso.',
     'business',
   ],
+  PRICE_QUOTE_STALE: [
+    409,
+    'La cotización cambió. Consulte el precio vigente.',
+    'business',
+  ],
+  SALE_DISABLED: [409, 'La venta no está habilitada.', 'business'],
+  RESERVATION_EXPIRED: [409, 'La reserva ya no está vigente.', 'business'],
+  RESERVATION_ALREADY_PURCHASED: [
+    409,
+    'La reserva ya tiene una compra confirmada.',
+    'business',
+  ],
+  IDEMPOTENCY_CONFLICT: [
+    409,
+    'La clave ya identifica otro contenido.',
+    'business',
+  ],
+  ATTEMPT_CONFLICT: [
+    409,
+    'El intento ya identifica otro contenido.',
+    'business',
+  ],
+  OPERATION_IN_PROGRESS: [409, 'La operación sigue en progreso.', 'business'],
+  ATTEMPT_NOT_FOUND: [
+    404,
+    'El intento todavía no está registrado.',
+    'not_found',
+  ],
+  PAYMENT_REJECTED: [422, 'El pago simulado fue rechazado.', 'business'],
   BUSINESS_REJECTED: [422, 'La operación fue rechazada.', 'business'],
   INTERNAL_ERROR: [500, 'No se pudo completar la solicitud.', 'internal'],
   DEPENDENCY_UNAVAILABLE: [

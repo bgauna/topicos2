@@ -21,6 +21,9 @@ export const catalogPermissions = [
   'catalog:publication:write',
   'catalog:publication:read',
   'catalog:command:authorize',
+  'catalog:public:list',
+  'catalog:public:detail',
+  'catalog:sale:read',
 ];
 
 function checked(read) {
