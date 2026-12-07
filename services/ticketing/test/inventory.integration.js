@@ -154,14 +154,14 @@ async function listen(app, drop = false) {
   const server = createServer((req, res) => {
     const write = res.writeHead;
     res.writeHead = function (status, headers) {
-      const id = headers['x-request-id'];
+      const id = headers?.['x-request-id'];
+      if (!id) return write.call(res, status, headers);
       beforeSend.set(
         id,
         records.filter((record) => record.requestId === id),
       );
       if (drop === status || (drop === true && status === 200)) {
         req.socket.destroy();
-        return res;
       }
       return write.call(res, status, headers);
     };
@@ -2598,18 +2598,18 @@ it('G12 revierte una compra GENERAL al agotar el presupuesto de PostgreSQL tras 
     ).expect(504);
     expect(lost.body.code).toBe('RESULT_UNKNOWN');
     const correlationId = lost.headers['x-correlation-id'];
-    expect(records).toContainEqual(
-      expect.objectContaining({
-        correlationId,
-        service: 'ticketing',
-        status: 503,
-      }),
+    const timeouts = records.filter(
+      (record) =>
+        record.correlationId === correlationId &&
+        record.service === 'ticketing',
     );
+    expect(timeouts.map(({ status }) => status)).toEqual([503, 503]);
+    expect(new Set(timeouts.map(({ requestId }) => requestId)).size).toBe(2);
     expect(
       await read(
         'SELECT last_value::int AS batches FROM app.ticket_batch_probe',
       ),
-    ).toEqual([{ batches: 4 }]);
+    ).toEqual([{ batches: 6 }]);
     expect(await snapshot(id)).toEqual(before);
     expect(
       await read('SELECT state FROM app.reservation WHERE id=$1', [held.id]),

@@ -81,6 +81,7 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
   const artist = provisioning('owner');
   const client = provisioning('buyer');
   const other = provisioning('stranger');
+  const visitor = provisioning('another-client');
   const owner = await call('/auth/register', { method: 'POST', body: artist });
   expect(owner.status).toBe(201);
   const stranger = await call('/auth/register', {
@@ -88,6 +89,9 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
     body: other,
   });
   expect(stranger.status).toBe(201);
+  expect(
+    (await call('/auth/register', { method: 'POST', body: visitor })).status,
+  ).toBe(201);
   const ownerId = owner.body.id;
   await login(core.admin, '/sesion', 'Administración');
   await browser.text(ownerId);
@@ -256,11 +260,14 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
       "localStorage.length === 0 && sessionStorage.length === 1 && !Object.values(sessionStorage).join('').includes('eyJ')",
     ),
   ).toBe(true);
-  await go(reservation, 'Iniciá sesión');
-  await browser.fill('[name=email]', client.email);
-  await browser.fill('[name=password]', client.password);
-  await clickText('Ingresar');
-  await browser.text('Compra confirmada');
+  await login(visitor, reservation, 'Este recurso no está disponible');
+  expect(await browser.evaluate('sessionStorage.length')).toBe(1);
+  expect(
+    await browser.evaluate(
+      "!document.body.innerText.includes('Compra confirmada')",
+    ),
+  ).toBe(true);
+  await login(client, reservation, 'Compra confirmada');
   expect(
     await browser.evaluate(
       'localStorage.length === 0 && sessionStorage.length === 0',
@@ -270,6 +277,133 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
   await clickText('Ver detalle de entrada');
   await browser.text('Detalle de entrada');
   await browser.screenshot(join(output, 'cliente.png'));
+
+  async function selectZone(label) {
+    const id = await until(
+      () =>
+        browser.evaluate(`[...document.querySelectorAll('[name=zone] option')]
+      .find(option => option.textContent.includes(${JSON.stringify(label)}) && !option.disabled)?.value`),
+      'Zona sin disponibilidad: ' + label,
+    );
+    await browser.fill('[name=zone]', id);
+  }
+  await clickText('Eventos');
+  await clickText('Ver evento y entradas');
+  await selectZone('PLATEA');
+  const availability = (await call('/events/' + eventId + '/availability'))
+    .body;
+  const numbered = availability.zones.find(({ mode }) => mode === 'NUMBERED');
+  const seatId = numbered.seats.find(({ seat_code }) => seat_code === 'A07').id;
+  await browser.fill('[name=seat]', seatId);
+  const visitorToken = (
+    await call('/auth/login', { method: 'POST', body: visitor })
+  ).body.token;
+  expect(
+    (
+      await call('/events/' + eventId + '/reservations', {
+        method: 'POST',
+        token: visitorToken,
+        body: {
+          lines: [
+            {
+              zone_id: numbered.id,
+              mode: 'NUMBERED',
+              seat_id: seatId,
+              quantity: 1,
+              price: numbered.price,
+              price_revision: numbered.price_revision,
+            },
+          ],
+        },
+      })
+    ).status,
+  ).toBe(201);
+  await clickText('Reservar');
+  await browser.text('La selección ya no está disponible.');
+  expect(
+    await browser.evaluate(
+      "!document.body.innerText.includes('Compra confirmada')",
+    ),
+  ).toBe(true);
+
+  await clickText('Actualizar disponibilidad');
+  await selectZone('GENERAL A');
+  const ownerToken = (
+    await call('/auth/login', { method: 'POST', body: artist })
+  ).body.token;
+  const inventoryPath = '/owner/events/' + eventId + '/inventory';
+  const currentInventory = (await call(inventoryPath, { token: ownerToken }))
+    .body;
+  expect(
+    (
+      await call(inventoryPath, {
+        token: ownerToken,
+        method: 'PUT',
+        body: {
+          expected_revision: currentInventory.revision,
+          zones: [{ zone_code: 'GENERAL A', price: '8600.00' }],
+        },
+      })
+    ).status,
+  ).toBe(200);
+  await clickText('Reservar');
+  await browser.text('El precio cambió.');
+  await clickText('Actualizar disponibilidad');
+  await selectZone('GENERAL A');
+  await clickText('Reservar');
+  const declinedPath = await route(/^\/reservas\/[a-f0-9-]{36}$/);
+  await browser.text('Confirmar pago simulado');
+  await browser.fill('[name=scenario]', 'DECLINE_PATH');
+  await browser.evaluate(`(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (path, cfg) => {
+      if (String(path).endsWith('/confirmation')) {
+        const content = JSON.stringify([cfg.headers['Idempotency-Key'], cfg.body]);
+        if (!window.testPending) {
+          window.testPending = content;
+          throw new Error('fallo antes de enviar');
+        }
+        window.testSameAttempt = window.testPending === content;
+      }
+      const reply = await original(path, cfg);
+      if (String(path).includes('/attempts/')) window.testAttemptMissing = reply.status === 404;
+      return reply;
+    };
+  })()`);
+  await clickText('Confirmar pago simulado');
+  await browser.text('Se cortó la conexión');
+  await clickText('Consultar estado');
+  await until(
+    () => browser.evaluate('window.testAttemptMissing === true'),
+    'El backend no devolvió intento ausente.',
+  );
+  await browser.text('El resultado aún no está confirmado.');
+  await clickText('Repetir el mismo intento');
+  await browser.text('Pago simulado rechazado.');
+  expect(await browser.evaluate('window.testSameAttempt === true')).toBe(true);
+  await browser.evaluate('sessionStorage.clear()');
+  await login(client, declinedPath, 'El resultado aún no está confirmado.');
+  expect(
+    await browser.evaluate(
+      "![...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Confirmar pago simulado')",
+    ),
+  ).toBe(true);
+  const expiredId = declinedPath.split('/').at(-1);
+  core.sql(
+    'ticketing_db',
+    "UPDATE app.reservation SET created_at=clock_timestamp()-interval '2 seconds',expires_at=clock_timestamp()-interval '1 second' WHERE id='" +
+      expiredId +
+      "'",
+  );
+  await until(
+    async () =>
+      (await call('/reservations/' + expiredId, { token })).body.state ===
+      'EXPIRED',
+    'El expirador no actualizó la reserva.',
+  );
+  await clickText('Consultar estado');
+  await browser.text('La reserva venció. No se emitieron entradas.');
+
   const who = (await call('/auth/session', { token })).body;
   expect(who.id).toMatch(/^[0-9a-f-]{36}$/);
   core.sql(
@@ -278,12 +412,12 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
       who.id +
       "'",
   );
-  await clickText('Volver al historial');
+  await clickText('Historial de entradas');
   await browser.text('La sesión anterior venció.');
 
   const readCount = (db, table) =>
     Number(core.sql(db, 'SELECT count(*) FROM app.' + table));
-  expect(readCount('identity_db', 'users')).toBe(4);
+  expect(readCount('identity_db', 'users')).toBe(5);
   expect(readCount('catalog_db', 'event')).toBe(1);
   expect(readCount('ticketing_db', 'purchase')).toBe(1);
   expect(readCount('ticketing_db', 'ticket')).toBe(1);
@@ -319,7 +453,7 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
       catalogBefore,
       catalogAfter,
       identityBefore,
-      persisted: { users: 4, events: 1, purchases: 1, tickets: 1 },
+      persisted: { users: 5, events: 1, purchases: 1, tickets: 1 },
     }) + '\n',
   );
 }, 180_000);
