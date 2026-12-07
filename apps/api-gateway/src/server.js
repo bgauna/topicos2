@@ -11,7 +11,9 @@ function fail() {
 
 try {
   const config = gatewaySettings();
-  createApp({ config }).listen(config.port, '127.0.0.1').once('error', fail);
+  createApp({ config })
+    .listen(config.port, process.env.CORE_BIND_ADDRESS ?? '127.0.0.1')
+    .once('error', fail);
 } catch {
   fail();
 }

@@ -1,4 +1,5 @@
 import { createServiceAuthentication } from '@ticketera/contracts/trust';
+import { identitySession } from '@ticketera/contracts/identity';
 import {
   adminAcl,
   adminIdentityStatus,
@@ -11,6 +12,7 @@ export const identityPermissions = [
   'identity:register',
   'identity:login',
   'identity:promote',
+  identitySession.permission,
   ...[adminUsers, adminUser, adminIdentityStatus].map(
     ({ permission }) => permission,
   ),
@@ -19,6 +21,12 @@ export const identityPermissions = [
 export function identityAuthentication(clients) {
   return createServiceAuthentication('identity', clients, {
     ...adminAcl('identity', [adminUsers, adminUser, adminIdentityStatus]),
+    [identitySession.name]: {
+      receiver: 'identity',
+      method: identitySession.method,
+      senders: ['api-gateway'],
+      permission: identitySession.permission,
+    },
     'identity.register': {
       receiver: 'identity',
       method: 'POST',

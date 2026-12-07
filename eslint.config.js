@@ -18,4 +18,19 @@ export default [
       'no-unused-vars': ['error', { args: 'all' }],
     },
   },
+  {
+    files: ['apps/web/src/**/*.js', 'apps/web/mockups/**/*.js'],
+    languageOptions: {
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        fetch: 'readonly',
+        URLSearchParams: 'readonly',
+        AbortController: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        crypto: 'readonly',
+      },
+    },
+  },
 ];

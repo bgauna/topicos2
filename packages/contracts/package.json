@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/config.js",
     "./http": "./src/http-adapter.js",
+    "./listener": "./src/listener.js",
     "./http-contract": "./src/http-contract.js",
     "./liveness": "./src/liveness.js",
     "./identity": "./src/identity-contract.js",

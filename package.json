@@ -23,13 +23,16 @@
     "infra": "node infra/cli.js",
     "openspec:check": "openspec validate core-ticketing --type change --strict --no-interactive",
     "contracts:check": "npm run contracts:check --workspace @ticketera/contracts",
-    "test:integration": "vitest run --config services/identity/vitest.integration.config.js"
+    "test:integration": "vitest run --config services/identity/vitest.integration.config.js",
+    "build:web": "npm run build -w @ticketera/web",
+    "test:core": "vitest run --config vitest.core.config.js"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.2.0",
     "eslint": "10.16.0",
     "prettier": "3.10.2",
     "supertest": "7.3.2",
+    "testcontainers": "12.2.2",
     "vitest": "4.1.12",
     "zod": "4.6.7"
   },

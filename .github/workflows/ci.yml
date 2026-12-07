@@ -24,6 +24,7 @@ jobs:
   quality:
     name: Calidad del monorepo
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Obtener código
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -42,14 +43,29 @@ jobs:
         run: npm run format:check
       - name: Validar configuración
         run: npm run config:check
+      - name: Compilar las vistas Vue
+        run: npm run build:web
       - name: Ejecutar pruebas unitarias y HTTP
-        run: npm test
+        run: |
+          mkdir -p reports
+          npm test -- --reporter=default --reporter=json --outputFile=reports/unit.json
       - name: Ejecutar integración con PostgreSQL y JetStream
-        run: npm run test:integration
+        run: npm run test:integration -- --reporter=default --reporter=json --outputFile=reports/integration.json
+      - name: Verificar mockups por separado en Chromium
+        run: npm run evidence:mockups -w @ticketera/web -- ../../reports/mockups
+      - name: Verificar recorridos, Testcontainers y actualización independiente
+        run: npm run test:core -- --reporter=default --reporter=json --outputFile=reports/core.json
       - name: Validar contratos OpenAPI
         run: npm run contracts:check
       - name: Validar OpenSpec
         run: npm run openspec:check
+      - name: Conservar reportes y evidencia visual
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: core-verificacion
+          path: reports/
+          if-no-files-found: warn
 
   infrastructure:
     name: Infraestructura del Core

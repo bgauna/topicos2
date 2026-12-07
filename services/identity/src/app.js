@@ -6,6 +6,7 @@ import {
 import {
   credentialsSchema,
   identityPaths,
+  identitySession,
   promotionInputSchema,
   userParamsSchema,
 } from '@ticketera/contracts/identity';
@@ -53,6 +54,16 @@ export function createApp({
         operations.adminUser(params.id, budget),
       ),
       admin(adminIdentityStatus, () => ({ available: true })),
+      {
+        ...identitySession,
+        authenticateService,
+        budget: true,
+        // eslint-disable-next-line no-unused-vars -- Se autentica con la identidad vigente del titular.
+        authenticate: (request, _trace, budget) =>
+          operations.authenticate(userBearer(request), budget),
+        // eslint-disable-next-line no-unused-vars -- La sesión no recibe filtros.
+        handle: (_input, _trace, actor) => ({ status: 200, body: actor }),
+      },
       {
         method: 'post',
         path: identityPaths.register,

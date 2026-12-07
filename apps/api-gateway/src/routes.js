@@ -3,6 +3,7 @@ import {
   authorizationSchema,
   credentialsSchema,
   identityPaths,
+  identitySession,
   loginSchema,
   promotionInputSchema,
   registrationSchema,
@@ -19,6 +20,7 @@ const boundaryErrors = [
 ];
 
 export const gatewayRoutes = [
+  identitySession,
   {
     name: 'identity.register',
     method: 'POST',

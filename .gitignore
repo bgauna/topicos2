@@ -28,6 +28,7 @@ logs/
 /infra/volumes/
 /tests/load/results/
 /tests/load/.results/
+/reports/
 
 # Configuración personal de editores y archivos del sistema
 .idea/

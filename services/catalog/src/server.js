@@ -1,4 +1,5 @@
 import process from 'node:process';
+import { listenService } from '@ticketera/contracts/listener';
 import { createApp } from './app.js';
 import { catalogSettings } from './config.js';
 import { openCatalogDatabase } from './database.js';
@@ -33,7 +34,7 @@ try {
     publication,
   });
   stop = publication?.start();
-  const server = app.listen(config.port, '127.0.0.1').once('error', fail);
+  const server = listenService(app, config.port).once('error', fail);
   if (config.outbox) {
     server.once('listening', () => {
       stopOutbox = catalogOutbox(connection, config.outbox).start();
