@@ -128,6 +128,7 @@ onMounted(() => {
         >Zona<select
           v-model="zoneId"
           name="zone"
+          :disabled="busy || booking.busy.value"
           @change="
             seat = '';
             amount = 1;
@@ -146,7 +147,11 @@ onMounted(() => {
         </select></label
       >
       <label v-if="zone?.mode === 'NUMBERED'"
-        >Asiento<select v-model="seat" name="seat">
+        >Asiento<select
+          v-model="seat"
+          name="seat"
+          :disabled="busy || booking.busy.value"
+        >
           <option value="" disabled>Elegí un asiento</option>
           <option v-for="item in zone.seats" :key="item.id" :value="item.id">
             {{ item.seat_code }}
@@ -160,6 +165,7 @@ onMounted(() => {
           type="number"
           min="1"
           :max="zone.available"
+          :disabled="busy || booking.busy.value"
           required
       /></label>
       <p v-if="zone">Precio unitario {{ money(zone.price) }}</p>

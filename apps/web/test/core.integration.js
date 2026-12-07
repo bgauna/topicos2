@@ -281,7 +281,7 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
   async function selectZone(label) {
     const id = await until(
       () =>
-        browser.evaluate(`[...document.querySelectorAll('[name=zone] option')]
+        browser.evaluate(`[...document.querySelectorAll('[name=zone]:not(:disabled) option')]
       .find(option => option.textContent.includes(${JSON.stringify(label)}) && !option.disabled)?.value`),
       'Zona sin disponibilidad: ' + label,
     );
