@@ -431,9 +431,26 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
   expect(readCount('catalog_db', 'event')).toBe(1);
   expect(readCount('ticketing_db', 'purchase')).toBe(1);
   expect(readCount('ticketing_db', 'ticket')).toBe(1);
+  const purchaseId = core.sql('ticketing_db', 'SELECT id FROM app.purchase');
   expect((await call('/events/' + eventId)).body.title).toBe(
     'Noches en el Planetario',
   );
+  await login(core.admin, '/administracion', 'Cuentas, eventos, ventas');
+  await clickText('Ventas');
+  await browser.text(purchaseId);
+  await until(
+    () =>
+      browser.evaluate(
+        `[...document.querySelectorAll('tbody tr')].length === 1`,
+      ),
+    'La vista administrativa no conserva una compra en el historial.',
+  );
+  await browser.click(
+    '[aria-label="Consultas administrativas"] button:nth-child(2)',
+  );
+  await browser.text('Noches en el Planetario');
+  await clickText('Diagnóstico');
+  await browser.text('Diagnóstico disponible');
   const identityBefore = core.inspect('identity');
   const catalogBefore = core.inspect('catalog');
   process.stdout.write(
@@ -450,6 +467,9 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
   expect(
     (await call('/admin/operations', { token: admin })).body,
   ).toMatchObject({ status: 'PARTIAL', catalog: null });
+  await clickText('Actualizar consulta');
+  await browser.text('Diagnóstico parcial');
+  await browser.text('Sin datos del servicio.');
   core.rebuildCatalog('core-compatible-b');
   const catalogAfter = core.inspect('catalog');
   expect(catalogAfter.version).toBe('core-compatible-b');
@@ -459,6 +479,8 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
   const recovered = await call('/events/' + eventId);
   expect(recovered.status).toBe(200);
   expect(recovered.body.title).toBe('Noches en el Planetario');
+  await clickText('Actualizar consulta');
+  await browser.text('Diagnóstico disponible');
   expect(readCount('catalog_db', 'event')).toBe(1);
   expect(readCount('ticketing_db', 'purchase')).toBe(1);
   process.stdout.write(

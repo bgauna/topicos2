@@ -138,41 +138,41 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 **G18 · Bloque R.** Web. Precedencia técnica y de contratos: G03, G04. Decisiones DT-I-009, DT-I-012. Referencias RF-027, RNF-023, ADR-012. Cierre del grupo: evidencia de Build, navegación y sesión, resultados registrados y revisión humana para integrar.
 
 - [x] 18.1 Implementar Vue/Vite con History API, composables, cliente HTTP y componentes de estado; probar build, navegación, errores y JWT solo en memoria.
-- [ ] 18.2 Integrar sesión real y control visual de recorridos con respaldo backend; verificar sesión vencida, fallo de red y negación sin almacenar credenciales en el navegador.
+- [x] 18.2 Integrar sesión real y control visual de recorridos con respaldo backend; verificar sesión vencida, fallo de red y negación sin almacenar credenciales en el navegador.
 
 ## 19. Recorrido funcional del Cliente
 
 **G19 · Bloque S.** Web y Gateway. Precedencia técnica y de contratos: G09, G10, G11, G12, G18. Decisiones DT-I-005, DT-I-006, DT-I-009, DT-I-012. Referencias RF-027, RNF-023, REV-015, REV-022, ADR-013. Cierre del grupo: evidencia de API real y recuperación tras recarga, resultados registrados y revisión humana para integrar.
 
-- [ ] 19.1 Integrar alta, sesión, catálogo y detalle, selección, cotización, reserva y vigencia; verificar compra solo elegible y estados de cupo, precio y vencimiento. Distinguir asiento ocupado de error de API y comprobar ausencia de confirmación.
-- [ ] 19.2 Integrar simulación, confirmación e historial con referencias no secretas en sessionStorage; probar recarga, otro usuario, ATTEMPT_NOT_FOUND, ausencia de almacenamiento, mismo intento e incertidumbre sin compra adicional. Distinguir reserva vencida de pago rechazado y comprobar que ambos recorridos carecen de tickets emitidos.
+- [x] 19.1 Integrar alta, sesión, catálogo y detalle, selección, cotización, reserva y vigencia; verificar compra solo elegible y estados de cupo, precio y vencimiento. Distinguir asiento ocupado de error de API y comprobar ausencia de confirmación.
+- [x] 19.2 Integrar simulación, confirmación e historial con referencias no secretas en sessionStorage; probar recarga, otro usuario, ATTEMPT_NOT_FOUND, ausencia de almacenamiento, mismo intento e incertidumbre sin compra adicional. Distinguir reserva vencida de pago rechazado y comprobar que ambos recorridos carecen de tickets emitidos.
 
 ## 20. Recorrido funcional del Event Owner
 
 **G20 · Bloque T.** Web, Catalog y Ticketing. Precedencia técnica y de contratos: G06, G07, G08, G14, G18. Decisiones DT-I-008, DT-I-009, DT-I-012. Referencias RF-027, RNF-023, REV-018, REV-023, REV-024. Cierre del grupo: evidencia de API real, operación estable y rechazo ajeno, resultados registrados y revisión humana para integrar.
 
-- [ ] 20.1 Conectar eventos propios, edición, zonas, asientos, precios y publicación; comprobar estado de inventario y denegación de recurso ajeno.
-- [ ] 20.2 Conectar seguimiento de intenciones, cierre, cambios críticos y reapertura con operationId estable; verificar respuesta perdida, estado pendiente, reintento y error API.
+- [x] 20.1 Conectar eventos propios, edición, zonas, asientos, precios y publicación; comprobar estado de inventario y denegación de recurso ajeno.
+- [x] 20.2 Conectar seguimiento de intenciones, cierre, cambios críticos y reapertura con operationId estable; verificar respuesta perdida, estado pendiente, reintento y error API.
 
 ## 21. Recorrido funcional del Administrador
 
 **G21 · Bloque U.** Web y Gateway. Precedencia técnica y de contratos: G15, G18. Decisiones DT-I-007, DT-I-009, DT-I-012. Referencias RF-026, RF-027, RNF-023. Cierre del grupo: evidencia de API real y permisos, resultados registrados y revisión humana para integrar.
 
-- [ ] 21.1 Conectar usuarios, promoción, eventos, ventas y diagnóstico; verificar permisos efectivos, respuesta parcial, integridad de historial y estados de carga/error.
+- [x] 21.1 Conectar usuarios, promoción, eventos, ventas y diagnóstico; verificar permisos efectivos, respuesta parcial, integridad de historial y estados de carga/error.
 
 ## 22. CI y calidad integral
 
 **G22 · Bloque V.** GitHub Actions y monorepo. Precedencia técnica y de contratos: G13, G14, G16, G17, G19, G20, G21. Decisiones DT-I-001, DT-I-009, DT-I-013. Referencias RNF-016, RNF-017, EA-001, EA-005, DEV-007. Cierre del grupo: evidencia de Evidencia CI reproducible, resultados registrados y revisión humana para integrar.
 
-- [ ] 22.1 Extender CI inicial a Supertest, Testcontainers, contratos, build Vue y reportes con Node fijado y npm ci; demostrar detección de fallos sin ocultar resultados.
-- [ ] 22.2 Comprobar entornos equivalentes, documentación de comandos y rutas de contribución con suites existentes por grupo; conservar reportes y diagnósticos. Conservar el procedimiento y el reporte de compatibilidad para repetir la actualización independiente.
+- [x] 22.1 Extender CI inicial a Supertest, Testcontainers, contratos, build Vue y reportes con Node fijado y npm ci; demostrar detección de fallos sin ocultar resultados.
+- [x] 22.2 Comprobar entornos equivalentes, documentación de comandos y rutas de contribución con suites existentes por grupo; conservar reportes y diagnósticos. Conservar el procedimiento y el reporte de compatibilidad para repetir la actualización independiente.
 
 ## 23. Verificación integral del Core
 
 **G23 · Bloque W.** Core completo. Precedencia técnica y de contratos: G13, G14, G16, G17, G19, G20, G21, G22. Decisiones DT-I-001, DT-I-003, DT-I-004, DT-I-005, DT-I-007, DT-I-008, DT-I-010, DT-I-011, DT-I-012, DT-I-013. Referencias RM-001 a RM-003, EA-001 a EA-006, OBS-001 a OBS-006. Cierre del grupo: evidencia de Acta, recorridos reales y resultados, resultados registrados y revisión humana para integrar.
 
-- [ ] 23.1 Verificar desde entorno limpio migraciones, seed, arranque, contratos y recorridos completos de los tres actores. Registrar evidencia de Vue contra APIs y mockups por separado. Con Catalog e Identity en ejecución, reconstruir y desplegar únicamente una versión compatible de Catalog mediante Compose. Registrar versiones y estado antes y después, verificar datos y contrato de Catalog y observar Identity disponible sin reconstrucción. Comprobar respuesta segura de una operación dependiente durante la indisponibilidad temporal y repetirla con éxito tras recuperar Catalog. Inspeccionar las escrituras reales de Identity, Catalog y Ticketing en sus bases propietarias.
-- [ ] 23.2 Ejecutar verificación transversal con PostgreSQL y JetStream reales, fallos, reinicio, concurrencia, permisos, privacidad y logs; contrastar resultados persistentes con controles OBS. Verificar pérdida de conexión alrededor del commit, resultado incierto y reconciliación mediante identidad estable, con inventario conservado y una sola compra.
+- [x] 23.1 Verificar desde entorno limpio migraciones, seed, arranque, contratos y recorridos completos de los tres actores. Registrar evidencia de Vue contra APIs y mockups por separado. Con Catalog e Identity en ejecución, reconstruir y desplegar únicamente una versión compatible de Catalog mediante Compose. Registrar versiones y estado antes y después, verificar datos y contrato de Catalog y observar Identity disponible sin reconstrucción. Comprobar respuesta segura de una operación dependiente durante la indisponibilidad temporal y repetirla con éxito tras recuperar Catalog. Inspeccionar las escrituras reales de Identity, Catalog y Ticketing en sus bases propietarias.
+- [x] 23.2 Ejecutar verificación transversal con PostgreSQL y JetStream reales, fallos, reinicio, concurrencia, permisos, privacidad y logs; contrastar resultados persistentes con controles OBS. Verificar pérdida de conexión alrededor del commit, resultado incierto y reconciliación mediante identidad estable, con inventario conservado y una sola compra.
 - [ ] 23.3 Cotejar trazabilidad, artefactos, resultados de suites y CI y documentación de uso; registrar hallazgos y revisión humana previa a cualquier solicitud de archivado.
 
 ## Dependencias y ejecución futura
