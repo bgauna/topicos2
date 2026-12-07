@@ -77,7 +77,7 @@ El 4 de diciembre de 2026 se verificó el repositorio de I-005 en `C:\Users\Apun
 
 El informe de continuidad anterior registró `docker ps` con código 1 y un error de conexión al canal `dockerDesktopLinuxEngine`. En I-005 el motor respondió a las consultas. La ejecución efectiva de contenedores sigue pendiente.
 
-Antes de iniciar G02, repetir `docker version`, `docker info`, `docker ps` y `docker compose version`, y ejecutar `docker run --rm hello-world` en una interacción autorizada. Registrar comando, resultado y código de salida antes de iniciar el grupo. La comprobación de `hello-world` puede descargar la imagen. El arranque y la persistencia de PostgreSQL y JetStream reales corresponden a G02. Las aplicaciones funcionales y sus pruebas corresponden a los grupos propietarios. [Condición de entrada a G02](../../openspec/changes/core-ticketing/tasks.md#2-entorno-propietario-y-arranque)
+Antes de iniciar G02, repetir `docker version`, `docker info`, `docker ps` y `docker compose version`, y ejecutar `docker run --rm hello-world` en una interacción autorizada. Registrar comando, resultado y código de salida antes de iniciar el grupo. La comprobación de `hello-world` puede descargar la imagen. El arranque y la persistencia de PostgreSQL y JetStream reales corresponden a G02. Las aplicaciones funcionales y sus pruebas corresponden a los grupos propietarios. [Condición de entrada a G02](../../openspec/changes/archive/2026-12-07-core-ticketing/tasks.md#2-entorno-propietario-y-arranque)
 
 
 ## I-007 · Condición operativa de G02

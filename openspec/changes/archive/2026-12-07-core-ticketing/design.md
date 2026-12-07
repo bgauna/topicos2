@@ -2,7 +2,7 @@
 
 ## Context
 
-I-003 diseña el Core sobre [proposal](proposal.md) y las nueve especificaciones aprobadas en `2d533b3ed1209e6fd8cf6da5365da334e85d4c03`. El repositorio parte sin aplicación ni datos. La [consigna](../../../docs/sources/trabajo-final-topicos-ii-2026.pdf), los [requisitos](../../../docs/requirements.md) y los [ADR aceptados](../../../docs/architecture/adr/README.md) conservan autoridad. AP-021 a AP-026 aprueban la línea base y autorizan este diseño. Las decisiones DT-I son propuestas para revisión, las PN-I-001 a PN-I-005 fueron aprobadas mediante AP-027 a AP-031 y están consolidadas en este diseño y las garantías aprobadas permanecen vigentes.
+I-003 diseña el Core sobre [proposal](proposal.md) y las nueve especificaciones aprobadas en `2d533b3ed1209e6fd8cf6da5365da334e85d4c03`. El repositorio parte sin aplicación ni datos. La [consigna](../../../../docs/sources/trabajo-final-topicos-ii-2026.pdf), los [requisitos](../../../../docs/requirements.md) y los [ADR aceptados](../../../../docs/architecture/adr/README.md) conservan autoridad. AP-021 a AP-026 aprueban la línea base y autorizan este diseño. Las decisiones DT-I son propuestas para revisión, las PN-I-001 a PN-I-005 fueron aprobadas mediante AP-027 a AP-031 y están consolidadas en este diseño y las garantías aprobadas permanecen vigentes.
 
 ## Goals / Non-Goals
 
@@ -459,7 +459,7 @@ Los nombres identifican el escenario en el delta vinculado. Las referencias de C
 | [ticket-reservations](specs/ticket-reservations/spec.md) · Expiración con liberación única | Expiración normal; Expiración repetida y concurrente | Ticketing · Reservas y expiración | DT-I-003/004/008/009 · Revisión técnica | RN-004, OBS-002, CA-RF-009-01 | Puerta, carreras, cupo y reloj |
 | [ticket-reservations](specs/ticket-reservations/spec.md) · Exclusión entre confirmación y vencimiento | Confirmación válida gana la carrera; Vencimiento gana la carrera; Confirmación efectiva tardía | Ticketing · Reservas y expiración | DT-I-003/004/008/009 · Revisión técnica | RN-004, RN-009, OBS-001, OBS-002, CA-RF-009-04, CA-RF-010-01, CA-RF-009-02 | Puerta, carreras, cupo y reloj |
 
-Los nueve CA sin escenario de producto conservan su naturaleza. CA-RNF-002-02 remite a DT-I-003 y CA-RNF-004-01 a DT-I-001/002. CA-EA-001-01 remite a CONTRIBUTE.md y DT-I-013. CA-EA-002-01 y CA-RM-003-02 se verifican en cierre y archivado. CA-EA-006-01 remite a bitácoras y evidencia histórica parcial. CA-RM-001-01 requiere cotejar comportamiento implementado con deltas, CA-RM-002-01 la secuencia de los tres incrementos y CA-RM-003-01 el único change y su recorrido. EA-003, EA-004 y EA-005 conservan los escenarios de mockups, APIs y suites. El [registro I-002](../../../docs/bitacora/I-002.md#matriz-de-criterios-maestros-aplicables-a-i) y [su reconciliación](../../../docs/bitacora/I-002.1.md#archivos-afectados-y-trazabilidad) conservan la clasificación maestra.
+Los nueve CA sin escenario de producto conservan su naturaleza. CA-RNF-002-02 remite a DT-I-003 y CA-RNF-004-01 a DT-I-001/002. CA-EA-001-01 remite a CONTRIBUTE.md y DT-I-013. CA-EA-002-01 y CA-RM-003-02 se verifican en cierre y archivado. CA-EA-006-01 remite a bitácoras y evidencia histórica parcial. CA-RM-001-01 requiere cotejar comportamiento implementado con deltas, CA-RM-002-01 la secuencia de los tres incrementos y CA-RM-003-01 el único change y su recorrido. EA-003, EA-004 y EA-005 conservan los escenarios de mockups, APIs y suites. El [registro I-002](../../../../docs/bitacora/I-002.md#matriz-de-criterios-maestros-aplicables-a-i) y [su reconciliación](../../../../docs/bitacora/I-002.1.md#archivos-afectados-y-trazabilidad) conservan la clasificación maestra.
 
 ## Risks / Trade-offs
 
@@ -481,7 +481,7 @@ Puesta en marcha inicial sin legado. Preparar contratos compatibles y bases prop
 
 ## Open Questions
 
-Las cinco políticas PN-I-001 a PN-I-005, las trece decisiones técnicas de la línea base y el cierre de I-003 e I-003.1 se aprobaron en AP-035 a AP-040. AP-038 y AP-039 resuelven precio mínimo y visibilidad pública. Las precisiones REV-022 a REV-024 fueron confirmadas para la fase B de I-004 y se registran en [ADR-013](../../../docs/architecture/adr/ADR-013.md). No se identificó otra cuestión residual en estas precisiones. La fase C requiere instrucción posterior y la evidencia operativa sigue pendiente.
+Las cinco políticas PN-I-001 a PN-I-005, las trece decisiones técnicas de la línea base y el cierre de I-003 e I-003.1 se aprobaron en AP-035 a AP-040. AP-038 y AP-039 resuelven precio mínimo y visibilidad pública. Las precisiones REV-022 a REV-024 fueron confirmadas para la fase B de I-004 y se registran en [ADR-013](../../../../docs/architecture/adr/ADR-013.md). No se identificó otra cuestión residual en estas precisiones. La fase C requiere instrucción posterior y la evidencia operativa sigue pendiente.
 
 ### Reconciliación de políticas y auditoría
 
