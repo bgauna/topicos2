@@ -170,7 +170,7 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
         )
           return true;
         await browser.evaluate(
-          "const form = document.querySelector('[name=operation_ref]')?.form; if (form && !form.querySelector('[type=submit]').disabled) form.requestSubmit();",
+          "(() => { const form = document.querySelector('[name=operation_ref]')?.form; if (form && !form.querySelector('[type=submit]').disabled) form.requestSubmit(); })()",
         );
         return false;
       },

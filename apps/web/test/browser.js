@@ -118,8 +118,15 @@ export async function startBrowser() {
         returnByValue: true,
         awaitPromise: true,
       });
-      if (result.exceptionDetails)
-        throw new Error('Falló la acción de prueba en Chromium.');
+      if (result.exceptionDetails) {
+        const kind = result.exceptionDetails.exception?.className ?? 'Error';
+        const description =
+          result.exceptionDetails.exception?.description?.split('\n')[0] ?? '';
+        const syntax = kind === 'SyntaxError' ? ' ' + description : '';
+        throw new Error(
+          'Falló la acción de prueba en Chromium (' + kind + ').' + syntax,
+        );
+      }
       return result.result.value;
     };
     await send('Emulation.setDeviceMetricsOverride', {
