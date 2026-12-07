@@ -7,12 +7,12 @@
 
 ## Alcance del cotejo
 
-La [consigna académica](../sources/trabajo-final-topicos-ii-2026.pdf), páginas 2 y 3, exige un Core incremental con backend, APIs, autenticación, compra y mockups, además de los entregables indicados en la tabla. Los [requisitos consolidados](../requirements.md) y las [tareas OpenSpec](../../openspec/changes/core-ticketing/tasks.md) delimitan las garantías de esta etapa. Recomendaciones, caché, colas, devoluciones, búsqueda avanzada y estrés corresponden a etapas posteriores.
+La [consigna académica](../sources/trabajo-final-topicos-ii-2026.pdf), páginas 2 y 3, exige un Core incremental con backend, APIs, autenticación, compra y mockups, además de los entregables indicados en la tabla. Los [requisitos consolidados](../requirements.md) y las [tareas OpenSpec](../../openspec/changes/archive/2026-12-07-core-ticketing/tasks.md) delimitan las garantías de esta etapa. Recomendaciones, caché, colas, devoluciones, búsqueda avanzada y estrés corresponden a etapas posteriores.
 
 | Entregable                    | Evidencia y condición de aceptación                                                                                                                                                                       |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | EA-001 — guía de contribución | [CONTRIBUTE.md](../../CONTRIBUTE.md). Flujo, ramas, verificaciones y CI.                                                                                                                                  |
-| EA-002 — change archivado     | Proposal, specs, diseño y tareas disponibles en el change activo. El archivado autorizado sigue a la integración verificada. |
+| EA-002 — change archivado     | [Proposal, deltas, diseño y 56/56 tareas](../../openspec/changes/archive/2026-12-07-core-ticketing/) y [nueve especificaciones principales](../../openspec/specs/). Cotejo de 44 requisitos y 111 escenarios completos. |
 | EA-003 — mockups              | [Fuentes Vue](../../apps/web/mockups/) y [evidencia visual de los tres actores](../evidence/core/README.md). Dos capturas por actor.                                                                      |
 | EA-004 — APIs funcionales     | [OpenAPI público](../../packages/contracts/openapi/gateway.json), APIs propietarias y [procedimiento del Core](../../README.md). Se verificaron los recorridos de los tres actores. |
 | EA-005 — tests                | `npm test`, `npm run contracts:check`, `npm run test:integration` y `npm run test:core`. Los reportes de CI identifican las ejecuciones y las fallas.                                                     |
@@ -34,6 +34,8 @@ Cada verificación se declara satisfecha solo con sus resultados efectivos. La c
 La [CI definitiva 47847555019](https://github.com/bgauna/topicos2/actions/runs/47847555019) verificó `d3ce56fbb47d4a388fb66e30df3827db56d8ca76`. Aprobaron Calidad del monorepo `146727280187` e Infraestructura del Core `146727279637`. Los resultados incluyen 248 pruebas distintas, cinco OpenAPI, build Vue y OpenSpec estricto. Los cortes TCP controlados a ambos lados de COMMIT comprobaron incertidumbre y reconciliación con una sola compra y el inventario conservado. El [artefacto de CI](https://github.com/bgauna/topicos2/actions/runs/47847555019/artifacts/16069934887) contiene reportes y capturas funcionales. El 504 histórico de compra concurrente GENERAL no reapareció y su causa quedó indeterminada.
 
 El [comentario de conformidad y autorización](https://github.com/bgauna/topicos2/pull/16#issuecomment-7488401582) se publicó el 7 de diciembre de 2026 a las 13:18:09 ART (`16:18:09Z`). Es la constancia de Briant + Fernando para `d3ce56f`, publicada por instrucción expresa y ratificada en I-017. GitHub no registra una aprobación formal de revisión. La evidencia y la conformidad registrada completan 23.3 y dejan OpenSpec en 56/56.
+
+La [CI del cierre documental](https://github.com/bgauna/topicos2/actions/runs/47865138473) aprobó el commit `64d558774ec384b326a872f597f23c42efb8847c`, con cambios limitados a documentación y 23.3. El [PR #16](https://github.com/bgauna/topicos2/pull/16) se integró en `7c1bf7d0e4d6b1c358b2a2ced751a753da6d6366` con el mismo árbol que el cierre probado. La [CI posterior](https://github.com/bgauna/topicos2/actions/runs/47866094811/attempts/2) aprobó ambos jobs en el segundo intento. En el primero Chromium falló al seleccionar el cierre temporal tras publicar. El reintento aprobó sobre el mismo commit.
 
 ## Trazabilidad del Bloque C
 

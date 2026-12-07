@@ -21,7 +21,7 @@
     "config:check": "npm run config:check --workspace @ticketera/contracts",
     "test": "vitest run",
     "infra": "node infra/cli.js",
-    "openspec:check": "openspec validate core-ticketing --type change --strict --no-interactive",
+    "openspec:check": "openspec validate --all --strict --no-interactive && openspec validate --archived --strict --no-interactive",
     "contracts:check": "npm run contracts:check --workspace @ticketera/contracts",
     "test:integration": "vitest run --config services/identity/vitest.integration.config.js",
     "build:web": "npm run build -w @ticketera/web",

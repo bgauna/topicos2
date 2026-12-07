@@ -27,7 +27,7 @@ Cada etapa se gestiona como un solo change de OpenSpec. Consulta el [panorama de
 
 ## Estructura
 
-**Presente:** `docs/` contiene la consigna, requisitos, arquitectura, bitácora y preparación. [OpenSpec](openspec/) contiene la configuración y el [change activo `core-ticketing`](openspec/changes/core-ticketing/). `openspec/specs/` es el destino de las especificaciones principales tras su incorporación autorizada. [.agents/skills/](.agents/skills/) contiene la integración de Codex. En la raíz están esta guía, las instrucciones y la configuración básica de desarrollo.
+**Presente:** `docs/` contiene la consigna, requisitos, arquitectura, bitácora y preparación. [OpenSpec](openspec/) contiene la configuración, el [archivo de `core-ticketing`](openspec/changes/archive/2026-12-07-core-ticketing/) y las [especificaciones principales](openspec/specs/). [.agents/skills/](.agents/skills/) contiene la integración de Codex. En la raíz están esta guía, las instrucciones y la configuración básica de desarrollo.
 
 **Objetivo conceptual** según [ADR-002](docs/architecture/adr/ADR-002.md):
 
@@ -71,7 +71,7 @@ El manifiesto raíz y el workflow de CI usan la versión de Node.js fijada en `.
 | `npm run format:check` | Comprueba formato de código, manifiestos y configuración de CI. |
 | `npm run config:check` | Verifica la coincidencia entre `.nvmrc`, el manifiesto raíz y Node.js en ejecución. |
 | `npm test` | Ejecuta las pruebas unitarias de los contratos de configuración. |
-| `npm run openspec:check` | Valida estrictamente `core-ticketing` con OpenSpec 2.2.0 incluido en el lockfile. |
+| `npm run openspec:check` | Valida estrictamente las especificaciones, los changes activos y las tareas de los changes archivados con OpenSpec 2.2.0. |
 
 [Bitácora de G01](docs/bitacora/I-006.md)
 

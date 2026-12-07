@@ -33,7 +33,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-007](adr/ADR-007.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Precisar modos de bloqueo de PostgreSQL, nivel de aislamiento, orden de adquisición por recurso, condiciones de actualización y tratamiento de deadlocks, incluido el reintento seguro cuando corresponda.
 - **Evidencia esperada.** Diseño con matriz de transacciones y bloqueos. Pruebas concurrentes contra PostgreSQL real para el último asiento, el último cupo y conflictos de bloqueo. Referencias: CA-RF-012-01, CA-RF-013-01, CA-RNF-002-01 y CA-RNF-002-02.
-- **Estado del diseño.** Aprobado. DT-I-003. G07/G10/G12/G14 y REV-030. Guardas y restricciones, PostgreSQL real, abortos, rollback y reintento bajo presupuesto. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Estado del diseño.** Aprobado. DT-I-003. G07/G10/G12/G14 y REV-030. Guardas y restricciones, PostgreSQL real, abortos, rollback y reintento bajo presupuesto. [Diseño del Core](../../openspec/changes/archive/2026-12-07-core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/archive/2026-12-07-core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
 - **Implementación.** Pendiente.
 - **Evidencia operativa.** Pendiente.
 
@@ -47,7 +47,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-007](adr/ADR-007.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Evaluar la vigencia con el tiempo efectivo de PostgreSQL después de adquirir los bloqueos aplicables. Especificar el instante de decisión y el resultado de la carrera entre confirmación y vencimiento. Un timestamp congelado al iniciar la transacción es insuficiente.
 - **Evidencia esperada.** Secuencias y pruebas con esperas controladas en PostgreSQL real. Cubrir los dos órdenes de la carrera, una confirmación que llega al límite y una única reposición ante expiración repetida. Referencias: CA-RF-009-01, CA-RF-009-02 y CA-RF-009-04.
-- **Estado del diseño.** Aprobado. DT-I-004. G10/G11/G14. Tiempo efectivo después de guardas, ambos órdenes de carrera, límite y liberación única. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Estado del diseño.** Aprobado. DT-I-004. G10/G11/G14. Tiempo efectivo después de guardas, ambos órdenes de carrera, límite y liberación única. [Diseño del Core](../../openspec/changes/archive/2026-12-07-core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/archive/2026-12-07-core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
 - **Implementación.** Pendiente.
 - **Evidencia operativa.** Pendiente.
 
@@ -61,7 +61,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md), [ADR-009](adr/ADR-009.md).
 - **Aspecto que debe concretarse.** Definir estados en curso, recuperación tras interrupciones, plazos o criterios de recuperación y respuestas observables. Diferenciar repetición por transporte, operación completada y nuevo intento de pago. Preservar la unicidad persistente por reserva.
 - **Evidencia esperada.** Contrato de estados y pruebas con interrupción durante el procesamiento, pérdida de respuesta después del commit, misma clave en paralelo y nuevo pago tras rechazo. Referencias: CA-RF-011-02, CA-RF-014-01 a CA-RF-014-06.
-- **Estado del diseño.** Aprobado. DT-I-005 y REV-022. G12/G19. Unicidad por reserva, resultado idempotente, repetición y recuperación tras recarga. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Estado del diseño.** Aprobado. DT-I-005 y REV-022. G12/G19. Unicidad por reserva, resultado idempotente, repetición y recuperación tras recarga. [Diseño del Core](../../openspec/changes/archive/2026-12-07-core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/archive/2026-12-07-core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
 - **Implementación.** Pendiente.
 - **Evidencia operativa.** Pendiente.
 
@@ -75,7 +75,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md).
 - **Aspecto que debe concretarse.** Definir cuándo se determina y congela el precio de la reserva y qué ocurre cuando el precio cambia antes de confirmar. Conservar importe, moneda y precio de línea históricos. Los cambios posteriores de precio mantienen intactas las compras confirmadas.
 - **Evidencia esperada.** Decisión de precio documentada y recorrido con cambios antes y después de confirmar. Verificar el historial y reutilizar el precio original para el reintegro simulado al incorporar III. Referencias: CA-RF-010-01 y CA-RF-017-01.
-- **Estado del diseño.** Aprobado. DT-I-006, PN-I-001 y AP-038. G07/G10/G12. Exactitud, mínimo y precio congelado e histórico, cuyo importe se reutiliza para la devolución de III. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Estado del diseño.** Aprobado. DT-I-006, PN-I-001 y AP-038. G07/G10/G12. Exactitud, mínimo y precio congelado e histórico, cuyo importe se reutiliza para la devolución de III. [Diseño del Core](../../openspec/changes/archive/2026-12-07-core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/archive/2026-12-07-core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
 - **Implementación.** Pendiente.
 - **Evidencia operativa.** Pendiente.
 
@@ -89,7 +89,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md).
 - **Aspecto que debe concretarse.** Definir duración del JWT, tratamiento de cuentas deshabilitadas y cambios de rol, verificación de privilegios vigentes y comportamiento ante indisponibilidad de Identity. El backend valida permisos por rol y recurso con independencia de las vistas.
 - **Evidencia esperada.** Contrato de autorización y pruebas HTTP con JWT anterior a un cambio de rol, cuenta deshabilitada, falla de Identity y acceso directo sin permiso. Referencias: CA-RF-003-01 a CA-RF-003-03, CA-RF-004-02 y CA-RF-023-01.
-- **Estado del diseño.** Aprobado. DT-I-007, PN-I-003, REV-023 y REV-028. G04/G05/G08 para privilegios vigentes y reanudación durable. G06/G08/G10/G12/G15 para autorización con recursos persistidos. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Estado del diseño.** Aprobado. DT-I-007, PN-I-003, REV-023 y REV-028. G04/G05/G08 para privilegios vigentes y reanudación durable. G06/G08/G10/G12/G15 para autorización con recursos persistidos. [Diseño del Core](../../openspec/changes/archive/2026-12-07-core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/archive/2026-12-07-core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
 - **Implementación.** Pendiente.
 - **Evidencia operativa.** Pendiente.
 
@@ -103,7 +103,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-001](adr/ADR-001.md), [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md).
 - **Aspecto que debe concretarse.** Definir y obtener la aprobación humana de la política de cancelación con ventas confirmadas antes de habilitar dicha operación. Precisar el cierre efectivo, los efectos autorizados y la conservación del historial. Cancelar por sí solo conserva el inventario vendido y los registros históricos.
 - **Evidencia esperada.** Política aprobada y escenarios de cierre concurrente y cancelación con ventas, que comprueben rechazo o efectos expresamente autorizados, sin reposiciones automáticas. Referencias: AMB-002, CA-RF-005-02 y CA-RF-026-02.
-- **Estado del diseño.** Aprobado. DT-I-008, PN-I-004, PN-I-005 y REV-024. G08/G14. Cierre y reapertura con protección de compromisos y rechazo durable de cancelación con ventas confirmadas. [Diseño del Core](../../openspec/changes/core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
+- **Estado del diseño.** Aprobado. DT-I-008, PN-I-004, PN-I-005 y REV-024. G08/G14. Cierre y reapertura con protección de compromisos y rechazo durable de cancelación con ventas confirmadas. [Diseño del Core](../../openspec/changes/archive/2026-12-07-core-ticketing/design.md#seguimiento-obs) · [Evidencia prevista](../../openspec/changes/archive/2026-12-07-core-ticketing/tasks.md#controles-obs-y-evidencias-previstas)
 - **Implementación.** Pendiente.
 - **Evidencia operativa.** Pendiente.
 

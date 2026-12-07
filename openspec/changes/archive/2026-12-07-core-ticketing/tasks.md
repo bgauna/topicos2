@@ -1,6 +1,6 @@
 # Tasks
 
-Plan de implementación para revisión de Briant + Fernando. Los requisitos observables están en los nueve [deltas](specs/) y los mecanismos en el [diseño aprobado y precisado](design.md). AP-038, AP-039 y REV-022 a REV-024 se registran en [ADR-013](../../../docs/architecture/adr/ADR-013.md). Cada grupo aterriza sus contratos, pruebas y documentación en la misma unidad de trabajo. Los bloques A–W del prompt corresponden a G01–G23. Las pruebas de integración requieren motor real cuando se indican.
+Plan de implementación para revisión de Briant + Fernando. Los requisitos observables están en los nueve [deltas](specs/) y los mecanismos en el [diseño aprobado y precisado](design.md). AP-038, AP-039 y REV-022 a REV-024 se registran en [ADR-013](../../../../docs/architecture/adr/ADR-013.md). Cada grupo aterriza sus contratos, pruebas y documentación en la misma unidad de trabajo. Los bloques A–W del prompt corresponden a G01–G23. Las pruebas de integración requieren motor real cuando se indican.
 
 ## 1. Fundaciones del monorepo
 
@@ -207,7 +207,7 @@ Cada fila es una unidad sugerida de ejecución en I-006 y siguientes, después d
 
 ## Trazabilidad por requisito y escenario
 
-La fila agrupa escenarios del mismo requisito con sus tareas de implementación y comprobación. Los nombres de escenario identifican los textos aprobados en el delta indicado. Los **61 CA con escenario** aparecen en las filas siguientes. Los **nueve CA restantes** se conservan en su propia tabla. La [matriz maestra](../../../docs/requirements.md) y el [inventario de I-002](../../../docs/bitacora/I-002.md#matriz-de-criterios-maestros-aplicables-a-i) mantienen la correspondencia de los 19 RF, 15 RNF, ocho RN, tres RM y seis EA.
+La fila agrupa escenarios del mismo requisito con sus tareas de implementación y comprobación. Los nombres de escenario identifican los textos aprobados en el delta indicado. Los **61 CA con escenario** aparecen en las filas siguientes. Los **nueve CA restantes** se conservan en su propia tabla. La [matriz maestra](../../../../docs/requirements.md) y el [inventario de I-002](../../../../docs/bitacora/I-002.md#matriz-de-criterios-maestros-aplicables-a-i) mantienen la correspondencia de los 19 RF, 15 RNF, ocho RN, tres RM y seis EA.
 
 | Capacidad y requisito | Escenarios | Tareas y grupos | Componente | CA maestro | DT-I y ADR | Evidencia futura |
 | --- | --- | --- | --- | --- | --- | --- |
