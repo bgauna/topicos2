@@ -17,6 +17,7 @@
     "./catalog": "./src/catalog-contract.js",
     "./publication": "./src/publication.js",
     "./inventory": "./src/inventory-contract.js",
+    "./sales": "./src/sales-contract.js",
     "./postgres-migrations": "./src/postgres-migrations.js"
   },
   "scripts": {

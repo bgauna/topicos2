@@ -1,4 +1,5 @@
 import { createInternalClient } from '@ticketera/contracts/transport';
+import { createBudget } from '@ticketera/contracts/budget';
 import {
   commandAuthorization,
   commandGet,
@@ -13,6 +14,20 @@ import {
 } from '../../catalog/src/publication-store.js';
 import { publicationWorkflow } from '../../catalog/src/publication-workflow.js';
 import { saleCommands } from '../src/sale-commands.js';
+import { inventoryReads } from '../src/inventory-reads.js';
+import { reservations } from '../src/reservations.js';
+import { purchases } from '../src/purchases.js';
+import { salesHistory } from '../src/sales-history.js';
+import { expiration } from '../src/expiration.js';
+import {
+  availability,
+  catalogSale,
+  confirmPurchase,
+  customerSales,
+  publicList,
+  purchaseConfirmed,
+  reserve,
+} from '@ticketera/contracts/sales';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
@@ -170,6 +185,12 @@ const ticketAt = (config = ticketConfig, drop = false) =>
       config,
       inventory: ticketingInventory(db),
       commands: saleCommands(db),
+      reads: inventoryReads(db),
+      sales: {
+        reservations: reservations(db, config),
+        purchases: purchases(db),
+        history: salesHistory(db),
+      },
       destination,
     }),
     drop,
@@ -298,6 +319,9 @@ beforeAll(async () => {
               'catalog:event:edit',
               'catalog:event:list',
               'catalog:event:detail',
+              'catalog:public:list',
+              'catalog:public:detail',
+              'catalog:sale:read',
               'catalog:publication:write',
               'catalog:publication:read',
             ],
@@ -307,6 +331,7 @@ beforeAll(async () => {
             permissions: [
               'catalog:inventory:authority',
               'catalog:command:authorize',
+              catalogSale.permission,
             ],
           },
         ],
@@ -321,7 +346,15 @@ beforeAll(async () => {
     identity: { origin: identity.origin, credential: ti },
     catalog: { origin: catalog.origin, credential: tc },
     clients: [
-      { ...gt, permissions: [inventoryOperation.permission] },
+      {
+        ...gt,
+        permissions: [
+          inventoryOperation.permission,
+          ...customerSales.map(({ permission }) => permission),
+          'ticketing:inventory:read',
+          'ticketing:inventory:public',
+        ],
+      },
       {
         ...ct,
         permissions: [
@@ -635,7 +668,7 @@ async function addCompromises(id, image) {
       purchase = randomUUID(),
       soldItem = randomUUID();
     await run(
-      "INSERT INTO app.payment_attempt VALUES($1,$2,$3,'fixture',1,'fixture','APPROVED',now())",
+      "INSERT INTO app.payment_attempt VALUES($1,$2,$3,repeat('0',64),1,'APPROVAL_PATH','APPROVED',now())",
       [attempt, sold, randomUUID()],
     );
     await run(
@@ -1363,6 +1396,905 @@ async function configured(zones) {
 async function drain(worker = publication, steps = 3) {
   for (let i = 0; i < steps; i++) await worker.runOnce();
 }
+
+it('G09 filtra el catálogo, acredita la visibilidad y distingue los estados de disponibilidad', async () => {
+  const draft = await configured([numbered('A')]);
+  const cancelled = await createEvent();
+  const finished = await createEvent();
+  const id = await configured([zone('A', 2)]);
+  await catalogSql("UPDATE app.event SET state='CANCELLED' WHERE id=$1", [
+    cancelled,
+  ]);
+  await catalogSql("UPDATE app.event SET state='FINISHED' WHERE id=$1", [
+    finished,
+  ]);
+  const detail = (event) => '/api/v1/events/' + event;
+  const offer = (event, via = gateway) =>
+    via.api.get(detail(event) + '/availability');
+  for (const event of [draft, cancelled, finished]) {
+    await gateway.api.get(detail(event)).expect(404);
+    await offer(event).expect(404);
+    await auth(
+      gateway.api.get('/api/v1/owner/events/' + event),
+      owner.jwt,
+    ).expect(200);
+  }
+  await auth(gateway.api.get(path(draft)), other.jwt).expect(404);
+  await auth(gateway.api.get(path(draft)), admin).expect(200);
+  await ticketing.api
+    .get(
+      '/internal/v1/events/' +
+        id +
+        '/public-inventory?revision=2&pending=false',
+    )
+    .expect(401);
+  await catalog.api.get(detail(id)).expect(401);
+  const op = randomUUID();
+  await publish(id, op).expect(202);
+  await drain(publication, 2);
+  expect((await offer(id).expect(200)).body).toEqual({ status: 'PENDING' });
+  const listing = await gateway.api.get('/api/v1/events').expect(200);
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: '/api/v1/events',
+      method: 'get',
+      security: [],
+      status: 200,
+      schema: publicList.output,
+    },
+    listing,
+  );
+  const listed = listing.body;
+  expect(listed.items.map((item) => item.id)).toContain(id);
+  for (const hidden of [draft, cancelled, finished])
+    expect(listed.items.map((item) => item.id)).not.toContain(hidden);
+  expect(
+    (await gateway.api.get(detail(id)).expect(200)).body,
+  ).not.toHaveProperty('owner_id');
+  await drain(publication, 1);
+  const opened = await offer(id).expect(200);
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: '/api/v1/events/{id}/availability',
+      method: 'get',
+      security: [],
+      status: 200,
+      schema: availability.output,
+    },
+    opened,
+  );
+  expect(opened.body).toMatchObject({
+    status: 'OPEN',
+    zones: [{ available: 2, price: '1.00' }],
+  });
+  const unavailable = await listen((req, res) => {
+    if (!res.destroyed) req.socket.destroy();
+  });
+  expect(
+    (await offer(id, await gatewayAt(unavailable)).expect(200)).body,
+  ).toEqual({ status: 'UNKNOWN' });
+  await offer(id, await gatewayAt(ticketing, gt, unavailable.origin)).expect(
+    503,
+  );
+  await read("UPDATE app.event_sale SET gate='CLOSED' WHERE event_id=$1", [id]);
+  expect((await offer(id).expect(200)).body).toEqual({ status: 'CLOSED' });
+  await gateway.api.get(detail(id)).expect(200);
+}, 30_000);
+
+async function sellable(zones = [zone('A', 5)]) {
+  const id = await configured(zones);
+  await publish(id, randomUUID()).expect(202);
+  await drain();
+  return id;
+}
+const quoteLine = (zone, quantity = 1, seat) => ({
+  zone_id: zone.id,
+  mode: zone.mode,
+  quantity,
+  price: zone.price_minor === '100' ? '1.00' : '2.00',
+  price_revision: zone.price_revision,
+  ...(seat ? { seat_id: seat.id } : {}),
+});
+const reserveAt = (id, lines, jwt = client.jwt, via = gateway) =>
+  auth(via.api.post('/api/v1/events/' + id + '/reservations'), jwt).send({
+    lines,
+  });
+const reservationPath = (id) => '/api/v1/reservations/' + id;
+const confirmAt = (id, key, input, jwt = client.jwt, via = gateway) =>
+  auth(via.api.post(reservationPath(id) + '/confirmation'), jwt)
+    .set('Idempotency-Key', key)
+    .send(input);
+const pay = (simulationCase = 'APPROVAL_PATH') => ({
+  attemptRef: randomUUID(),
+  contractVersion: 1,
+  simulationCase,
+});
+
+async function assertGuardHeld(sql, id) {
+  await expect(read(sql, [id])).rejects.toMatchObject({
+    original: { code: '55P03' },
+  });
+}
+
+it('Bloque A toma la puerta compartida antes de esperar la zona y reevalúa el reloj al confirmar', async () => {
+  const id = await sellable();
+  const general = (await snapshot(id)).zones[0];
+  let pending;
+  const locked = await fixture.transaction();
+  try {
+    await read(
+      'SELECT id FROM app.zone WHERE id=$1 FOR UPDATE',
+      [general.id],
+      locked,
+    );
+    pending = reserveAt(id, [quoteLine(general)]).then((reply) => reply);
+    await waitForLock('SELECT * FROM app.zone WHERE event_id=$1 AND id=$2');
+    await assertGuardHeld(
+      'SELECT event_id FROM app.event_sale WHERE event_id=$1 FOR UPDATE NOWAIT',
+      id,
+    );
+  } finally {
+    await locked.rollback();
+  }
+  expect((await pending).status).toBe(201);
+  const held = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const gate = await fixture.transaction();
+  try {
+    await read(
+      'SELECT event_id FROM app.event_sale WHERE event_id=$1 FOR UPDATE',
+      [id],
+      gate,
+    );
+    pending = confirmAt(held.id, randomUUID(), pay()).then((reply) => reply);
+    await waitForLock(
+      'SELECT * FROM app.event_sale WHERE event_id=$1 FOR SHARE',
+    );
+    const unlocked = await read(
+      'SELECT id FROM app.reservation WHERE id=$1 FOR UPDATE NOWAIT',
+      [held.id],
+    );
+    expect(unlocked).toEqual([{ id: held.id }]);
+  } finally {
+    await gate.rollback();
+  }
+  expect((await pending).status).toBe(201);
+
+  const short = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const blocking = await fixture.transaction();
+  try {
+    await read(
+      'SELECT id FROM app.zone WHERE id=$1 FOR UPDATE',
+      [general.id],
+      blocking,
+    );
+    await read(
+      "UPDATE app.reservation SET expires_at=clock_timestamp()+interval '200 milliseconds' WHERE id=$1",
+      [short.id],
+    );
+    pending = confirmAt(short.id, randomUUID(), pay()).then((reply) => reply);
+    await waitForLock('SELECT * FROM app.zone WHERE event_id=$1 AND id=$2');
+    await assertGuardHeld(
+      'SELECT id FROM app.reservation WHERE id=$1 FOR UPDATE NOWAIT',
+      short.id,
+    );
+    const [time] = await read(
+      'SELECT expires_at>clock_timestamp() AS within_window FROM app.reservation WHERE id=$1',
+      [short.id],
+    );
+    expect(time.within_window).toBe(true);
+    await read(
+      'SELECT pg_sleep(GREATEST(0,EXTRACT(EPOCH FROM expires_at-clock_timestamp()))::float8) FROM app.reservation WHERE id=$1',
+      [short.id],
+    );
+  } finally {
+    await blocking.rollback();
+  }
+  const expired = await pending;
+  expect(expired.status).toBe(409);
+  expect(expired.body.code).toBe('RESERVATION_EXPIRED');
+}, 35000);
+
+it('G10 congela el precio y la vigencia efectiva, valida modalidad y rechaza cotización, rol y estados incompatibles', async () => {
+  const id = await sellable([numbered('N'), zone('A', 7)]);
+  const current = await snapshot(id);
+  const general = current.zones.find((item) => item.mode === 'GENERAL');
+  const numberedZone = current.zones.find((item) => item.mode === 'NUMBERED');
+  const input = [
+    quoteLine(general, 2),
+    quoteLine(numberedZone, 1, current.seats[0]),
+  ];
+  await reserveAt(id, input, owner.jwt).expect(403);
+  await reserveAt(id, [{ ...input[1], mode: 'GENERAL' }]).expect(400);
+  const reply = await reserveAt(id, input).expect(201);
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: '/api/v1/events/{id}/reservations',
+      method: 'post',
+      security: [{ UserJwt: [] }],
+      status: 201,
+      schema: reserve.output,
+    },
+    reply,
+  );
+  const held = reply.body;
+  expect(Date.parse(held.expires_at) - Date.parse(held.created_at)).toBe(
+    600000,
+  );
+  expect(held.total).toBe('3.00');
+  const [effective] = await read(
+    'SELECT EXTRACT(EPOCH FROM expires_at-created_at)::int AS ttl FROM app.reservation WHERE id=$1',
+    [held.id],
+  );
+  expect(effective.ttl).toBe(600);
+  const alt = await gatewayAt(
+    await ticketAt({ ...ticketConfig, ttlSeconds: 31 }),
+  );
+  const second = (
+    await reserveAt(id, [quoteLine(general)], client.jwt, alt).expect(201)
+  ).body;
+  expect(Date.parse(second.expires_at) - Date.parse(second.created_at)).toBe(
+    31000,
+  );
+  await send(id, {
+    expected_revision: '1',
+    zones: [{ zone_code: 'A', price: '2.00' }],
+  }).expect(200);
+  expect((await reserveAt(id, [input[0]]).expect(409)).body.code).toBe(
+    'PRICE_QUOTE_STALE',
+  );
+  expect(
+    (
+      await auth(gateway.api.get(reservationPath(held.id)), client.jwt).expect(
+        200,
+      )
+    ).body.total,
+  ).toBe('3.00');
+  const before = await snapshot(id);
+  for (const state of ['DRAFT', 'CANCELLED', 'FINISHED', 'PUBLISHED']) {
+    await catalogSql('UPDATE app.event SET state=$2 WHERE id=$1', [id, state]);
+    if (state === 'PUBLISHED')
+      await read("UPDATE app.event_sale SET gate='CLOSED' WHERE event_id=$1", [
+        id,
+      ]);
+    expect((await reserveAt(id, [input[0]]).expect(409)).body.code).toBe(
+      'SALE_DISABLED',
+    );
+  }
+  const closed = await snapshot(id);
+  expect({ ...closed, gate: before.gate }).toEqual(before);
+  const unpublished = await configured([zone('A', 1)]);
+  await catalogSql("UPDATE app.event SET state='PUBLISHED' WHERE id=$1", [
+    unpublished,
+  ]);
+  const unprepared = await snapshot(unpublished);
+  expect(
+    (await reserveAt(unpublished, [quoteLine(unprepared.zones[0])]).expect(409))
+      .body.code,
+  ).toBe('SALE_DISABLED');
+  expect(await snapshot(unpublished)).toEqual(unprepared);
+}, 30000);
+
+it('G10 serializa el último asiento y el último cupo sin bloquear recursos compatibles y revierte una reserva parcial', async () => {
+  const id = await sellable([numbered('N'), zone('A', 3), zone('B', 2)]);
+  const initial = await snapshot(id);
+  const numberedZone = initial.zones.find(({ mode }) => mode === 'NUMBERED');
+  const general = initial.zones.find(({ zone_code }) => zone_code === 'A');
+  const free = initial.zones.find(({ zone_code }) => zone_code === 'B');
+  const second = await register('block-a-buyer', false);
+  const seat = quoteLine(numberedZone, 1, initial.seats[0]);
+  const race = await Promise.all([
+    reserveAt(id, [seat]),
+    reserveAt(id, [seat], second.jwt),
+  ]);
+  expect(race.map((r) => r.status).sort()).toEqual([201, 409]);
+  const demand = await Promise.all([
+    reserveAt(id, [quoteLine(general, 2)]),
+    reserveAt(id, [quoteLine(general, 2)], second.jwt),
+  ]);
+  expect(demand.map((r) => r.status).sort()).toEqual([201, 409]);
+  const independent = await Promise.all([
+    reserveAt(id, [quoteLine(free)]),
+    reserveAt(id, [quoteLine(numberedZone, 1, initial.seats[1])], second.jwt),
+  ]);
+  expect(independent.map((r) => r.status)).toEqual([201, 201]);
+  const winning = race.find((r) => r.status === 201);
+  const alien = race[0].status === 201 ? second.jwt : client.jwt;
+  await auth(gateway.api.get(reservationPath(winning.body.id)), alien).expect(
+    404,
+  );
+  const [beforeReservations] = await read(
+    'SELECT count(*)::int AS amount FROM app.reservation WHERE event_id=$1',
+    [id],
+  );
+  const before = await snapshot(id);
+  await read(`CREATE FUNCTION app.fail_a_reserve() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.zone_id='${general.id}'::uuid THEN RAISE EXCEPTION 'fixture' USING ERRCODE='23514'; END IF; RETURN NEW; END $$`);
+  await read(
+    'CREATE TRIGGER fail_a_reserve BEFORE INSERT ON app.reservation_line FOR EACH ROW EXECUTE FUNCTION app.fail_a_reserve()',
+  );
+  try {
+    await reserveAt(id, [quoteLine(free), quoteLine(general)]).expect(409);
+    expect(await snapshot(id)).toEqual(before);
+    expect(
+      await read(
+        'SELECT count(*)::int AS amount FROM app.reservation WHERE event_id=$1',
+        [id],
+      ),
+    ).toEqual([beforeReservations]);
+  } finally {
+    await read('DROP TRIGGER fail_a_reserve ON app.reservation_line');
+    await read('DROP FUNCTION app.fail_a_reserve()');
+  }
+}, 35000);
+
+it('G11 libera una sola vez, preserva SOLD y vuelve a encontrar el trabajo revertido', async () => {
+  const id = await sellable([numbered('N'), zone('A', 4)]);
+  const initial = await snapshot(id);
+  const numberedZone = initial.zones.find(({ mode }) => mode === 'NUMBERED');
+  const general = initial.zones.find(({ mode }) => mode === 'GENERAL');
+  const mixed = [
+    quoteLine(general, 2),
+    quoteLine(numberedZone, 1, initial.seats[0]),
+  ];
+  const held = (await reserveAt(id, mixed).expect(201)).body;
+  const sold = (
+    await reserveAt(id, [quoteLine(numberedZone, 1, initial.seats[1])]).expect(
+      201,
+    )
+  ).body;
+  await confirmAt(sold.id, randomUUID(), pay()).expect(201);
+  await read(
+    "UPDATE app.reservation SET created_at=clock_timestamp()-interval '20 minutes',expires_at=clock_timestamp() WHERE id=$1",
+    [held.id],
+  );
+  const worker = expiration(db);
+  const candidate = (await worker.candidates(50)).find(
+    (item) => item.id === held.id,
+  );
+  expect(candidate.lag_seconds).toBeGreaterThanOrEqual(0);
+  const before = await snapshot(id);
+  await read(`CREATE FUNCTION app.fail_a_expire() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'fixture' USING ERRCODE='23514'; END $$`);
+  await read(
+    'CREATE TRIGGER fail_a_expire BEFORE DELETE ON app.seat_occupancy FOR EACH ROW EXECUTE FUNCTION app.fail_a_expire()',
+  );
+  try {
+    await expect(worker.expire(candidate)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(await snapshot(id)).toEqual(before);
+    expect(
+      (
+        await read('SELECT state FROM app.reservation WHERE id=$1', [held.id])
+      )[0].state,
+    ).toBe('HELD');
+  } finally {
+    await read('DROP TRIGGER fail_a_expire ON app.seat_occupancy');
+    await read('DROP FUNCTION app.fail_a_expire()');
+  }
+  const restarted = expiration(
+    open(openTicketingDatabase, stack.ticketingRuntime),
+  );
+  expect((await restarted.candidates(50)).map((item) => item.id)).toContain(
+    held.id,
+  );
+  const lock = await fixture.transaction();
+  let competing;
+  try {
+    await read(
+      'SELECT id FROM app.zone WHERE id=$1 FOR UPDATE',
+      [general.id],
+      lock,
+    );
+    competing = [restarted.expire(candidate), worker.expire(candidate)];
+    await waitForLock('SELECT * FROM app.zone WHERE event_id=$1 AND id=$2');
+    await assertGuardHeld(
+      'SELECT event_id FROM app.event_sale WHERE event_id=$1 FOR UPDATE NOWAIT',
+      id,
+    );
+    await assertGuardHeld(
+      'SELECT id FROM app.reservation WHERE id=$1 FOR UPDATE NOWAIT',
+      held.id,
+    );
+  } finally {
+    await lock.rollback();
+  }
+  expect((await Promise.all(competing)).sort()).toEqual([false, true]);
+  expect(await worker.expire(candidate)).toBe(false);
+  const after = await snapshot(id);
+  expect(after.occupations).toEqual(
+    before.occupations.filter((item) => item.state === 'SOLD'),
+  );
+  expect(after.zones.find(({ id }) => id === general.id).reserved_count).toBe(
+    0,
+  );
+  expect(
+    (await read('SELECT state FROM app.reservation WHERE id=$1', [held.id]))[0]
+      .state,
+  ).toBe('EXPIRED');
+}, 35000);
+
+it('G12 recupera intentos, confirma una sola compra, conserva precio e historial privado y deja el hecho pendiente', async () => {
+  const buyer = await register('sale-history-buyer', false);
+  const confirm = (id, key, data, jwt = buyer.jwt) =>
+    confirmAt(id, key, data, jwt);
+  const id = await sellable([zone('A', 5)]);
+  const general = (await snapshot(id)).zones[0];
+  const held = (
+    await reserveAt(id, [quoteLine(general, 2)], buyer.jwt).expect(201)
+  ).body;
+  const stranger = await register('sale-history-stranger', false);
+  const reject = pay('DECLINE_PATH');
+  const deniedKey = randomUUID();
+  await confirm(held.id, deniedKey, reject, stranger.jwt).expect(404);
+  await confirm(held.id, deniedKey, reject).expect(422);
+  await confirm(held.id, randomUUID(), reject).expect(422);
+  await auth(
+    gateway.api.get(
+      reservationPath(held.id) + '/attempts/' + reject.attemptRef,
+    ),
+    buyer.jwt,
+  ).expect(200);
+  const missing = await auth(
+    gateway.api.get(reservationPath(held.id) + '/attempts/' + randomUUID()),
+    buyer.jwt,
+  ).expect(404);
+  expect(missing.body.code).toBe('ATTEMPT_NOT_FOUND');
+  const old = await snapshot(id);
+  expect(old.zones[0]).toMatchObject({ reserved_count: 2, sold_count: 0 });
+  await send(id, {
+    expected_revision: '1',
+    zones: [{ zone_code: 'A', price: '2.00' }],
+  }).expect(200);
+  const approval = pay();
+  expect(
+    (await confirm(held.id, deniedKey, approval).expect(409)).body.code,
+  ).toBe('IDEMPOTENCY_CONFLICT');
+  expect(
+    (
+      await confirm(held.id, randomUUID(), {
+        ...reject,
+        simulationCase: 'APPROVAL_PATH',
+      }).expect(409)
+    ).body.code,
+  ).toBe('ATTEMPT_CONFLICT');
+  const broker = 'ticketera-g08-' + randomUUID().slice(0, 12);
+  const compose = await readFile(
+    new URL('../../../infra/compose.yaml', import.meta.url),
+    'utf8',
+  );
+  const image = /image: (nats:[^\s]+)/.exec(compose)[1];
+  dockerG08(['run', '-d', '--name', broker, image, '-js']);
+  let response;
+  const key = randomUUID();
+  try {
+    dockerG08(['stop', broker]);
+    expect(
+      dockerG08(['inspect', '--format', '{{.State.Running}}', broker]),
+    ).toBe('false');
+    const race = await Promise.all([
+      confirm(held.id, key, approval),
+      confirm(held.id, key, approval),
+    ]);
+    for (const item of race) expect(item.status).toBe(201);
+    expect(race[0].body).toEqual(race[1].body);
+    response = race[0];
+  } finally {
+    dockerG08(['rm', '-f', broker]);
+  }
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: '/api/v1/reservations/{id}/confirmation',
+      method: 'post',
+      security: [{ UserJwt: [] }],
+      status: 201,
+      schema: confirmPurchase.output,
+    },
+    response,
+  );
+  const purchase = response.body;
+  expect(purchase).toMatchObject({ total: '2.00', ticket_count: '2' });
+  const facts = await read('SELECT * FROM app.outbox WHERE aggregate_id=$1', [
+    purchase.id,
+  ]);
+  expect(facts).toHaveLength(1);
+  const [fact] = facts;
+  expect(fact.state).toBe('PENDING');
+  expect(
+    purchaseConfirmed.safeParse({
+      event_id: fact.event_id,
+      type: fact.type,
+      version: fact.version,
+      aggregate_id: fact.aggregate_id,
+      occurred_at: fact.occurred_at.toISOString(),
+      correlation_id: fact.correlation_id,
+      causation_id: fact.causation_id,
+      payload: fact.payload,
+    }).success,
+  ).toBe(true);
+  expect(
+    (await confirm(held.id, randomUUID(), pay()).expect(409)).body.code,
+  ).toBe('RESERVATION_ALREADY_PURCHASED');
+  await read("UPDATE app.event_sale SET gate='CLOSED' WHERE event_id=$1", [id]);
+  await catalogSql("UPDATE app.event SET state='FINISHED' WHERE id=$1", [id]);
+  const same = (await confirm(held.id, key, approval).expect(201)).body;
+  expect(same).toEqual(purchase);
+  const unavailable = await listen((req, res) => {
+    if (!res.destroyed) req.socket.destroy();
+  });
+  const disconnected = await gatewayAt(
+    await ticketAt({
+      ...ticketConfig,
+      catalog: { ...ticketConfig.catalog, origin: unavailable.origin },
+    }),
+  );
+  const recovered = await confirmAt(
+    held.id,
+    key,
+    approval,
+    buyer.jwt,
+    disconnected,
+  ).expect(201);
+  expect(recovered.body).toEqual(purchase);
+  await read(
+    "UPDATE app.idempotency SET created_at=clock_timestamp()-interval '26 hours',completed_at=clock_timestamp()-interval '25 hours',retain_until=clock_timestamp()-interval '1 hour' WHERE actor_id=$1 AND key=$2",
+    [buyer.id, key],
+  );
+  expect(await purchases(db).prune(50)).toContainEqual({ actor_id: buyer.id });
+  expect((await confirm(held.id, key, approval).expect(201)).body).toEqual(
+    purchase,
+  );
+  const tickets = (
+    await auth(gateway.api.get('/api/v1/me/tickets?limit=1'), buyer.jwt).expect(
+      200,
+    )
+  ).body;
+  expect(tickets.items).toHaveLength(1);
+  expect(tickets.items[0].purchase_id).toBe(purchase.id);
+  const page = (
+    await auth(
+      gateway.api
+        .get('/api/v1/me/tickets')
+        .query({ cursor: tickets.next_cursor }),
+      buyer.jwt,
+    ).expect(200)
+  ).body;
+  expect(page.items).toHaveLength(1);
+  expect(page.items[0].id).not.toBe(tickets.items[0].id);
+  await auth(
+    gateway.api.get('/api/v1/me/tickets/' + tickets.items[0].id),
+    stranger.jwt,
+  ).expect(404);
+  await auth(
+    gateway.api.get('/api/v1/me/purchases/' + purchase.id),
+    stranger.jwt,
+  ).expect(404);
+  await auth(
+    gateway.api.get(
+      reservationPath(held.id) + '/attempts/' + approval.attemptRef,
+    ),
+    stranger.jwt,
+  ).expect(404);
+  await auth(gateway.api.get(reservationPath(held.id)), stranger.jwt).expect(
+    404,
+  );
+  expect(
+    (
+      await auth(gateway.api.get(reservationPath(held.id)), buyer.jwt).expect(
+        200,
+      )
+    ).body.purchase,
+  ).toEqual(purchase);
+  expect(
+    (
+      await read('SELECT * FROM app.outbox WHERE aggregate_id=$1', [
+        purchase.id,
+      ])
+    )[0],
+  ).toEqual(fact);
+}, 65000);
+
+it('G12 emite compras GENERAL grandes por lotes acotados sin perder ordinales ni duplicar tickets', async () => {
+  const id = await sellable([zone('A', 3000), zone('B', 30)]);
+  const buyer = await register('bounded-sale-buyer', false);
+  const { zones } = await snapshot(id);
+  const held = (
+    await reserveAt(
+      id,
+      [
+        quoteLine(
+          zones.find((item) => item.zone_code === 'A'),
+          2049,
+        ),
+        quoteLine(
+          zones.find((item) => item.zone_code === 'B'),
+          17,
+        ),
+      ],
+      buyer.jwt,
+    ).expect(201)
+  ).body;
+  await read(`CREATE FUNCTION app.check_ticket_batch() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF (SELECT count(*) FROM issued) > 512 THEN RAISE EXCEPTION 'fixture: lote excesivo'; END IF;
+      RETURN NULL;
+    END $$`);
+  await read(
+    'CREATE TRIGGER check_ticket_batch AFTER INSERT ON app.ticket REFERENCING NEW TABLE AS issued FOR EACH STATEMENT EXECUTE FUNCTION app.check_ticket_batch()',
+  );
+  try {
+    const key = randomUUID();
+    const input = pay();
+    const purchase = (
+      await confirmAt(held.id, key, input, buyer.jwt).expect(201)
+    ).body;
+    expect(purchase.ticket_count).toBe('2066');
+    const ordinalRanges = await read(
+      'SELECT l.quantity,count(t.id)::int AS issued,min(t.unit_ordinal) AS first,max(t.unit_ordinal) AS last FROM app.purchase_line l JOIN app.ticket t ON t.purchase_line_id=l.id WHERE l.purchase_id=$1 GROUP BY l.id,l.quantity ORDER BY l.quantity',
+      [purchase.id],
+    );
+    expect(ordinalRanges).toEqual([
+      { quantity: 17, issued: 17, first: 1, last: 17 },
+      { quantity: 2049, issued: 2049, first: 1, last: 2049 },
+    ]);
+    expect(
+      (await confirmAt(held.id, key, input, buyer.jwt).expect(201)).body,
+    ).toEqual(purchase);
+    expect(
+      await read(
+        'SELECT count(*)::int AS amount FROM app.outbox WHERE aggregate_id=$1',
+        [purchase.id],
+      ),
+    ).toEqual([{ amount: 1 }]);
+  } finally {
+    await read('DROP TRIGGER check_ticket_batch ON app.ticket');
+    await read('DROP FUNCTION app.check_ticket_batch()');
+  }
+});
+
+it('G12 revierte una compra GENERAL al agotar el presupuesto de PostgreSQL tras insertar lotes parciales', async () => {
+  const id = await sellable([zone('A', 2147483647)]);
+  const [general] = (await snapshot(id)).zones;
+  const held = (
+    await reserveAt(id, [quoteLine(general, 2147483647)]).expect(201)
+  ).body;
+  const before = await snapshot(id);
+  await read('CREATE SEQUENCE app.ticket_batch_probe');
+  await read(`CREATE FUNCTION app.delayed_ticket_batch() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF (SELECT count(*) FROM issued) > 512 THEN RAISE EXCEPTION 'fixture: lote excesivo'; END IF;
+      PERFORM nextval('app.ticket_batch_probe');
+      IF EXISTS (SELECT 1 FROM issued WHERE unit_ordinal > 512) THEN PERFORM pg_sleep(1.5); END IF;
+      RETURN NULL;
+    END $$`);
+  await read(
+    'GRANT USAGE ON SEQUENCE app.ticket_batch_probe TO ticketing_runtime',
+  );
+  await read(
+    'CREATE TRIGGER delayed_ticket_batch AFTER INSERT ON app.ticket REFERENCING NEW TABLE AS issued FOR EACH STATEMENT EXECUTE FUNCTION app.delayed_ticket_batch()',
+  );
+  const key = randomUUID();
+  const input = pay();
+  try {
+    const response = await confirmAt(held.id, key, input).expect(503);
+    expect(response.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+    expect(
+      await read(
+        'SELECT last_value::int AS batches FROM app.ticket_batch_probe',
+      ),
+    ).toEqual([{ batches: 2 }]);
+    expect(await snapshot(id)).toEqual(before);
+    expect(
+      await read('SELECT state FROM app.reservation WHERE id=$1', [held.id]),
+    ).toEqual([{ state: 'HELD' }]);
+    expect(
+      await read('SELECT id FROM app.payment_attempt WHERE reservation_id=$1', [
+        held.id,
+      ]),
+    ).toEqual([]);
+    expect(
+      await read('SELECT id FROM app.purchase WHERE reservation_id=$1', [
+        held.id,
+      ]),
+    ).toEqual([]);
+    expect(
+      await read(
+        'SELECT key FROM app.idempotency WHERE actor_id=$1 AND key=$2',
+        [client.id, key],
+      ),
+    ).toEqual([]);
+    expect(
+      await read(
+        'SELECT t.id FROM app.ticket t JOIN app.purchase_line l ON l.id=t.purchase_line_id WHERE l.reservation_id=$1',
+        [held.id],
+      ),
+    ).toEqual([]);
+    expect(
+      await read(
+        "SELECT event_id FROM app.outbox WHERE payload->>'event_id'=$1",
+        [id],
+      ),
+    ).toEqual([]);
+  } finally {
+    await read('DROP TRIGGER delayed_ticket_batch ON app.ticket');
+    await read('DROP FUNCTION app.delayed_ticket_batch()');
+    await read('DROP SEQUENCE app.ticket_batch_probe');
+  }
+  const natural = await internal(
+    auth(
+      ticketing.api.post(reservationPath(held.id) + '/confirmation'),
+      client.jwt,
+    ),
+    gt,
+  )
+    .set('Idempotency-Key', key)
+    .send(input)
+    .expect(503);
+  expect(natural.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+  expect(await snapshot(id)).toEqual(before);
+  expect(
+    await read('SELECT state FROM app.reservation WHERE id=$1', [held.id]),
+  ).toEqual([{ state: 'HELD' }]);
+  expect(
+    await read('SELECT key FROM app.idempotency WHERE actor_id=$1 AND key=$2', [
+      client.id,
+      key,
+    ]),
+  ).toEqual([]);
+  expect(
+    await read('SELECT id FROM app.payment_attempt WHERE reservation_id=$1', [
+      held.id,
+    ]),
+  ).toEqual([]);
+  expect(
+    await read('SELECT id FROM app.purchase WHERE reservation_id=$1', [
+      held.id,
+    ]),
+  ).toEqual([]);
+});
+
+it('G12 revierte antes del commit, recupera una respuesta perdida y aísla claves por actor y operación', async () => {
+  const id = await sellable([zone('A', 6), zone('B', 3)]);
+  const inventory = (await snapshot(id)).zones;
+  const general = inventory.find(({ zone_code }) => zone_code === 'A');
+  const separateZone = inventory.find(({ zone_code }) => zone_code === 'B');
+  const another = await register('sale-scope-stranger', false);
+  const held = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const otherHeld = (
+    await reserveAt(id, [quoteLine(separateZone)], another.jwt).expect(201)
+  ).body;
+  const stillHeld = (await reserveAt(id, [quoteLine(general)]).expect(201))
+    .body;
+  const approval = pay();
+  const key = randomUUID();
+  const original = await snapshot(id);
+  await read(`CREATE FUNCTION app.fail_a_purchase() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'fixture' USING ERRCODE='23514'; END $$`);
+  await read(
+    'CREATE TRIGGER fail_a_purchase BEFORE INSERT ON app.outbox FOR EACH ROW EXECUTE FUNCTION app.fail_a_purchase()',
+  );
+  try {
+    await confirmAt(held.id, key, approval).expect(409);
+    expect(await snapshot(id)).toEqual(original);
+    expect(
+      await read('SELECT * FROM app.payment_attempt WHERE reservation_id=$1', [
+        held.id,
+      ]),
+    ).toEqual([]);
+    expect(
+      await read(
+        'SELECT key FROM app.idempotency WHERE actor_id=$1 AND key=$2',
+        [client.id, key],
+      ),
+    ).toEqual([]);
+    expect(
+      await read('SELECT id FROM app.purchase WHERE reservation_id=$1', [
+        held.id,
+      ]),
+    ).toEqual([]);
+  } finally {
+    await read('DROP TRIGGER fail_a_purchase ON app.outbox');
+    await read('DROP FUNCTION app.fail_a_purchase()');
+  }
+  const dropped = await gatewayAt(await ticketAt(ticketConfig, 201));
+  const lost = await confirmAt(
+    held.id,
+    key,
+    approval,
+    client.jwt,
+    dropped,
+  ).expect(504);
+  expect(lost.body.code).toBe('RESULT_UNKNOWN');
+  const [durable] = await read(
+    'SELECT id FROM app.purchase WHERE reservation_id=$1',
+    [held.id],
+  );
+  expect((await confirmAt(held.id, key, approval).expect(201)).body.id).toBe(
+    durable.id,
+  );
+  expect(
+    (await confirmAt(otherHeld.id, key, pay(), another.jwt).expect(201)).body
+      .id,
+  ).not.toBe(durable.id);
+  const testOperation = 'ticketing.confirmation.fixture.v2';
+  const newScope = await purchases(db).confirm({
+    id: stillHeld.id,
+    eventId: id,
+    actor: client.id,
+    authority: { id, state: 'PUBLISHED', revision: '2' },
+    key,
+    input: pay(),
+    budget: createBudget(),
+    trace: { requestId: randomUUID(), correlationId: randomUUID() },
+    operation: testOperation,
+  });
+  expect(newScope.status).toBe(201);
+  expect(
+    await read(
+      'SELECT operation FROM app.idempotency WHERE actor_id=$1 AND key=$2 ORDER BY operation',
+      [client.id, key],
+    ),
+  ).toEqual([
+    { operation: testOperation },
+    { operation: 'ticketing.confirmation.v1' },
+  ]);
+  expect(
+    (
+      await read(
+        'SELECT count(*)::int AS amount FROM app.purchase WHERE event_id=$1',
+        [id],
+      )
+    )[0].amount,
+  ).toBe(3);
+}, 50000);
+
+it('G12 deniega intentos nuevos en estados comerciales excluidos o reserva vencida sin alterar compromisos', async () => {
+  const id = await sellable();
+  const general = (await snapshot(id)).zones[0];
+  const held = (await reserveAt(id, [quoteLine(general)]).expect(201)).body;
+  const initial = await snapshot(id);
+  for (const state of ['DRAFT', 'CANCELLED', 'FINISHED']) {
+    await catalogSql('UPDATE app.event SET state=$2 WHERE id=$1', [id, state]);
+    expect(
+      (await confirmAt(held.id, randomUUID(), pay()).expect(409)).body.code,
+    ).toBe('SALE_DISABLED');
+  }
+  await catalogSql(
+    "UPDATE app.event SET state='PUBLISHED',revision=3 WHERE id=$1",
+    [id],
+  );
+  expect(
+    (await confirmAt(held.id, randomUUID(), pay()).expect(409)).body.code,
+  ).toBe('SALE_DISABLED');
+  await catalogSql('UPDATE app.event SET revision=2 WHERE id=$1', [id]);
+  await read("UPDATE app.event_sale SET gate='CLOSED' WHERE event_id=$1", [id]);
+  expect(
+    (await confirmAt(held.id, randomUUID(), pay()).expect(409)).body.code,
+  ).toBe('SALE_DISABLED');
+  await read("UPDATE app.event_sale SET gate='OPEN' WHERE event_id=$1", [id]);
+  await read(
+    "UPDATE app.reservation SET created_at=clock_timestamp()-interval '20 minutes',expires_at=clock_timestamp() WHERE id=$1",
+    [held.id],
+  );
+  expect(
+    (await confirmAt(held.id, randomUUID(), pay()).expect(409)).body.code,
+  ).toBe('RESERVATION_EXPIRED');
+  expect(await snapshot(id)).toEqual(initial);
+  expect(
+    await read('SELECT * FROM app.payment_attempt WHERE reservation_id=$1', [
+      held.id,
+    ]),
+  ).toEqual([]);
+  expect(
+    await read('SELECT id FROM app.purchase WHERE reservation_id=$1', [
+      held.id,
+    ]),
+  ).toEqual([]);
+}, 35000);
 function newWorker(target = ticketing.origin) {
   return publicationWorkflow(
     publicationStore(catalogRuntime),

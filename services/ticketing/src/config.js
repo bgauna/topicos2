@@ -12,8 +12,24 @@ const port = z
   .transform(Number)
   .pipe(z.int().min(1).max(65535));
 const required = z.string().min(1);
+const integerSetting = (value, fallback, maximum) =>
+  z
+    .string()
+    .regex(/^[1-9][0-9]*$/)
+    .transform(Number)
+    .pipe(z.int().min(1).max(maximum))
+    .parse(value ?? fallback);
 export const ticketingPermissions = [
   'ticketing:inventory:write',
+  'ticketing:inventory:read',
+  'ticketing:inventory:public',
+  'ticketing:reservation:create',
+  'ticketing:reservation:read',
+  'ticketing:confirmation:create',
+  'ticketing:attempt:read',
+  'ticketing:purchase:read',
+  'ticketing:tickets:list',
+  'ticketing:tickets:detail',
   'ticketing:command:write',
   'ticketing:command:read',
   'ticketing:sale:read',
@@ -43,6 +59,21 @@ export function databaseSettings(runtime, vars = env) {
 export function ticketingSettings(vars = env) {
   return checked(() => ({
     port: port.parse(vars.PORT ?? '3003'),
+    ttlSeconds: integerSetting(
+      vars.TICKETING_RESERVATION_TTL_SECONDS,
+      '600',
+      2147483647,
+    ),
+    expirationBatch: integerSetting(
+      vars.TICKETING_EXPIRATION_BATCH,
+      '50',
+      1000,
+    ),
+    expirationIntervalMs: integerSetting(
+      vars.TICKETING_EXPIRATION_INTERVAL_MS,
+      '1000',
+      2147483647,
+    ),
     database: databaseSettings(true, vars),
     identity: {
       origin: internalOrigin(vars.TICKETING_IDENTITY_ORIGIN).origin,

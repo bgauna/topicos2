@@ -45,6 +45,8 @@ it('preserva piloto y comprueba aplicación única, rollback DDL e historial y r
     { name: '001-create-g02-pilot.sql', applied: false },
     { name: '002-create-inventory.sql', applied: true },
     { name: '003-coordinate-sale.sql', applied: true },
+    { name: '004-reservation-runtime.sql', applied: true },
+    { name: '005-purchase-runtime.sql', applied: true },
   ]);
   expect(await migrateTicketing(migrator)).toEqual(
     first.map((item) => ({ ...item, applied: false })),
@@ -84,9 +86,10 @@ it('aísla bases y separa runtime de migración, apertura y mutación de comprom
     'SELECT * FROM migration."SequelizeMeta"',
     'DELETE FROM migration."SequelizeMeta"',
     'DELETE FROM app.sale_command',
-    'UPDATE app.zone SET sold_count=1',
-    'DELETE FROM app.seat_occupancy',
-    'SELECT * FROM app.purchase',
+    "UPDATE app.zone SET zone_code='denied'",
+    'UPDATE app.reservation_line SET unit_minor=1',
+    'DELETE FROM app.purchase',
+    "UPDATE app.payment_attempt SET outcome='REJECTED'",
   ])
     await reject(query(statement, [], runtime), '42501');
   for (const database of ['catalog_db', 'identity_db']) {
@@ -222,7 +225,7 @@ async function addPurchase(event, reservation, customer, line) {
     purchase = id(),
     purchased = id();
   await query(
-    "INSERT INTO app.payment_attempt VALUES($1,$2,$3,'fixture',1,'fixture','APPROVED',now())",
+    "INSERT INTO app.payment_attempt VALUES($1,$2,$3,repeat('0',64),1,'APPROVAL_PATH','APPROVED',now())",
     [attempt, reservation, id()],
   );
   await query(
