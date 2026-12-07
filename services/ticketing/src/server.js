@@ -1,4 +1,5 @@
 import process from 'node:process';
+import { listenService } from '@ticketera/contracts/listener';
 import { createApp } from './app.js';
 import { ticketingSettings } from './config.js';
 import { openTicketingDatabase } from './database.js';
@@ -24,7 +25,7 @@ try {
   const config = ticketingSettings();
   connection = openTicketingDatabase(config.database);
   const purchasing = purchases(connection);
-  const server = createApp({
+  const app = createApp({
     config,
     inventory: ticketingInventory(connection),
     reads: inventoryReads(connection),
@@ -34,9 +35,8 @@ try {
       history: salesHistory(connection),
     },
     commands: saleCommands(connection),
-  })
-    .listen(config.port, '127.0.0.1')
-    .once('error', fail);
+  });
+  const server = listenService(app, config.port).once('error', fail);
   server.once('listening', () => {
     if (config.outbox) {
       stopOutbox = ticketingOutbox(connection, config.outbox).start();

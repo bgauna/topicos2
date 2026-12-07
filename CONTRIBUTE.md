@@ -97,6 +97,8 @@ GitHub Actions es la herramienta aprobada para automatizar validaciones en Pull 
 
 Durante la implementación, ejecuta las pruebas específicas de las funcionalidades afectadas y corrige los fallos dentro del alcance. Al cerrar el bloque, ejecuta `npm ci` cuando corresponda, lint, formato, configuración, pruebas generales y de integración PostgreSQL, contratos OpenAPI, OpenSpec, auditorías npm y `git diff --check`. Registra los resultados reales y la evidencia de las garantías críticas. Conserva las pruebas anteriores y usa los criterios existentes para orientar la revisión.
 
+Para la última entrega del Core, ejecutar `npm run build:web` y `npm run test:core` con Docker, Compose, OpenSSL y Chromium. La segunda suite reconstruye Catalog como servicio independiente y registra la continuidad de Identity y el estado persistente inicial y final. Separar la evidencia de Chromium conectado a Gateway de la navegación sobre datos ficticios que produce `npm run evidence:mockups -w @ticketera/web -- ../../reports/mockups`. Descargar `core-verificacion` de la ejecución asociada al HEAD revisado para conservar ambos tipos de evidencia y los reportes.
+
 ## Cierre de tareas y archivado
 
 Una tarea se completa cuando satisface su especificación, respeta los ADR y las invariantes, supera las verificaciones aplicables, conserva la trazabilidad y registra sus limitaciones. Marca `tasks.md` según la evidencia.

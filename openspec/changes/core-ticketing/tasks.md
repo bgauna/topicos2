@@ -131,13 +131,13 @@ Plan de implementación para revisión de Briant + Fernando. Los requisitos obse
 
 **G17 · Bloque Q.** Web y documentación. Precedencia técnica y de contratos: G01. Decisiones DT-I-012. Referencias RF-027, EA-003, CA-EA-003-01. Cierre del grupo: evidencia de Revisión visual de tres actores, resultados registrados y revisión humana para integrar.
 
-- [ ] 17.1 Crear mockups Vue para Cliente, Event Owner y Administrador según recorridos aprobados; revisar éxito, rechazo, error e indisponibilidad y guardar evidencia visual por actor.
+- [x] 17.1 Crear mockups Vue para Cliente, Event Owner y Administrador según recorridos aprobados; revisar éxito, rechazo, error e indisponibilidad y guardar evidencia visual por actor.
 
 ## 18. Fundamentos Web
 
 **G18 · Bloque R.** Web. Precedencia técnica y de contratos: G03, G04. Decisiones DT-I-009, DT-I-012. Referencias RF-027, RNF-023, ADR-012. Cierre del grupo: evidencia de Build, navegación y sesión, resultados registrados y revisión humana para integrar.
 
-- [ ] 18.1 Implementar Vue/Vite con History API, composables, cliente HTTP y componentes de estado; probar build, navegación, errores y JWT solo en memoria.
+- [x] 18.1 Implementar Vue/Vite con History API, composables, cliente HTTP y componentes de estado; probar build, navegación, errores y JWT solo en memoria.
 - [ ] 18.2 Integrar sesión real y control visual de recorridos con respaldo backend; verificar sesión vencida, fallo de red y negación sin almacenar credenciales en el navegador.
 
 ## 19. Recorrido funcional del Cliente

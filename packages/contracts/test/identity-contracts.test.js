@@ -54,6 +54,7 @@ describe('OpenAPI de Identity', () => {
       '/api/v1/admin/users',
       '/api/v1/admin/users/{id}',
       '/internal/v1/admin/diagnostics',
+      '/api/v1/auth/session',
     ];
     expect(Object.keys(document.paths)).toEqual([
       ...mappings.map(([path]) => path),

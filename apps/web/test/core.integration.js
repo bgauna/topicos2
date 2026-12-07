@@ -1,0 +1,325 @@
+import { randomBytes } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import process from 'node:process';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { coreProject } from '../../../infra/core-project.js';
+import { startBrowser, until } from './browser.js';
+
+let core, browser, web, gateway;
+const output = process.env.CORE_EVIDENCE_DIR || 'reports/core';
+const fetch = globalThis.fetch;
+const provisioning = (label) => ({
+  email: label + '@example.invalid',
+  password: randomBytes(24).toString('base64url'),
+});
+
+async function call(path, { method = 'GET', body, token } = {}) {
+  const result = await fetch(gateway + '/api/v1' + path, {
+    method,
+    headers: {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: result.status, body: await result.json() };
+}
+async function login(account, path, land) {
+  await browser.navigate(web + path);
+  await browser.text('Iniciá sesión');
+  await browser.fill('[name=email]', account.email);
+  await browser.fill('[name=password]', account.password);
+  await browser.click('form button[type=submit]');
+  await browser.text(land);
+}
+async function go(path, hint) {
+  await browser.navigate(web + path);
+  await browser.text(hint);
+}
+async function clickText(text) {
+  await until(
+    () =>
+      browser.evaluate(`(() => {
+    const control = [...document.querySelectorAll('button'), ...document.querySelectorAll('a')]
+      .find(x => !x.disabled && x.textContent.trim() === ${JSON.stringify(text)});
+    if (!control) return false;
+    control.click();
+    return true;
+  })()`),
+    'Control no disponible: ' + text,
+  );
+}
+async function route(pattern) {
+  return until(async () => {
+    const path = await browser.evaluate('location.pathname');
+    return pattern.test(path) ? path : null;
+  }, 'Navegación incompleta.');
+}
+const problems = () =>
+  browser.evaluate(
+    `[...document.querySelectorAll('[role=alert]')].map(x => x.textContent.trim())`,
+  );
+
+beforeAll(async () => {
+  core = coreProject();
+  core.start();
+  web = core.origin('web', 4173);
+  gateway = core.origin('gateway', 3000);
+  browser = await startBrowser();
+  await mkdir(output, { recursive: true });
+}, 440_000);
+afterAll(async () => {
+  try {
+    await browser?.close();
+  } finally {
+    core?.stop();
+  }
+}, 90_000);
+
+it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persistencia', async () => {
+  const artist = provisioning('owner');
+  const client = provisioning('buyer');
+  const other = provisioning('stranger');
+  const owner = await call('/auth/register', { method: 'POST', body: artist });
+  expect(owner.status).toBe(201);
+  const stranger = await call('/auth/register', {
+    method: 'POST',
+    body: other,
+  });
+  expect(stranger.status).toBe(201);
+  const ownerId = owner.body.id;
+  await login(core.admin, '/sesion', 'Administración');
+  await browser.text(ownerId);
+  await browser.evaluate(
+    `[...document.querySelectorAll('tbody tr')].find(row => row.textContent.includes(${JSON.stringify(ownerId)})).querySelector('button').click()`,
+  );
+  await clickText('Promover a Event Owner');
+  await browser.text('Cuenta promovida a Event Owner.');
+  await browser.screenshot(join(output, 'administracion.png'));
+  const adminToken = (
+    await call('/auth/login', { method: 'POST', body: core.admin })
+  ).body.token;
+  expect(
+    (
+      await call('/admin/users/' + stranger.body.id + '/role', {
+        method: 'PATCH',
+        token: adminToken,
+        body: { role: 'EVENT_OWNER' },
+      })
+    ).status,
+  ).toBe(200);
+  await clickText('Cerrar sesión');
+
+  await login(artist, '/sesion', 'Gestión de eventos');
+  await clickText('Crear evento');
+  await browser.text('Nuevo evento');
+  for (const [name, value] of Object.entries({
+    title: 'Noches en el Planetario',
+    description: 'Concierto de demostración del Core.',
+    category: 'Música',
+    venue: 'Sala Norte',
+    organizer: 'Ciclo Butaca',
+    participants: 'Orquesta de cámara',
+    starts_at: '2027-03-12T21:00:00-03:00',
+  }))
+    await browser.fill('[name=' + name + ']', value);
+  await clickText('Guardar evento');
+  const eventPath = await route(/^\/gestion\/[a-f0-9-]{36}$/);
+  const eventId = eventPath.split('/').at(-1);
+  await browser.text('Revisión de configuración 0');
+  await browser.fill('[name=zone_code]', 'GENERAL A');
+  await browser.fill('[name=capacity]', '5');
+  await browser.fill('[name=price]', '8500.00');
+  await clickText('Guardar inventario');
+  await browser.text('Configuración guardada.');
+  await browser.text('Revisión de configuración 1');
+  await browser.fill('[name=zone_code]', 'PLATEA');
+  await browser.fill('[name=zone_mode]', 'NUMBERED');
+  await browser.fill('[name=seat_codes]', 'A07\nA08');
+  await browser.fill('[name=price]', '9450.00');
+  await clickText('Guardar inventario');
+  await browser.text('Revisión de configuración 2');
+  async function operate(action, lostReply = false) {
+    if (lostReply)
+      await browser.evaluate(`(() => {
+      const original = window.fetch.bind(window);
+      window.fetch = async (path, config) => {
+        const result = await original(path, config);
+        if (String(path).includes('/operations/') && config?.method === 'PUT' && result.status === 202) {
+          window.fetch = original;
+          throw new Error('respuesta de coordinación descartada');
+        }
+        return result;
+      };
+    })()`);
+    await browser.fill('[name=operation]', action);
+    await clickText('Enviar operación');
+    if (lostReply) await browser.text('Se cortó la conexión');
+    await browser.text('Referencia de operación');
+    await until(
+      async () => {
+        if (
+          await browser.evaluate(
+            "document.body.innerText.includes('Operación completada')",
+          )
+        )
+          return true;
+        await browser.evaluate(
+          "const form = document.querySelector('[name=operation_ref]')?.form; if (form && !form.querySelector('[type=submit]').disabled) form.requestSubmit();",
+        );
+        return false;
+      },
+      'No se completó la operación ' +
+        action +
+        ': ' +
+        JSON.stringify(await problems()),
+      25_000,
+    );
+  }
+  await operate('PUBLISH');
+  await browser.text('Puerta de venta abierta');
+  await operate('TEMPORARY_CLOSE');
+  await browser.text('Puerta de venta cerrada');
+  await operate('REOPEN', true);
+  await browser.text('Puerta de venta abierta');
+  const editableZone = await until(
+    () =>
+      browser.evaluate(
+        `[...document.querySelectorAll('[name=zone_id] option')].find(option => option.textContent === 'GENERAL A')?.value`,
+      ),
+    'Falta la zona gestionada.',
+  );
+  await browser.fill('[name=zone_id]', editableZone);
+  await browser.fill('[name=capacity]', '6');
+  await clickText('Proponer cambio estructural');
+  await operate('CRITICAL_INVENTORY_CHANGE');
+  await browser.text('6 de capacidad');
+  await browser.screenshot(join(output, 'propietario.png'));
+  await clickText('Cerrar sesión');
+  await login(other, eventPath, 'Este recurso no está disponible');
+  expect(
+    await browser.evaluate("!document.querySelector('[name=title]')"),
+  ).toBe(true);
+  await clickText('Cerrar sesión');
+
+  await go('/registro', 'Creá tu cuenta');
+  await browser.fill('[name=email]', client.email);
+  await browser.fill('[name=password]', client.password);
+  await clickText('Crear cuenta');
+  await browser.text('Cuenta creada.');
+  await login(client, '/sesion', 'Noches en el Planetario');
+  const credentials = await call('/auth/login', {
+    method: 'POST',
+    body: client,
+  });
+  expect(credentials.status).toBe(200);
+  const token = credentials.body.token;
+  expect((await call('/auth/session', { token })).body.role).toBe('CLIENT');
+  expect((await call('/admin/users', { token })).status).toBe(403);
+  expect((await call('/owner/events/' + eventId, { token })).status).toBe(403);
+  await clickText('Ver evento y entradas');
+  await browser.text('Elegí tu entrada');
+  const zone = await until(
+    () =>
+      browser.evaluate(
+        `[...document.querySelectorAll('[name=zone] option')].find(option => option.textContent.includes('PLATEA'))?.value`,
+      ),
+    'Platea no disponible.',
+  );
+  await browser.fill('[name=zone]', zone);
+  const seat = await until(
+    () =>
+      browser.evaluate(
+        `[...document.querySelectorAll('[name=seat] option')].find(option => option.textContent === 'A08')?.value`,
+      ),
+    'Asiento no disponible.',
+  );
+  await browser.fill('[name=seat]', seat);
+  await clickText('Reservar');
+  await browser.text('Tu reserva');
+  const reservation = await route(/^\/reservas\/[a-f0-9-]{36}$/);
+  await browser.text('Confirmar pago simulado');
+  await browser.evaluate(`(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (path, ...args) => {
+      const response = await original(path, ...args);
+      if (String(path).endsWith('/confirmation') && response.status === 201) throw new Error('respuesta descartada por la prueba');
+      return response;
+    };
+  })()`);
+  await clickText('Confirmar pago simulado');
+  await browser.text('Se cortó la conexión');
+  await browser.text('El resultado aún no está confirmado.');
+  expect(
+    await browser.evaluate(
+      "localStorage.length === 0 && sessionStorage.length === 1 && !Object.values(sessionStorage).join('').includes('eyJ')",
+    ),
+  ).toBe(true);
+  await go(reservation, 'Iniciá sesión');
+  await browser.fill('[name=email]', client.email);
+  await browser.fill('[name=password]', client.password);
+  await clickText('Ingresar');
+  await browser.text('Compra confirmada');
+  expect(
+    await browser.evaluate(
+      'localStorage.length === 0 && sessionStorage.length === 0',
+    ),
+  ).toBe(true);
+  await clickText('Ver mis entradas');
+  await clickText('Ver detalle de entrada');
+  await browser.text('Detalle de entrada');
+  await browser.screenshot(join(output, 'cliente.png'));
+  const who = (await call('/auth/session', { token })).body;
+  expect(who.id).toMatch(/^[0-9a-f-]{36}$/);
+  core.sql(
+    'identity_db',
+    "UPDATE app.users SET auth_version=auth_version+1 WHERE id='" +
+      who.id +
+      "'",
+  );
+  await clickText('Volver al historial');
+  await browser.text('La sesión anterior venció.');
+
+  const readCount = (db, table) =>
+    Number(core.sql(db, 'SELECT count(*) FROM app.' + table));
+  expect(readCount('identity_db', 'users')).toBe(4);
+  expect(readCount('catalog_db', 'event')).toBe(1);
+  expect(readCount('ticketing_db', 'purchase')).toBe(1);
+  expect(readCount('ticketing_db', 'ticket')).toBe(1);
+  expect((await call('/events/' + eventId)).body.title).toBe(
+    'Noches en el Planetario',
+  );
+  const identityBefore = core.inspect('identity');
+  const catalogBefore = core.inspect('catalog');
+  core.compose('stop', 'catalog');
+  expect((await call('/events/' + eventId)).status).toBe(503);
+  expect(
+    (await call('/auth/login', { method: 'POST', body: client })).status,
+  ).toBe(200);
+  const admin = (
+    await call('/auth/login', { method: 'POST', body: core.admin })
+  ).body.token;
+  expect(
+    (await call('/admin/operations', { token: admin })).body,
+  ).toMatchObject({ status: 'PARTIAL', catalog: null });
+  core.rebuildCatalog('core-compatible-b');
+  const catalogAfter = core.inspect('catalog');
+  expect(catalogAfter.version).toBe('core-compatible-b');
+  expect(catalogAfter.container).not.toBe(catalogBefore.container);
+  expect(catalogAfter.image).not.toBe(catalogBefore.image);
+  expect(core.inspect('identity')).toEqual(identityBefore);
+  const recovered = await call('/events/' + eventId);
+  expect(recovered.status).toBe(200);
+  expect(recovered.body.title).toBe('Noches en el Planetario');
+  expect(readCount('catalog_db', 'event')).toBe(1);
+  expect(readCount('ticketing_db', 'purchase')).toBe(1);
+  process.stdout.write(
+    JSON.stringify({
+      catalogBefore,
+      catalogAfter,
+      identityBefore,
+      persisted: { users: 4, events: 1, purchases: 1, tickets: 1 },
+    }) + '\n',
+  );
+}, 180_000);

@@ -26,6 +26,7 @@ import { reservations } from '../src/reservations.js';
 import { purchases } from '../src/purchases.js';
 import { salesHistory } from '../src/sales-history.js';
 import { expiration } from '../src/expiration.js';
+import { interruptCommit } from './commit-link.js';
 import { ticketingOutbox } from '../src/outbox.js';
 import { jetstream } from '@ticketera/messaging/jetstream';
 import { startJetStream } from '../../catalog/test/support/jetstream.js';
@@ -189,17 +190,17 @@ const read = async (statement, bind = [], transaction) =>
   )[0];
 const send = (id, data, token = owner.jwt, via = gateway) =>
   auth(via.api.put(path(id)), token).send(data);
-const ticketAt = (config = ticketConfig, drop = false) =>
+const ticketAt = (config = ticketConfig, drop = false, connection = db) =>
   listen(
     ticketingApp({
       config,
-      inventory: ticketingInventory(db),
-      commands: saleCommands(db),
-      reads: inventoryReads(db),
+      inventory: ticketingInventory(connection),
+      commands: saleCommands(connection),
+      reads: inventoryReads(connection),
       sales: {
-        reservations: reservations(db, config),
-        purchases: purchases(db),
-        history: salesHistory(db),
+        reservations: reservations(connection, config),
+        purchases: purchases(connection),
+        history: salesHistory(connection),
       },
       destination,
     }),
@@ -1529,6 +1530,75 @@ const pay = (simulationCase = 'APPROVAL_PATH') => ({
   simulationCase,
 });
 
+it.each([true, false])(
+  'G23 reconcilia una ruptura TCP en COMMIT (PostgreSQL respondió: %s)',
+  async (after) => {
+    const id = await sellable();
+    const buyer = await register('g23-commit-' + after, false);
+    const general = (await snapshot(id)).zones[0];
+    const held = (
+      await reserveAt(id, [quoteLine(general)], buyer.jwt).expect(201)
+    ).body;
+    const link = await interruptCommit(stack.ticketingRuntime, after);
+    const connection = openTicketingDatabase(link.connection);
+    const key = randomUUID();
+    const attempt = pay();
+    try {
+      const via = await gatewayAt(
+        await ticketAt(ticketConfig, false, connection),
+      );
+      const response = await confirmAt(
+        held.id,
+        key,
+        attempt,
+        buyer.jwt,
+        via,
+      ).expect(504);
+      expect(response.body.code).toBe('RESULT_UNKNOWN');
+      expect(link.observed()).toBe(
+        after ? 'COMMAND_COMPLETE' : 'BEFORE_FORWARD',
+      );
+    } finally {
+      await connection.close();
+      await link.close();
+    }
+    const before = await read(
+      'SELECT id FROM app.purchase WHERE reservation_id=$1',
+      [held.id],
+    );
+    expect(before).toHaveLength(after ? 1 : 0);
+    const path = reservationPath(held.id) + '/attempts/' + attempt.attemptRef;
+    const check = await auth(gateway.api.get(path), buyer.jwt).expect(
+      after ? 200 : 404,
+    );
+    if (after) expect(check.body.purchase_id).toBe(before[0].id);
+    else expect(check.body.code).toBe('ATTEMPT_NOT_FOUND');
+    const final = (
+      await confirmAt(held.id, key, attempt, buyer.jwt).expect(201)
+    ).body;
+    if (after) expect(final.id).toBe(before[0].id);
+    expect(
+      (await confirmAt(held.id, key, attempt, buyer.jwt).expect(201)).body,
+    ).toEqual(final);
+    expect(
+      await read('SELECT id FROM app.purchase WHERE reservation_id=$1', [
+        held.id,
+      ]),
+    ).toEqual([{ id: final.id }]);
+    expect(
+      await read('SELECT event_id FROM app.outbox WHERE aggregate_id=$1', [
+        final.id,
+      ]),
+    ).toHaveLength(1);
+    expect((await snapshot(id)).zones[0]).toMatchObject({
+      reserved_count: 0,
+      sold_count: 1,
+      price_minor: '100',
+    });
+  },
+  30_000,
+);
+
 const operate = (
   id,
   operationId,
@@ -2518,6 +2588,28 @@ it('G12 revierte una compra GENERAL al agotar el presupuesto de PostgreSQL tras 
         'SELECT last_value::int AS batches FROM app.ticket_batch_probe',
       ),
     ).toEqual([{ batches: 2 }]);
+    const withoutReply = await gatewayAt(await ticketAt(ticketConfig, 503));
+    const lost = await confirmAt(
+      held.id,
+      key,
+      input,
+      client.jwt,
+      withoutReply,
+    ).expect(504);
+    expect(lost.body.code).toBe('RESULT_UNKNOWN');
+    const correlationId = lost.headers['x-correlation-id'];
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        correlationId,
+        service: 'ticketing',
+        status: 503,
+      }),
+    );
+    expect(
+      await read(
+        'SELECT last_value::int AS batches FROM app.ticket_batch_probe',
+      ),
+    ).toEqual([{ batches: 4 }]);
     expect(await snapshot(id)).toEqual(before);
     expect(
       await read('SELECT state FROM app.reservation WHERE id=$1', [held.id]),

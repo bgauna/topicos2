@@ -1,5 +1,6 @@
 import { stderr } from 'node:process';
 import process from 'node:process';
+import { listenService } from '@ticketera/contracts/listener';
 import { createApp } from './app.js';
 import { serverSettings } from './config.js';
 import { openDatabase } from './database.js';
@@ -15,9 +16,9 @@ try {
   const users = createUsers(connection);
   await users.authenticate();
   const operations = await createOperations(users, tokens);
-  const server = createApp({ operations, clients: config.internal }).listen(
+  const server = listenService(
+    createApp({ operations, clients: config.internal }),
     config.port,
-    '127.0.0.1',
   );
   server.once('error', async () => {
     await connection.close();

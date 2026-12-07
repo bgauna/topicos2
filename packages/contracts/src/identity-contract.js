@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { z } from 'zod';
+import { emptyQuerySchema } from './http-contract.js';
 
 export const userIdSchema = z.uuidv4();
 export const roleSchema = z.enum(['CLIENT', 'EVENT_OWNER', 'ADMIN']);
@@ -48,6 +49,27 @@ export const loginSchema = z.strictObject({
 export const identityPaths = Object.freeze({
   register: '/api/v1/auth/register',
   login: '/api/v1/auth/login',
+  session: '/api/v1/auth/session',
   promote: '/api/v1/admin/users/:id/role',
   authorization: '/internal/v1/users/:id/authorization',
 });
+
+export const identitySession = {
+  name: 'identity.session',
+  permission: 'identity:session',
+  path: identityPaths.session,
+  method: 'GET',
+  status: 200,
+  input: { query: emptyQuerySchema },
+  output: authorizationSchema,
+  errors: [
+    'INVALID_INPUT',
+    'UNAUTHENTICATED',
+    'AUTH_VERSION_STALE',
+    'FORBIDDEN',
+    'DEPENDENCY_UNAVAILABLE',
+    'INTERNAL_ERROR',
+  ],
+  retry: 'read',
+  protected: true,
+};

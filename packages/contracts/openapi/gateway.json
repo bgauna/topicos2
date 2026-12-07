@@ -8229,6 +8229,65 @@
           }
         }
       }
+    },
+    "/api/v1/auth/session": {
+      "get": {
+        "operationId": "gatewayCurrentSession",
+        "summary": "Consultar la identidad y el rol vigentes de la sesión",
+        "description": "Requiere JWT; Identity verifica la cuenta y los permisos vigentes.",
+        "security": [
+          {
+            "UserJwt": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta autorizada",
+            "headers": {
+              "X-Request-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "X-Correlation-ID": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Authorization"
+                },
+                "example": {
+                  "id": "ff2b1867-1079-4946-a253-5c4e92b1f85b",
+                  "role": "CLIENT",
+                  "enabled": true,
+                  "auth_version": "1"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "401": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "500": {
+            "$ref": "#/components/responses/AdminReadError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AdminReadError"
+          }
+        }
+      }
     }
   },
   "components": {

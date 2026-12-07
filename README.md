@@ -193,6 +193,16 @@ Swagger UI se sirve en `/docs` del Gateway con recursos locales, JWT para las ru
 
 ## Documentación
 
+### Web y comprobación de la Etapa I
+
+`npm run build:web` genera las vistas funcionales y los mockups. Para desarrollo, ejecutar `npm run dev -w @ticketera/web` y configurar `CORE_GATEWAY_ORIGIN` si Gateway escucha fuera de `http://127.0.0.1:3000`. La navegación pública empieza en `/eventos` y los [mockups](docs/evidence/core/README.md) se abren en `/mockups/`.
+
+Gateway necesita `identity:session` en la credencial de su salto a Identity. La vista consulta `GET /api/v1/auth/session` para presentar el rol vigente. Tras recargar se requiere iniciar sesión nuevamente. Si se perdió la respuesta a un pago, la reserva permite consultar o repetir el mismo intento mientras se conserven sus referencias. Una consulta sin resultado mantiene la incertidumbre. El historial de entradas representa únicamente compras confirmadas.
+
+`npm run test:core` requiere Docker Linux, Compose, OpenSSL y Chromium. Genera un proyecto aislado, aprovisiona PostgreSQL y JetStream, aplica las migraciones, siembra el Administrador y verifica los tres recorridos en el navegador. La suite reconstruye únicamente Catalog, comprueba la continuidad de Identity y la recuperación de la ruta dependiente. Los diagnósticos de Testcontainers verifican ambos motores. El resultado y las capturas funcionales se guardan en el artefacto de CI `core-verificacion`; localmente las capturas aparecen en `reports/core` o en `CORE_EVIDENCE_DIR`.
+
+El perfil de despliegue [base y Core](infra/core.compose.yaml) utiliza una CA para los saltos HTTPS entre servicios. Mantener las claves privadas y las credenciales de servicios fuera de Git. El ensayo prepara identidades efímeras, abre Web y Gateway en puertos de loopback y detiene los recursos de su proyecto al terminar. Las instrucciones y el estado de cierre académico están en el [acta de la Etapa I](docs/preparation/acta-core.md).
+
 - [Consigna académica](docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](docs/requirements.md).
 - [Guía de contribución](CONTRIBUTE.md) e [instrucciones para agentes](AGENTS.md).
 - [Índice de bitácora](docs/bitacora/indice.md) y [plantilla](docs/bitacora/plantilla.md).
