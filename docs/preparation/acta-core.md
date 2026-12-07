@@ -37,6 +37,10 @@ El [comentario de conformidad y autorización](https://github.com/bgauna/topicos
 
 La [CI del cierre documental](https://github.com/bgauna/topicos2/actions/runs/47865138473) aprobó el commit `64d558774ec384b326a872f597f23c42efb8847c`, con cambios limitados a documentación y 23.3. El [PR #16](https://github.com/bgauna/topicos2/pull/16) se integró en `7c1bf7d0e4d6b1c358b2a2ced751a753da6d6366` con el mismo árbol que el cierre probado. La [CI posterior](https://github.com/bgauna/topicos2/actions/runs/47866094811/attempts/2) aprobó ambos jobs en el segundo intento. En el primero Chromium falló al seleccionar el cierre temporal tras publicar. El reintento aprobó sobre el mismo commit.
 
+El [PR #17 de archivado](https://github.com/bgauna/topicos2/pull/17) se integró en `10e98545aa863c5095ecaf06372f9f67e83f488e`. La [CI posterior al archivado](https://github.com/bgauna/topicos2/actions/runs/47869100591) pasó los dos jobs, confirmó las 248 pruebas distintas y validó las nueve especificaciones y el archivo de Core. El archivo completa EA-002 para la Etapa I.
+
+Briant + Fernando ratificaron directamente la conformidad en la conversación del 7 de diciembre de 2026, después del informe de cierre. El [asiento de I-017](../bitacora/I-017.md#ratificación-directa-posterior-al-cierre) conserva el texto original y la cronología de ambas constancias.
+
 ## Trazabilidad del Bloque C
 
 | Tareas    | Especificación o decisión y evidencia                                                                                                                                                                                                                               |
