@@ -22,6 +22,7 @@ import {
 import { createApp } from '../src/app.js';
 import { openRecommendationsDatabase } from '../src/database.js';
 import { migrateRecommendations } from '../src/migrations.js';
+import { projectionStore } from '../src/projection-store.js';
 import { preferencesStore } from '../src/preferences.js';
 import { provisionRecommendations } from '../src/provision.js';
 
@@ -69,7 +70,8 @@ let stack,
   runtime,
   api,
   direct,
-  withoutDirectory;
+  withoutDirectory,
+  withProjection;
 let first, second;
 
 async function listen(app) {
@@ -153,6 +155,14 @@ beforeAll(async () => {
     }),
   );
   direct = supertest(service);
+  withProjection = supertest(
+    createApp({
+      config,
+      preferences,
+      destination: sink,
+      categoryDirectory: projectionStore(runtime),
+    }),
+  );
   withoutDirectory = supertest(
     createApp({ config, preferences, destination: sink }),
   );
@@ -189,8 +199,11 @@ afterAll(async () => {
 });
 
 it('1.1 provisiona, migra una vez, aísla bases, restringe permisos y conserva datos al reconectar', async () => {
-  expect(first).toEqual([{ name: '001-preferences.sql', applied: true }]);
-  expect(second).toEqual([{ name: '001-preferences.sql', applied: false }]);
+  expect(first).toEqual([
+    { name: '001-preferences.sql', applied: true },
+    { name: '002-projection.sql', applied: true },
+  ]);
+  expect(second).toEqual(first.map((entry) => ({ ...entry, applied: false })));
   for (const settings of [migratorConfig, runtimeConfig]) {
     for (const database of [
       'identity_db',
@@ -362,4 +375,44 @@ it('1.3 normaliza, reemplaza, persiste la revisión, aísla Clientes y vacía la
   expect(absent.headers['retry-after']).toBe('1');
   expect(absent.headers['cache-control']).toBe('private, no-store');
   expect((await read()).body).toEqual({ categories: [], revision: '4' });
+});
+
+it('2.3 las preferencias consultan el catálogo proyectado y rechazan una generación incierta', async () => {
+  const user = subject();
+  users.set(user.id, user);
+  const jwt = await token(user);
+  const save = (categories) =>
+    auth(fromService(withProjection.put(recommendationsPath)), jwt).send({
+      categories,
+    });
+  await save(['música']).expect(503);
+  const store = projectionStore(runtime);
+  const generation = await store.begin();
+  const id = randomUUID();
+  await store.load(generation, 'catalog', [
+    {
+      id,
+      revision: '1',
+      state: 'PUBLISHED',
+      category: 'música',
+      title: 'Festival',
+      starts_at: '2027-01-01T00:00:00Z',
+    },
+  ]);
+  expect(await store.promote(generation, 0, true)).toBe(true);
+  await save(['música']).expect(200);
+  await save(['teatro']).expect(400);
+  await store.capture(1, {
+    id: randomUUID(),
+    kind: 'catalog',
+    data: { id, revision: '2', state: 'CANCELLED', category: 'música' },
+  });
+  await save(['música']).expect(400);
+  await store.health(false);
+  await save(['música']).expect(503);
+  const stored = await auth(
+    fromService(withProjection.get(recommendationsPath)),
+    jwt,
+  ).expect(200);
+  expect(stored.body.categories).toEqual(['música']);
 });

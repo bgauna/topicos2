@@ -16,7 +16,11 @@ export function openCatalogDatabase({
     dialect: 'postgres',
     dialectModule: pg,
     logging: false,
-    pool: { max: 8, min: 0, acquire: runtime ? limits.connect : 5000 },
+    pool: {
+      max: user === 'catalog_snapshot' ? 1 : 8,
+      min: 0,
+      acquire: runtime ? limits.connect : 5000,
+    },
     dialectOptions: runtime
       ? {
           connectionTimeoutMillis: limits.connect,

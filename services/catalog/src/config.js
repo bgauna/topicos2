@@ -14,6 +14,7 @@ const port = z
   .pipe(z.int().min(1).max(65535));
 const required = z.string().min(1);
 export const catalogPermissions = [
+  'catalog:recommendations:snapshot',
   'catalog:event:create',
   'catalog:event:edit',
   'catalog:event:list',
@@ -52,6 +53,10 @@ export function catalogSettings(vars = env) {
   return checked(() => ({
     port: port.parse(vars.PORT ?? '3002'),
     database: databaseSettings(true, vars),
+    exportPassword:
+      vars.CATALOG_EXPORT_PASSWORD === undefined
+        ? undefined
+        : serviceTokenSchema.parse(vars.CATALOG_EXPORT_PASSWORD),
     outbox: publisherSettings(
       'catalog_publisher',
       vars.CATALOG_NATS_URL,

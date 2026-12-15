@@ -1,0 +1,12 @@
+{
+  "durable_name": "RECOMMENDATIONS",
+  "ack_policy": "explicit",
+  "deliver_policy": "all",
+  "filter_subjects": [
+    "core.catalog.event.revised.v1",
+    "core.ticketing.purchase.confirmed.v1"
+  ],
+  "replay_policy": "instant",
+  "max_ack_pending": 1,
+  "ack_wait": 30000000000
+}

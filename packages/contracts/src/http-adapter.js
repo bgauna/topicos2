@@ -238,35 +238,37 @@ export function createHttpApp({
           serviceCaller.authorize(route.name);
         }
         if (route.budget || route.authenticateService) {
+          const total = route.serviceBudgetMs ?? limits.total;
           const raw = route.authenticateService
             ? readHeader(request, budgetHeader)
             : undefined;
           if (
             route.authenticateService &&
             request.headersDistinct[budgetHeader] &&
-            (!raw ||
-              !/^[1-9][0-9]{0,3}$/.test(raw) ||
-              Number(raw) > limits.total)
+            (!raw || !/^[1-9][0-9]{0,4}$/.test(raw) || Number(raw) > total)
           )
             throw new HttpError('INVALID_INPUT');
           state.budget = createBudget(
             clock,
             state.started,
-            raw ? Number(raw) : limits.total,
+            raw ? Number(raw) : total,
           );
           state.budget.require();
         }
         if (route.budget) {
-          const timer = setTimeout(() => {
-            if (!state.logged)
-              next(
-                new HttpError(
-                  state.effectPossible
-                    ? 'RESULT_UNKNOWN'
-                    : 'DEPENDENCY_UNAVAILABLE',
-                ),
-              );
-          }, state.budget.require());
+          const timer = setTimeout(
+            () => {
+              if (!state.logged)
+                next(
+                  new HttpError(
+                    state.effectPossible
+                      ? 'RESULT_UNKNOWN'
+                      : 'DEPENDENCY_UNAVAILABLE',
+                  ),
+                );
+            },
+            state.budget.require(route.serviceBudgetMs ?? limits.total),
+          );
           response.once('finish', () => clearTimeout(timer));
           response.once('close', () => clearTimeout(timer));
         }

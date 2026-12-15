@@ -4,6 +4,10 @@ import {
 } from '@ticketera/contracts/liveness';
 import { createHttpApp, HttpError } from '@ticketera/contracts/http';
 import {
+  snapshotAcl,
+  snapshotRoutes,
+} from '@ticketera/contracts/recommendations';
+import {
   commandGet,
   commandPut,
   saleStatus,
@@ -39,6 +43,7 @@ export function createApp({
   reads,
   sales,
   commands,
+  snapshot,
   destination,
   clock,
   now,
@@ -59,6 +64,7 @@ export function createApp({
     'ticketing',
     config.clients,
     {
+      ...(snapshot ? snapshotAcl('ticketing') : {}),
       ...adminAcl('ticketing', [adminSales, adminTicketingStatus]),
       ...Object.fromEntries(
         [commandPut, commandGet, saleStatus].map((op) => [
@@ -104,6 +110,9 @@ export function createApp({
     clock,
     routes: [
       livenessRoute,
+      ...(snapshot
+        ? snapshotRoutes('ticketing', snapshot, authenticateService)
+        : []),
       ...(sales
         ? [
             ...customerRoutes(sales, {

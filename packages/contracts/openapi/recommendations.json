@@ -396,12 +396,13 @@
     },
     "catalogExport": {
       "service": "catalog",
-      "status": "planned",
+      "status": "implemented",
       "caller": "recommendations",
       "permission": "catalog:recommendations:snapshot",
       "operations": {
         "create": "POST /internal/v1/recommendations/snapshots",
         "page": "GET /internal/v1/recommendations/snapshots/{id}",
+        "cancel": "DELETE /internal/v1/recommendations/snapshots/{id}",
         "health": "GET /internal/v1/recommendations/projection-health"
       },
       "security": [
@@ -425,12 +426,13 @@
     },
     "ticketingExport": {
       "service": "ticketing",
-      "status": "planned",
+      "status": "implemented",
       "caller": "recommendations",
       "permission": "ticketing:recommendations:snapshot",
       "operations": {
         "create": "POST /internal/v1/recommendations/snapshots",
         "page": "GET /internal/v1/recommendations/snapshots/{id}",
+        "cancel": "DELETE /internal/v1/recommendations/snapshots/{id}",
         "health": "GET /internal/v1/recommendations/projection-health"
       },
       "security": [
@@ -697,8 +699,7 @@
         "properties": {
           "cursor": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 512
+            "format": "uuid"
           }
         },
         "additionalProperties": false
@@ -786,8 +787,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 512
+                "format": "uuid"
               },
               {
                 "type": "null"
@@ -846,8 +846,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 512
+                "format": "uuid"
               },
               {
                 "type": "null"

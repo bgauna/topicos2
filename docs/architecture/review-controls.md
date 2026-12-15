@@ -119,9 +119,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Definir inicialización con datos previos, punto de corte y reconciliación con la fuente autorizada. Precisar retención, replay, reentregas, deduplicación y reconstrucción. La retención de NATS es acotada por la configuración que se acuerde.
 - **Evidencia esperada.** Recorrido desde una base vacía con compras previas y mensajes fuera de la retención. Interrumpir, reconstruir y reconciliar sin duplicados. Referencias: CA-RNF-007-01, CA-RNF-007-02 y CA-RNF-022-02.
-- **Estado del diseño.** Diferido a II.
-- **Implementación.** Pendiente.
-- **Evidencia operativa.** Pendiente.
+- **Estado del diseño.** Concretado en D-II-03 y REV-II-004 a REV-II-006.
+- **Implementación.** [Bloque 2 de Recommendations](../bitacora/I-021.md#ejecución-del-bloque-2), mediante snapshots propietarios, diario y corte transaccional.
+- **Evidencia operativa.** [Verificaciones y registro de I-021](../bitacora/I-021.md#verificaciones-y-registro).
 
 ### OBS-008
 
