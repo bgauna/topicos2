@@ -42,6 +42,14 @@ Trazabilidad — RF-018, RNF-020, DF-006, AMB-006.
 
 Criterios — CA-RF-018-01, CA-RNF-020-01.
 
+#### Scenario: Límite temporal común entre ranking y caché
+
+- **GIVEN** compras en ambos bordes de ventana y resultados calculados a partir de un mismo minuto UTC.
+- **WHEN** se consulta en ese minuto y en el siguiente, o alcanza su fecha de inicio un evento devuelto.
+- **THEN** cada resultado utiliza la ventana de su minuto, excluye los bordes vencidos y una respuesta anterior al límite no se reutiliza después de vencer.
+
+Criterios — CA-RF-018-01, CA-RNF-020-01, REV-II-001.
+
 #### Scenario: Elegibilidad y cambios en una señal
 
 - **GIVEN** eventos futuros publicados, eventos pasados y eventos en estados no públicos.

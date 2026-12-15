@@ -43,5 +43,6 @@ Recommendations, Gateway y Web incorporarán sus contratos y componentes de II. 
 1. Puntuación 50/30/10/10, ponderación de señales disponibles y arranque en frío 50/50 entre popularidad y proximidad.
 2. Caché distribuida con TTL iniciales de 60, 120 y 300 segundos, frescura acotada y presupuestos de fallback.
 3. Reconstrucción desde exportaciones internas paginadas y autorizadas, con captura durable previa al corte, deduplicación y reconciliación. Las exportaciones limitadas a los campos definidos requieren revisión de los límites de acceso.
+4. I-019 precisa el minuto de evaluación, la medición y exclusión de cuota compartida, los presupuestos de exportación, la activación atómica y la eliminación de derivados. Las seis observaciones y las verificaciones previstas están trazadas en [tasks.md](tasks.md#matriz-de-revisión-i-019).
 
 Estado: propuesta, deltas, diseño y tareas preparados para revisión integral de Briant + Fernando. Las políticas propuestas y los contratos nuevos tienen detalle en [design.md](design.md).

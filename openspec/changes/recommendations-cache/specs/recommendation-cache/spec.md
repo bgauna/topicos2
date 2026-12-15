@@ -20,6 +20,14 @@ Trazabilidad — RNF-010, AMB-012, OBS-008.
 
 Criterio — CA-RNF-010-01.
 
+#### Scenario: Cambio de minuto con datos de lectura reutilizables
+
+- **GIVEN** candidatos y tramos de popularidad todavía vigentes y un ranking del minuto anterior.
+- **WHEN** se consulta después del cambio de minuto.
+- **THEN** el ranking anterior vence y se evalúa la nueva ventana a partir de dependencias compatibles y vigentes.
+
+Criterio — CA-RNF-010-01, REV-II-001.
+
 #### Scenario: Repoblación concurrente y mensajes reordenados
 
 - **GIVEN** una lectura antigua que aún no escribió en caché y una invalidación más reciente.
@@ -62,6 +70,21 @@ Trazabilidad — RNF-010, RNF-018, AMB-012, RN-001, RN-002, RN-004, RN-009.
 - **THEN** se sirve únicamente el fallback admitido, el exceso recibe un error controlado y las consultas al origen permanecen dentro del presupuesto global.
 
 Criterio — CA-RNF-010-03.
+
+#### Scenario: Medición de un acierto y una recomposición
+
+- **WHEN** se observa un acierto válido de ranking y se fuerza luego una recomposición por fallo de caché.
+- **THEN** la telemetría separa accesos Redis, lecturas de guarda, recomposiciones, admisiones y sentencias SQL ejecutadas.
+
+Criterios — CA-RNF-010-03, REV-II-002.
+
+#### Scenario: Reemplazo mientras se consume la cuota
+
+- **GIVEN** una instancia con permisos activos y solicitudes ya admitidas.
+- **WHEN** se reinicia o se solapa con un reemplazo durante la misma ventana de admisión.
+- **THEN** las instancias comparten el mismo presupuesto persistido, los permisos ocupados no se duplican y la medición distingue admisión de ejecución.
+
+Criterios — CA-RNF-010-03, REV-II-003.
 
 #### Scenario: Asiento vendido pese a una lectura obsoleta
 

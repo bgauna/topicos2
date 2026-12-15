@@ -1,6 +1,6 @@
 # Tasks
 
-El orden de bloques expresa dependencias de implementación. El PR de I-018 entrega la planificación. Los checkboxes se completarán después de autorizar, implementar y verificar cada tarea. La aprobación de un bloque requiere evidencia de todas sus tareas.
+El orden de bloques expresa dependencias de implementación. El PR #18 entrega la planificación de I-018 y los ajustes de I-019. Los checkboxes se completarán después de autorizar, implementar y verificar cada tarea. La aprobación de un bloque requiere evidencia de todas sus tareas.
 
 ## 1. Fronteras y datos propietarios
 
@@ -12,25 +12,25 @@ El orden de bloques expresa dependencias de implementación. El PR de I-018 entr
 
 Depende del bloque 1.
 
-- [ ] 2.1 Agregar exportaciones paginadas de propietarios y salud de integración con permiso por destino, minimización, presupuesto y snapshots verificables. Probar acceso rechazado, repetición de página, cursor ajeno y expiración. RNF-020, OBS-007.
-- [ ] 2.2 Implementar consumidor JetStream con validación de hechos, deduplicación, revisión monotónica, cuarentena y ACK después de commit. Probar pérdida de ACK, reordenamiento, caída y reentrega fuera de la ventana del broker. CA-RNF-007-01, CA-RNF-022-02.
-- [ ] 2.3 Implementar corte, exportación histórica, recuperación de interrupciones, reconstrucción y reconciliación. Probar desde vacío con compras previas fuera de retención, escrituras concurrentes, reinicio y manifiesto inconsistente. CA-RNF-007-02, CA-RNF-020-01, OBS-007.
+- [ ] 2.1 Agregar exportaciones paginadas de propietarios y salud de integración con permiso por destino, minimización, presupuesto y snapshots verificables. Probar acceso rechazado, repetición de página, cursor ajeno, expiración y sus límites de filas, bytes, tiempo, ritmo, concurrencia y recursos con carga normal simultánea del propietario. Verificar rollback y limpieza de staging. RNF-020, OBS-007, REV-II-004, REV-II-006.
+- [ ] 2.2 Implementar consumidor JetStream con validación de hechos, deduplicación, revisión monotónica, cuarentena y ACK después de commit. Probar pérdida de ACK, reordenamiento, caída, reentrega fuera de la ventana del broker y replay posterior a la limpieza de inbox y del historial. CA-RNF-007-01, CA-RNF-022-02, REV-II-005, REV-II-006.
+- [ ] 2.3 Implementar corte, exportación histórica, recuperación de interrupciones, reconstrucción y reconciliación. Probar desde vacío con compras previas fuera de retención, escrituras concurrentes a ambos lados del traspaso, rollback, respuesta de commit perdida, reinicio, manifiesto inconsistente y eliminación de generaciones con lectores concurrentes. CA-RNF-007-02, CA-RNF-020-01, OBS-007, REV-II-005, REV-II-006.
 - [ ] 2.4 Verificar que compra, outbox y eventos del Core conserven su contrato durante caída y recuperación de Recommendations. CA-RNF-007-01, CA-RNF-022-02.
 
 ## 3. Ranking y consulta
 
 Depende de los bloques 1 y 2.
 
-- [ ] 3.1 Implementar ranking versionado y elegibilidad desde datos propios. Probar las cinco filas calculadas, solo historial, filtros, cambios de categoría, ventanas, valores cero y desempates deterministas. CA-RF-018-01/02, CA-RNF-020-01.
+- [ ] 3.1 Implementar ranking versionado y elegibilidad desde datos propios. Probar las cinco filas calculadas, solo historial, filtros, cambios de categoría, valores cero, desempates y los bordes exactos de 30 y 365 días, cambio de minuto e inicio de evento. CA-RF-018-01/02, CA-RNF-020-01, REV-II-001.
 - [ ] 3.2 Integrar lectura HTTP y Gateway, con aislamiento de explicaciones, perfil frío, lista vacía y falla de proyección. Probar con Supertest la sesión, el contrato, los estados y el cambio de señales persistidas. CA-RF-018-01/02, CA-RNF-020-01, RNF-016.
 
 ## 4. Caché y degradación
 
 Depende de los bloques 2 y 3.
 
-- [ ] 4.1 Incorporar Redis Cache-Aside, expiraciones por tipo, claves privadas y cabeceras de caché. Cotejar la configuración contra la matriz cliente, CDN, proceso y distribución. CA-RNF-010-01/02/04.
-- [ ] 4.2 Implementar invalidación durable y barrera de época. Probar TTL, hechos NATS, repoblación concurrente, eventos reordenados, reinicio y dos identidades con Redis real. CA-RNF-010-01/02, OBS-008.
-- [ ] 4.3 Implementar bypass, cotas por despliegue y telemetría de fallback. Medir la carga real bajo y sobre el límite durante indisponibilidad de Redis y verificar rutas y fuentes consultadas. CA-RNF-010-03, OBS-008.
+- [ ] 4.1 Incorporar Redis Cache-Aside, expiraciones por tipo, claves privadas y cabeceras de caché. Cotejar la matriz de ubicaciones y verificar el cambio de minuto con datos base reutilizables, el mínimo de vencimientos, la cobertura del histograma y el inicio de un evento antes del fin de minuto. CA-RNF-010-01/02/04, REV-II-001.
+- [ ] 4.2 Implementar invalidación durable y barrera de época. Probar TTL, hechos NATS, repoblación concurrente, eventos reordenados, reinicio, dos identidades y cambio atómico de generación con Redis real. CA-RNF-010-01/02, OBS-008, REV-II-005.
+- [ ] 4.3 Implementar bypass, registro durable de admisión y permisos vinculados a sesión. Probar cuotas móviles con varias instancias, admisión perdida, sesión bloqueada, reinicios, sustitución solapada y Redis fuera de servicio. Conciliar los contadores de Redis, recomposición, guarda, admisión y sentencias por clase con el servidor. CA-RNF-010-03, OBS-008, REV-II-002, REV-II-003.
 - [ ] 4.4 Sembrar vistas obsoletas en Redis y probar con PostgreSQL real tanto el asiento ya vendido como la confirmación de reserva vencida. CA-RNF-018-01/02, OBS-008.
 
 ## 5. Web y regresión del incremento
@@ -51,3 +51,16 @@ Depende de los bloques 3 y 4.
 | RNF-018, CA-RNF-018-01 y CA-RNF-018-02 | 4.4, 5.2 | Reservas y confirmaciones verificadas contra PostgreSQL. |
 | RNF-020, CA-RNF-020-01 | 1.3, 2.1–2.3, 3.1–3.2 | Señales persistidas, reconstrucción y respuesta acorde a la política. |
 | OBS-007 y OBS-008 | 2.1–2.4, 4.1–4.4, 5.3 | Recuperación con brechas, fallos inyectados e invalidaciones concurrentes. |
+
+## Matriz de revisión I-019
+
+| Observación | Contrato y diseño | Evidencia de implementación prevista |
+| --- | --- | --- |
+| REV-II-001 | [Reloj y vencimientos](design.md#rev-ii-001--reloj-ventanas-y-vencimientos) y deltas de ranking y caché. | 3.1, 4.1. Reloj controlado, bordes exactos, reutilización por minuto y vencimiento más temprano. |
+| REV-II-002 | [Métricas y SQL](design.md#rev-ii-002--métricas-de-caché-y-sql) y delta de caché. | 4.3. Conteos separados y reconciliados con el servidor. |
+| REV-II-003 | [Admisión y exclusión](design.md#rev-ii-003--admisión-y-exclusión-de-cuota-entre-instancias) y delta de caché. | 4.3. Sobrecarga y reemplazo simultáneo con permisos ocupados y recibos durables. |
+| REV-II-004 | [Presupuestos de snapshot](design.md#rev-ii-004--presupuesto-de-snapshots-por-propietario) y delta de integración. | 2.1. Denegación por cada límite, rollback y carga de propietario. |
+| REV-II-005 | [Activación atómica](design.md#rev-ii-005--activación-atómica-y-hechos-concurrentes) y delta de integración. | 2.2, 2.3, 4.2. Hechos alrededor del corte, rollback y claves por generación. |
+| REV-II-006 | [Retención y replay](design.md#rev-ii-006--retención-eliminación-y-replay) y delta de integración. | 2.1–2.3. Limpieza, expiración y replay tras purgar. |
+
+Se conservan las 16 tareas agrupadas en cinco bloques porque todas las verificaciones se incorporan a entregables existentes.
