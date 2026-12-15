@@ -113,6 +113,7 @@ export async function startPostgres() {
     return {
       name,
       close,
+      admin: config(variables.POSTGRES_USER, variables.POSTGRES_PASSWORD),
       migrator: config(
         'identity_migrator',
         variables.IDENTITY_MIGRATION_PASSWORD,

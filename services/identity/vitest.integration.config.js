@@ -7,6 +7,7 @@ export default defineConfig({
       'apps/api-gateway/test/**/*.integration.js',
       'services/catalog/test/**/*.integration.js',
       'services/ticketing/test/**/*.integration.js',
+      'services/recommendations/test/**/*.integration.js',
     ],
     fileParallelism: false,
   },

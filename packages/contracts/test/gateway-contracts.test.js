@@ -15,7 +15,7 @@ const spec = JSON.parse(
 );
 
 describe('OpenAPI del Gateway', () => {
-  it('declara las operaciones del Core y la seguridad de cada ruta', () => {
+  it('declara las operaciones públicas y la seguridad de cada ruta', () => {
     expect(Object.keys(spec.paths)).toEqual([
       '/api/v1/auth/register',
       '/api/v1/auth/login',
@@ -41,6 +41,7 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/admin/sales',
       '/api/v1/admin/operations',
       '/api/v1/auth/session',
+      '/api/v1/recommendations/preferences',
     ]);
     expect(spec.paths['/api/v1/auth/register'].post.security).toEqual([]);
     expect(spec.paths['/api/v1/auth/login'].post.security).toEqual([]);
@@ -65,6 +66,7 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/admin/sales',
       '/api/v1/admin/operations',
       '/api/v1/auth/session',
+      '/api/v1/recommendations/preferences',
     ]) {
       for (const operation of Object.values(spec.paths[path])) {
         expect(operation.security).toEqual([{ UserJwt: [] }]);

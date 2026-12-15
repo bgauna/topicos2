@@ -4,9 +4,9 @@ El orden de bloques expresa dependencias de implementación. El PR #18 entrega l
 
 ## 1. Fronteras y datos propietarios
 
-- [ ] 1.1 Provisionar `recommendations_db`, roles y migraciones propias. Verificar aislamiento, persistencia y privilegios mínimos en PostgreSQL real. ADR-004, RNF-014.
-- [ ] 1.2 Definir DTO, OpenAPI, schemas Zod y permisos para preferencias, ranking y fronteras internas. Probar el acceso directo, datos inválidos, rol revocado y dos Clientes. RF-028, RNF-013, RNF-016.
-- [ ] 1.3 Implementar preferencias propias, reemplazo y limpieza de selección. Probar revisión, idempotencia y lectura inmediata tras guardar. CA-RF-028-01, CA-RNF-020-01.
+- [x] 1.1 Provisionar `recommendations_db`, roles y migraciones propias. Verificar aislamiento, persistencia y privilegios mínimos en PostgreSQL real. ADR-004, RNF-014.
+- [x] 1.2 Definir DTO, OpenAPI, schemas Zod y permisos para preferencias, ranking y fronteras internas. Probar el acceso directo, datos inválidos, rol revocado y dos Clientes. RF-028, RNF-013, RNF-016.
+- [x] 1.3 Implementar preferencias propias, reemplazo y limpieza de selección. Probar revisión, idempotencia y lectura inmediata tras guardar. CA-RF-028-01, CA-RNF-020-01.
 
 ## 2. Proyecciones de catálogo y compras
 
