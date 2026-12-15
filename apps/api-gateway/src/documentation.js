@@ -102,6 +102,12 @@ export const documentationRoutes = [
     schemas('catalog.json'),
   ),
   route(
+    'recommendations.schemas',
+    '/docs/recommendations.json',
+    'application/json; charset=utf-8',
+    schemas('recommendations.json'),
+  ),
+  route(
     'liveness',
     '/docs/core-liveness.json',
     'application/json; charset=utf-8',

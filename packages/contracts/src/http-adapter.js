@@ -199,7 +199,16 @@ export function createHttpApp({
     state.logged = true;
     if (status >= 500) logger.error(record, 'http_request');
     else logger.info(record, 'http_request');
-    response.writeHead(status, headers);
+    response.writeHead(
+      status,
+      state.privateResponse
+        ? {
+            ...headers,
+            'cache-control': 'private, no-store',
+            ...(status === 503 ? { 'retry-after': '1' } : {}),
+          }
+        : headers,
+    );
     response.end(request.method === 'HEAD' ? undefined : payload);
   }
 
@@ -215,6 +224,7 @@ export function createHttpApp({
       async (request, response, next) => {
         const state = response.locals.http;
         state.route = route.name;
+        state.privateResponse = route.privateResponse === true;
         if (
           route.budget &&
           (!request.url.startsWith('/') ||
