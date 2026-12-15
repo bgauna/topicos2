@@ -30,6 +30,7 @@ import {
   ownerSnapshotClient,
   parseProjectionEvent,
   reconcileProjection,
+  startProjection,
 } from '../src/projection-worker.js';
 
 const secret = () => randomBytes(32).toString('hex');
@@ -61,7 +62,8 @@ let pgStack,
   snapshots,
   clients,
   catalogServer,
-  rec;
+  rec,
+  ticketingServer;
 
 const credentials = (request, actor = authorized) =>
   request
@@ -119,9 +121,6 @@ function purchase(data) {
       purchase_lines: [randomUUID()],
     },
   };
-}
-function wrap(subject, value, seq) {
-  return { subject, seq, json: () => value, ack() {} };
 }
 async function snapshotPurchase(data) {
   const reservation = randomUUID(),
@@ -228,7 +227,7 @@ beforeAll(async () => {
       destination: sink,
     }),
   );
-  const ticketingServer = await listen(
+  ticketingServer = await listen(
     ticketingApp({
       config: ownerSettings('ticketing'),
       inventory: {},
@@ -319,12 +318,42 @@ it('2.1 exporta con ACL, manifiesto, páginas limitadas, aislamiento y limpieza'
     }) + '\n',
   );
   expect(manifest.digest).toBe(createHash('sha256').update(text).digest('hex'));
+  await delay(530);
+  expect(await clients.catalog.page(manifest.id)).toEqual(first);
   await clients.catalog.cancel(manifest.id);
   await expect(clients.catalog.page(manifest.id)).rejects.toMatchObject({
     code: 'NOT_FOUND',
   });
   await snapshots.catalog.prune();
   const adminCatalog = databaseAt(openCatalogDatabase, pgStack.admin);
+  const expiring = await clients.catalog.create();
+  await rows(
+    adminCatalog,
+    "UPDATE export_snapshot.manifest SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$id",
+    { id: expiring.id },
+  );
+  await expect(clients.catalog.page(expiring.id)).rejects.toMatchObject({
+    code: 'NOT_FOUND',
+  });
+  await snapshots.catalog.prune();
+  const byteLimit = snapshotStore(adminCatalog, catalogSnapshotSource, {
+    ...snapshotBounds,
+    bytes: 200,
+  });
+  await expect(byteLimit.materialize()).rejects.toMatchObject({
+    code: 'DEPENDENCY_UNAVAILABLE',
+  });
+  const timeLimit = snapshotStore(
+    adminCatalog,
+    async (query) => {
+      await query('SELECT pg_sleep(0.5)');
+      return [];
+    },
+    { ...snapshotBounds, materializeMs: 100 },
+  );
+  await expect(timeLimit.materialize()).rejects.toMatchObject({
+    code: 'DEPENDENCY_UNAVAILABLE',
+  });
   const rights = await rows(
     adminCatalog,
     `SELECT
@@ -430,7 +459,9 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
     "UPDATE app.event SET category='Teatro',revision=3 WHERE id=$id",
     { id: key },
   );
-  await bus.publish(catalogSubject, Buffer.from(JSON.stringify(updated)));
+  await bus.publish(catalogSubject, Buffer.from(JSON.stringify(updated)), {
+    msgID: updated.event_id,
+  });
   const message = await consumer.next({ expires: 1500 });
   expect(message).toBeTruthy();
   const parsed = parseProjectionEvent(message);
@@ -446,6 +477,20 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
   const retry = await consumer.next({ expires: 2500 });
   expect(retry.info.deliveryCount).toBeGreaterThan(1);
   await consumeProjectionMessage(projections, retry);
+
+  const republished = await bus.publish(
+    catalogSubject,
+    Buffer.from(JSON.stringify(updated)),
+    { msgID: updated.event_id },
+  );
+  expect(republished.duplicate).toBe(false);
+  await consumeProjectionMessage(
+    projections,
+    await consumer.next({ expires: 1500 }),
+  );
+  expect(
+    await rows(rec, 'SELECT count(*)::int AS n FROM app.projection_inbox'),
+  ).toEqual([{ n: 1 }]);
 
   const duringSnapshot = event('4', 'Teatro');
   let published = false;
@@ -548,6 +593,28 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
     "UPDATE app.event SET category='Danza',revision=5 WHERE id=$id",
     { id: key },
   );
+  const recAdmin = databaseAt(openRecommendationsDatabase, pgStack.admin);
+  await rows(
+    recAdmin,
+    `CREATE FUNCTION app.abort_promotion() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.active IS DISTINCT FROM OLD.active THEN RAISE EXCEPTION 'fixture: abortar promoción'; END IF;
+      RETURN NEW;
+    END $$;
+    CREATE CONSTRAINT TRIGGER abort_promotion AFTER UPDATE ON app.projection_control
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.abort_promotion()`,
+  );
+  try {
+    await expect(
+      reconcileProjection(projections, clients, broker),
+    ).rejects.toThrow();
+    expect((await projections.control()).active).toBe(next);
+  } finally {
+    await rows(
+      recAdmin,
+      'DROP TRIGGER abort_promotion ON app.projection_control; DROP FUNCTION app.abort_promotion()',
+    );
+  }
   const lostResponse = {
     ...projections,
     async promote(...args) {
@@ -556,7 +623,17 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
       return applied;
     },
   };
-  const recovered = await reconcileProjection(lostResponse, clients, broker);
+  const recovered = await rec.transaction(
+    { isolationLevel: 'REPEATABLE READ', readOnly: true },
+    async (transaction) => {
+      const current = () =>
+        rec.query('SELECT active FROM app.projection_control', { transaction });
+      expect((await current())[0][0].active).toBe(next);
+      const promoted = await reconcileProjection(lostResponse, clients, broker);
+      expect((await current())[0][0].active).toBe(next);
+      return promoted;
+    },
+  );
   expect((await projections.control()).active).toBe(recovered);
   expect(await projections.containsAll(['danza'])).toBe(true);
   expect(
@@ -608,18 +685,19 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
       { id: preference },
     ),
   ).toEqual([{ categories: ['danza'] }]);
-  const state = await projections.control();
   const expired = {
     ...oldPurchase,
     purchase_id: randomUUID(),
     confirmed_at: '2023-01-01T00:00:00Z',
   };
-  const late = wrap(
+  await bus.publish(
     purchaseConfirmedSubject,
-    purchase(expired),
-    Number(state.stream_seq) + 1,
+    Buffer.from(JSON.stringify(purchase(expired))),
   );
-  await consumeProjectionMessage(projections, late);
+  await consumeProjectionMessage(
+    projections,
+    await consumer.next({ expires: 1500 }),
+  );
   expect(
     await rows(
       rec,
@@ -627,9 +705,10 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
       { id: expired.purchase_id },
     ),
   ).toEqual([]);
+  await bus.publish(catalogSubject, Buffer.from('{}'));
   await consumeProjectionMessage(
     projections,
-    wrap(catalogSubject, {}, Number(state.stream_seq) + 2),
+    await consumer.next({ expires: 1500 }),
   );
   await expect(projections.containsAll(['danza'])).rejects.toMatchObject({
     code: 'DEPENDENCY_UNAVAILABLE',
@@ -637,4 +716,28 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
   expect(
     await rows(rec, 'SELECT reason FROM app.projection_quarantine'),
   ).toEqual([{ reason: 'INVALID_EVENT' }]);
+
+  const observed = [];
+  const stop = await startProjection(
+    projections,
+    {
+      broker: brokerStack.settings('recommendations'),
+      owners: {
+        catalog: { origin: origin(catalogServer), credential: authorized },
+        ticketing: { origin: origin(ticketingServer), credential: authorized },
+      },
+    },
+    (event) => observed.push(event),
+  );
+  try {
+    await expect
+      .poll(async () => (await projections.control()).healthy, {
+        timeout: 12_000,
+      })
+      .toBe(true);
+    expect(observed).toContain('reconciled');
+    expect(await projections.containsAll(['danza'])).toBe(true);
+  } finally {
+    await stop();
+  }
 }, 60_000);

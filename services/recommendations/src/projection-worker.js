@@ -123,7 +123,7 @@ async function loadSnapshot(store, generation, owner, client, signal) {
     do {
       signal?.throwIfAborted();
       if (Date.now() >= Date.parse(manifest.expires_at)) throw unavailable();
-      if (cursor) await delay(510, undefined, { signal });
+      await delay(510, undefined, { signal });
       const reply = await client.page(manifest.id, cursor);
       if (
         reply.snapshot_id !== manifest.id ||
@@ -289,7 +289,9 @@ export async function startProjection(store, config, observe = () => {}) {
       } catch {
         if (!signal.aborted) observe('reconciliation_retry');
       }
-      await delay(30_000, undefined, { signal }).catch(() => {});
+      await delay(captureReady ? 30_000 : 1000, undefined, { signal }).catch(
+        () => {},
+      );
     }
   };
   const cleanup = async () => {

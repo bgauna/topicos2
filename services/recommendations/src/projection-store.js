@@ -45,7 +45,7 @@ export function projectionStore(connection) {
       const [state] = await query(controlSql);
       return state;
     },
-    stream({ created, first }) {
+    stream({ created, first, last }) {
       return guarded(async (read, state) => {
         if (state.stream_created === null) {
           await read(
@@ -54,7 +54,7 @@ export function projectionStore(connection) {
           );
         } else if (state.stream_created !== created) {
           await read(
-            `UPDATE app.projection_control SET stream_created=$created, stream_seq=$seq,
+            `UPDATE app.projection_control SET stream_created=$created, stream_seq=$seq,backlog_since=NULL,
                gap=gap+1, healthy=false WHERE singleton`,
             { created, seq: first - 1 },
           );
@@ -64,6 +64,15 @@ export function projectionStore(connection) {
             { seq: first - 1 },
           );
         }
+        await read(
+          `UPDATE app.projection_control SET backlog_since=CASE
+            WHEN stream_seq >= $last THEN NULL
+            ELSE COALESCE(backlog_since,clock_timestamp()) END,
+            healthy=healthy AND (stream_seq >= $last OR backlog_since IS NULL
+              OR backlog_since > clock_timestamp()-interval '120 seconds')
+          WHERE singleton`,
+          { last },
+        );
         return true;
       });
     },

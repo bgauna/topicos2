@@ -10,6 +10,8 @@ export const snapshotBounds = Object.freeze({
   pageRows: 100,
   pageBytes: 256 * 1024,
   ttlMinutes: 30,
+  materializeMs: 15_000,
+  pageMs: 1_000,
 });
 const unavailable = () => new HttpError('DEPENDENCY_UNAVAILABLE');
 const envelope = (id, items, cursor) => ({
@@ -29,7 +31,8 @@ export function snapshotStore(connection, source, bounds = snapshotBounds) {
         async (transaction) => {
           const query = async (sql, bind) =>
             (await connection.query(sql, { bind, transaction }))[0];
-          const timeout = mode === 'materialize' ? '15000' : '1000';
+          const timeout =
+            mode === 'materialize' ? bounds.materializeMs : bounds.pageMs;
           await query(`SET LOCAL transaction_timeout = '${timeout}ms';
             SET LOCAL statement_timeout = '${timeout}ms';
             SET LOCAL lock_timeout = '100ms';
@@ -51,7 +54,9 @@ export function snapshotStore(connection, source, bounds = snapshotBounds) {
   return {
     materialize() {
       return run('materialize', async (query) => {
-        const [time] = await query(`SELECT clock_timestamp() AS taken_at`);
+        const [time] = await query(
+          `SELECT transaction_timestamp() AS taken_at`,
+        );
         const takenAt = time.taken_at.toISOString();
         const expiresAt = new Date(
           time.taken_at.getTime() + bounds.ttlMinutes * 60_000,

@@ -26,6 +26,7 @@ CREATE TABLE app.projection_control (
   position bigint NOT NULL DEFAULT 0,
   stream_created text,
   stream_seq bigint NOT NULL DEFAULT 0,
+  backlog_since timestamptz,
   gap bigint NOT NULL DEFAULT 0,
   checked_at timestamptz,
   last_promoted timestamptz,

@@ -12,10 +12,10 @@ El orden de bloques expresa dependencias de implementación. El PR #18 entrega l
 
 Depende del bloque 1.
 
-- [ ] 2.1 Agregar exportaciones paginadas de propietarios y salud de integración con permiso por destino, minimización, presupuesto y snapshots verificables. Probar acceso rechazado, repetición de página, cursor ajeno, expiración y sus límites de filas, bytes, tiempo, ritmo, concurrencia y recursos con carga normal simultánea del propietario. Verificar rollback y limpieza de staging. RNF-020, OBS-007, REV-II-004, REV-II-006.
-- [ ] 2.2 Implementar consumidor JetStream con validación de hechos, deduplicación, revisión monotónica, cuarentena y ACK después de commit. Probar pérdida de ACK, reordenamiento, caída, reentrega fuera de la ventana del broker y replay posterior a la limpieza de inbox y del historial. CA-RNF-007-01, CA-RNF-022-02, REV-II-005, REV-II-006.
-- [ ] 2.3 Implementar corte, exportación histórica, recuperación de interrupciones, reconstrucción y reconciliación. Probar desde vacío con compras previas fuera de retención, escrituras concurrentes a ambos lados del traspaso, rollback, respuesta de commit perdida, reinicio, manifiesto inconsistente y eliminación de generaciones con lectores concurrentes. CA-RNF-007-02, CA-RNF-020-01, OBS-007, REV-II-005, REV-II-006.
-- [ ] 2.4 Verificar que compra, outbox y eventos del Core conserven su contrato durante caída y recuperación de Recommendations. CA-RNF-007-01, CA-RNF-022-02.
+- [x] 2.1 Agregar exportaciones paginadas de propietarios y salud de integración con permiso por destino, minimización, presupuesto y snapshots verificables. Probar acceso rechazado, repetición de página, cursor ajeno, expiración y sus límites de filas, bytes, tiempo, ritmo, concurrencia y recursos con carga normal simultánea del propietario. Verificar rollback y limpieza de staging. RNF-020, OBS-007, REV-II-004, REV-II-006.
+- [x] 2.2 Implementar consumidor JetStream con validación de hechos, deduplicación, revisión monotónica, cuarentena y ACK después de commit. Probar pérdida de ACK, reordenamiento, caída, reentrega fuera de la ventana del broker y replay posterior a la limpieza de inbox y del historial. CA-RNF-007-01, CA-RNF-022-02, REV-II-005, REV-II-006.
+- [x] 2.3 Implementar corte, exportación histórica, recuperación de interrupciones, reconstrucción y reconciliación. Probar desde vacío con compras previas fuera de retención, escrituras concurrentes a ambos lados del traspaso, rollback, respuesta de commit perdida, reinicio, manifiesto inconsistente y eliminación de generaciones con lectores concurrentes. CA-RNF-007-02, CA-RNF-020-01, OBS-007, REV-II-005, REV-II-006.
+- [x] 2.4 Verificar que compra, outbox y eventos del Core conserven su contrato durante caída y recuperación de Recommendations. CA-RNF-007-01, CA-RNF-022-02.
 
 ## 3. Ranking y consulta
 
