@@ -31,6 +31,7 @@ import {
   parseProjectionEvent,
   reconcileProjection,
   startProjection,
+  reconciliationDue,
 } from '../src/projection-worker.js';
 
 const secret = () => randomBytes(32).toString('hex');
@@ -741,3 +742,163 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
     await stop();
   }
 }, 60_000);
+
+it('REV-II-007 recupera el durable y distingue una misma secuencia entre streams recreados', async () => {
+  const admin = await brokerStack.connectAs('infra');
+  nc.push(admin);
+  const manager = await jetstreamManager(admin);
+  const bus = jetstream(admin);
+  const readInfo = async () => {
+    const info = await manager.streams.info('CORE_EVENTS');
+    return {
+      created: info.created,
+      first: Math.max(info.state.first_seq, 1),
+      last: info.state.last_seq,
+    };
+  };
+  const previous = await readInfo();
+  const streamConfig = (await manager.streams.info('CORE_EVENTS')).config;
+  const consumerConfig = (
+    await manager.consumers.info('CORE_EVENTS', 'RECOMMENDATIONS')
+  ).config;
+  const [priorFault] = await rows(
+    rec,
+    'SELECT stream_created,stream_seq FROM app.projection_quarantine',
+  );
+  expect(priorFault.stream_created).toBe(previous.created);
+  const prior = await projections.control();
+  let abandoned;
+  let recreated = false;
+  const controlled = {
+    ...projections,
+    async begin(identity) {
+      abandoned = await projections.begin(identity);
+      return abandoned;
+    },
+  };
+  const sources = {
+    ...clients,
+    catalog: {
+      ...clients.catalog,
+      async page(...args) {
+        const result = await clients.catalog.page(...args);
+        if (recreated) return result;
+        recreated = true;
+        await manager.streams.delete('CORE_EVENTS');
+        await manager.streams.add(streamConfig);
+        for (let seq = 1; seq <= Number(priorFault.stream_seq); seq++) {
+          const data =
+            seq === Number(priorFault.stream_seq) ? {} : event('5', 'Danza');
+          const ack = await bus.publish(
+            catalogSubject,
+            Buffer.from(JSON.stringify(data)),
+          );
+          expect(ack.seq).toBe(seq);
+        }
+        return result;
+      },
+    },
+  };
+  await expect(
+    reconcileProjection(controlled, sources, { info: readInfo }),
+  ).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+  const replacement = await readInfo();
+  expect(replacement.created).not.toBe(previous.created);
+  expect(await projections.stream(previous)).toBe(false);
+  expect(
+    await rows(
+      rec,
+      'SELECT state FROM app.projection_generation WHERE id=$id',
+      { id: abandoned },
+    ),
+  ).toEqual([{ state: 'ABANDONED' }]);
+  const interrupted = await projections.control();
+  expect(interrupted.active).toBe(prior.active);
+  expect(interrupted.healthy).toBe(false);
+  await expect(
+    projections.capture(1, undefined, previous.created),
+  ).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+
+  const stop = await startProjection(projections, {
+    broker: brokerStack.settings('recommendations'),
+    owners: {
+      catalog: { origin: origin(catalogServer), credential: authorized },
+      ticketing: { origin: origin(ticketingServer), credential: authorized },
+    },
+  });
+  try {
+    await manager.consumers.add('CORE_EVENTS', consumerConfig);
+    await expect
+      .poll(async () => (await projections.control()).healthy, {
+        timeout: 45_000,
+      })
+      .toBe(true);
+    const state = await projections.control();
+    expect(state.active).not.toBe(prior.active);
+    expect(state.stream_created).toBe(replacement.created);
+    expect(
+      await rows(
+        rec,
+        'SELECT stream_created FROM app.projection_quarantine WHERE stream_seq=$seq ORDER BY stream_created',
+        { seq: priorFault.stream_seq },
+      ),
+    ).toEqual([
+      { stream_created: previous.created },
+      { stream_created: replacement.created },
+    ]);
+    expect(
+      await rows(
+        rec,
+        'SELECT purchase_id FROM app.projected_purchase WHERE generation=$id',
+        { id: state.active },
+      ),
+    ).toEqual([{ purchase_id: oldPurchase.purchase_id }]);
+    expect(await projections.containsAll(['danza'])).toBe(true);
+  } finally {
+    await stop();
+  }
+}, 55_000);
+
+it('REV-II-009 conserva el plazo tras reiniciar el worker, excluye una ejecución concurrente y preserva preferencias', async () => {
+  const state = await projections.control();
+  const preferences = await rows(
+    rec,
+    'SELECT * FROM app.preferences ORDER BY subject_id',
+  );
+  const due = state.last_promoted.getTime() + 86_400_000;
+  expect(reconciliationDue(state, due - 1)).toBe(false);
+  expect(reconciliationDue(state, due)).toBe(true);
+  expect(reconciliationDue(state, due + 1)).toBe(true);
+  const restarted = projectionStore(rec);
+  expect(reconciliationDue(await restarted.control(), due - 1)).toBe(false);
+  expect(reconciliationDue(await restarted.control(), due)).toBe(true);
+  await projections.exclusively(async () => {
+    expect(
+      await restarted.exclusively(() => {
+        throw new Error('guarda concurrente abierta');
+      }),
+    ).toBeUndefined();
+  });
+  const recAdmin = databaseAt(openRecommendationsDatabase, pgStack.admin);
+  await rows(
+    recAdmin,
+    "UPDATE app.projection_control SET last_promoted=clock_timestamp()-interval '24 hours'",
+  );
+  const stop = await startProjection(restarted, {
+    broker: brokerStack.settings('recommendations'),
+    owners: {
+      catalog: { origin: origin(catalogServer), credential: authorized },
+      ticketing: { origin: origin(ticketingServer), credential: authorized },
+    },
+  });
+  try {
+    await expect
+      .poll(async () => (await restarted.control()).active, { timeout: 18_000 })
+      .not.toBe(state.active);
+    expect(
+      await rows(rec, 'SELECT * FROM app.preferences ORDER BY subject_id'),
+    ).toEqual(preferences);
+  } finally {
+    await stop();
+  }
+}, 25_000);

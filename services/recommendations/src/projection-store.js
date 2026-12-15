@@ -4,6 +4,10 @@ import { HttpError } from '@ticketera/contracts/http';
 const unavailable = () => new HttpError('DEPENDENCY_UNAVAILABLE');
 const controlSql = 'SELECT * FROM app.projection_control WHERE singleton';
 const BATCH = 500;
+function sortableTimestamp(stamp) {
+  const [seconds, fraction = ''] = stamp.slice(0, -1).split('.');
+  return seconds + '.' + fraction.padEnd(9, '0');
+}
 
 async function apply(query, generation, kind, data) {
   if (!generation) return false;
@@ -53,6 +57,13 @@ export function projectionStore(connection) {
             { created, seq: first - 1 },
           );
         } else if (state.stream_created !== created) {
+          if (
+            sortableTimestamp(created) <=
+            sortableTimestamp(state.stream_created)
+          )
+            return false;
+          await read(`UPDATE app.projection_generation SET state='ABANDONED', changed_at=clock_timestamp()
+            WHERE state='BUILDING'`);
           await read(
             `UPDATE app.projection_control SET stream_created=$created, stream_seq=$seq,backlog_since=NULL,
                gap=gap+1, healthy=false WHERE singleton`,
@@ -76,8 +87,13 @@ export function projectionStore(connection) {
         return true;
       });
     },
-    capture(seq, event) {
+    capture(seq, event, streamCreated) {
       return guarded(async (read, state) => {
+        if (
+          streamCreated !== undefined &&
+          streamCreated !== state.stream_created
+        )
+          throw unavailable();
         if (BigInt(seq) <= BigInt(state.stream_seq)) return;
         const missed = BigInt(seq) !== BigInt(state.stream_seq) + 1n;
         await read(
@@ -87,9 +103,9 @@ export function projectionStore(connection) {
         );
         if (!event) {
           await read(
-            `INSERT INTO app.projection_quarantine(stream_seq,reason)
-            VALUES ($seq,'INVALID_EVENT') ON CONFLICT DO NOTHING`,
-            { seq },
+            `INSERT INTO app.projection_quarantine(stream_created,stream_seq,reason)
+            VALUES ($stream,$seq,'INVALID_EVENT') ON CONFLICT DO NOTHING`,
+            { seq, stream: state.stream_created ?? '' },
           );
           return;
         }
@@ -111,19 +127,25 @@ export function projectionStore(connection) {
         );
       });
     },
-    begin() {
+    begin(expectedStream) {
       return guarded(async (read, state) => {
+        if (
+          expectedStream !== undefined &&
+          expectedStream !== state.stream_created
+        )
+          throw unavailable();
         const id = randomUUID();
         await read(`UPDATE app.projection_generation SET state='ABANDONED',changed_at=clock_timestamp()
           WHERE state='BUILDING'`);
         await read(
-          `INSERT INTO app.projection_generation(id,state,journal_position,gap,capture_seq)
-          VALUES ($id,'BUILDING',$position,$gap,$capture)`,
+          `INSERT INTO app.projection_generation(id,state,journal_position,gap,capture_seq,stream_created)
+          VALUES ($id,'BUILDING',$position,$gap,$capture,$stream)`,
           {
             id,
             position: state.position,
             gap: state.gap,
             capture: state.stream_seq,
+            stream: state.stream_created,
           },
         );
         return id;
@@ -191,13 +213,18 @@ export function projectionStore(connection) {
     },
     promote(id, cutoff, sourcesHealthy, verifyManifests = false) {
       return guarded(async (read, state) => {
-        if (state.active === id) return true;
+        if (state.active === id) return state.healthy;
         const [candidate] = await read(
           `SELECT * FROM app.projection_generation
           WHERE id=$id AND state='BUILDING' FOR UPDATE`,
           { id },
         );
-        if (!candidate || candidate.gap !== state.gap || !sourcesHealthy)
+        if (
+          !candidate ||
+          candidate.gap !== state.gap ||
+          candidate.stream_created !== state.stream_created ||
+          !sourcesHealthy
+        )
           throw unavailable();
         if (
           candidate.journal_position !== state.position ||
@@ -279,8 +306,8 @@ export function projectionStore(connection) {
           LIMIT ${BATCH})`);
         await read(`DELETE FROM app.projection_inbox WHERE event_id IN (
           SELECT event_id FROM app.projection_inbox WHERE applied_at < clock_timestamp()-interval '8 days' LIMIT ${BATCH})`);
-        await read(`DELETE FROM app.projection_quarantine WHERE stream_seq IN (
-          SELECT stream_seq FROM app.projection_quarantine WHERE observed_at < clock_timestamp()-interval '8 days' LIMIT ${BATCH})`);
+        await read(`DELETE FROM app.projection_quarantine WHERE (stream_created,stream_seq) IN (
+          SELECT stream_created,stream_seq FROM app.projection_quarantine WHERE observed_at < clock_timestamp()-interval '8 days' LIMIT ${BATCH})`);
       });
     },
     async exclusively(work) {

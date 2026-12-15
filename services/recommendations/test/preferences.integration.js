@@ -202,6 +202,7 @@ it('1.1 provisiona, migra una vez, aísla bases, restringe permisos y conserva d
   expect(first).toEqual([
     { name: '001-preferences.sql', applied: true },
     { name: '002-projection.sql', applied: true },
+    { name: '003-projection-stream-identity.sql', applied: true },
   ]);
   expect(second).toEqual(first.map((entry) => ({ ...entry, applied: false })));
   for (const settings of [migratorConfig, runtimeConfig]) {

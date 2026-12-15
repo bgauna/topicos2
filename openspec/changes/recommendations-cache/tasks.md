@@ -38,7 +38,7 @@ Depende de los bloques 2 y 3.
 Depende de los bloques 3 y 4.
 
 - [ ] 5.1 Integrar las vistas de preferencias y recomendaciones con Gateway. Probar en Chromium y APIs reales guardado, ranking, arranque en frío, lista vacía, rechazo, caída y cambio de sesión. CA-RF-028-01/02, CA-RNF-023-01.
-- [ ] 5.2 Ejecutar regresión Core y verificación de Etapa II con PostgreSQL, JetStream y Redis reales. Conservar trazabilidad de las 248 pruebas históricas, revisar invariantes y clasificar fallos reproducibles e intermitentes. RNF-017, CA-RNF-018-01/02, EA-005.
+- [ ] 5.2 Ejecutar regresión Core y verificación de Etapa II con PostgreSQL, JetStream y Redis reales. Conservar trazabilidad de las 248 pruebas históricas, revisar invariantes y clasificar fallos reproducibles e intermitentes. RNF-017, CA-RNF-018-01/02, EA-005. Para REV-II-008, ensayar exportaciones de cada propietario en PostgreSQL real con conjuntos próximos a 50.000 filas y 32 MiB bajo carga concurrente. Comparar latencia p50/p95 y errores de operaciones representativas con y sin exportación. Registrar tiempos de creación y paginación, filas, bytes y uso de buffers, espaciado de páginas y rechazo al exceder el presupuesto. Conservar los límites y detallar cualquier degradación o incumplimiento.
 - [ ] 5.3 Publicar evidencia por requisito, revisar OBS-007/008, comandos de verificación, recuperación y límites de operación. EA-006, RNF-017.
 
 ## Matriz de aceptación

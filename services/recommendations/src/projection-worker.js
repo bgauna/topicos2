@@ -64,11 +64,11 @@ export function parseProjectionEvent(message) {
   return undefined;
 }
 
-export async function consumeProjectionMessage(store, message) {
+export async function consumeProjectionMessage(store, message, streamCreated) {
   if (!Number.isSafeInteger(message.seq) || message.seq < 1)
     throw unavailable();
   const event = parseProjectionEvent(message);
-  await store.capture(message.seq, event);
+  await store.capture(message.seq, event, streamCreated);
   message.ack();
 }
 
@@ -184,7 +184,7 @@ export async function reconcileProjection(store, owners, broker, signal) {
     signal?.throwIfAborted();
     const before = await broker.info();
     if (!(await store.stream(before))) throw unavailable();
-    const generation = await store.begin();
+    const generation = await store.begin(before.created);
     try {
       const results = await Promise.allSettled(
         Object.entries(owners).map(([owner, client]) =>
@@ -193,7 +193,9 @@ export async function reconcileProjection(store, owners, broker, signal) {
       );
       if (results.some(({ status }) => status === 'rejected'))
         throw unavailable();
-      const cutoff = (await broker.info()).last;
+      const cut = await broker.info();
+      if (!(await store.stream(cut)) || cut.created !== before.created)
+        throw unavailable();
       const deadline = Date.now() + 120_000;
       for (;;) {
         signal?.throwIfAborted();
@@ -201,10 +203,19 @@ export async function reconcileProjection(store, owners, broker, signal) {
         if (await store.replay(generation)) continue;
         const healthySources = await healthy(owners);
         try {
-          if (await store.promote(generation, cutoff, healthySources, true))
+          const current = await broker.info();
+          if (!(await store.stream(current)) || current.created !== cut.created)
+            throw unavailable();
+          if (await store.promote(generation, cut.last, healthySources, true))
             return generation;
         } catch (error) {
-          if ((await store.control()).active === generation) return generation;
+          const durable = await store.control();
+          if (
+            durable.active === generation &&
+            durable.healthy &&
+            durable.stream_created === cut.created
+          )
+            return generation;
           throw error;
         }
         await delay(100, undefined, { signal });
@@ -216,10 +227,18 @@ export async function reconcileProjection(store, owners, broker, signal) {
   });
 }
 
+export function reconciliationDue(state, now) {
+  return (
+    !state.healthy ||
+    !state.last_promoted ||
+    now - state.last_promoted.getTime() >= 86_400_000
+  );
+}
+
 export async function startProjection(store, config, observe = () => {}) {
   const abort = new globalThis.AbortController();
   const { signal } = abort;
-  let nc, consumer, manager;
+  let nc, consumer, manager, consumerStream;
   async function startCapture() {
     if (!nc || nc.isClosed()) {
       nc = await connect(config.broker);
@@ -227,7 +246,6 @@ export async function startProjection(store, config, observe = () => {}) {
       consumer = undefined;
     }
     manager ??= await jetstreamManager(nc, { checkAPI: false });
-    consumer ??= await jetstream(nc).consumers.get(streamName, consumerName);
   }
   const broker = {
     async info() {
@@ -255,12 +273,29 @@ export async function startProjection(store, config, observe = () => {}) {
     while (!signal.aborted) {
       try {
         await startCapture();
-        if (!(await store.stream(await broker.info()))) throw unavailable();
+        const before = await broker.info();
+        if (!(await store.stream(before))) throw unavailable();
+        if (!consumer || consumerStream !== before.created) {
+          consumer = await jetstream(nc).consumers.get(
+            streamName,
+            consumerName,
+          );
+          consumerStream = before.created;
+        }
         captureReady = true;
         const message = await consumer.next({ expires: 1000 });
-        if (message) await consumeProjectionMessage(store, message);
+        if (message) {
+          const confirmed = await broker.info();
+          if (
+            !(await store.stream(confirmed)) ||
+            confirmed.created !== before.created
+          )
+            throw unavailable();
+          await consumeProjectionMessage(store, message, confirmed.created);
+        }
       } catch {
         captureReady = false;
+        consumer = undefined;
         await store.health(false).catch(() => {});
         if (!signal.aborted) {
           observe('capture_retry');
@@ -276,14 +311,14 @@ export async function startProjection(store, config, observe = () => {}) {
           const state = await store.control();
           const available = await healthy(owners);
           await store.health(available);
-          if (
-            available &&
-            (!state.healthy ||
-              !state.last_promoted ||
-              Date.now() - state.last_promoted.getTime() >= 86_400_000)
-          ) {
-            await reconcileProjection(store, owners, broker, signal);
-            observe('reconciled');
+          if (available && reconciliationDue(state, Date.now())) {
+            const promoted = await reconcileProjection(
+              store,
+              owners,
+              broker,
+              signal,
+            );
+            if (promoted) observe('reconciled');
           }
         }
       } catch {
