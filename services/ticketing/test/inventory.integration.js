@@ -30,6 +30,14 @@ import { interruptCommit } from './commit-link.js';
 import { ticketingOutbox } from '../src/outbox.js';
 import { jetstream } from '@ticketera/messaging/jetstream';
 import { startJetStream } from '../../catalog/test/support/jetstream.js';
+import { provisionRecommendations } from '../../recommendations/src/provision.js';
+import { openRecommendationsDatabase } from '../../recommendations/src/database.js';
+import { migrateRecommendations } from '../../recommendations/src/migrations.js';
+import { projectionStore } from '../../recommendations/src/projection-store.js';
+import {
+  consumeProjectionMessage,
+  parseProjectionEvent,
+} from '../../recommendations/src/projection-worker.js';
 import {
   availability,
   catalogSale,
@@ -2447,8 +2455,11 @@ it('G12 recupera intentos, confirma una sola compra, conserva precio e historial
       ])
     )[0],
   ).toEqual(fact);
-  const delivery = await startJetStream();
-  let consumerConnection;
+  const delivery = await startJetStream({ recommendations: true });
+  let consumerConnection,
+    recommendationConnection,
+    recommendationDb,
+    recommendationMigrator;
   try {
     const publisher = ticketingOutbox(
       db,
@@ -2493,8 +2504,61 @@ it('G12 recupera intentos, confirma una sola compra, conserva precio e historial
         held.id,
       ]),
     ).toEqual([{ id: purchase.id }]);
+
+    const passwords = Array.from({ length: 2 }, () =>
+      randomBytes(32).toString('hex'),
+    );
+    await provisionRecommendations(stack.admin, passwords);
+    recommendationMigrator = openRecommendationsDatabase({
+      ...stack.admin,
+      user: 'recommendations_migrator',
+      password: passwords[0],
+    });
+    await migrateRecommendations(recommendationMigrator);
+    recommendationDb = openRecommendationsDatabase({
+      ...stack.admin,
+      user: 'recommendations_runtime',
+      password: passwords[1],
+    });
+    const projection = projectionStore(recommendationDb);
+    const generation = await projection.begin();
+    recommendationConnection = await delivery.connectAs('recommendations');
+    const consumer = await jetstream(recommendationConnection).consumers.get(
+      'CORE_EVENTS',
+      'RECOMMENDATIONS',
+    );
+    let recovered;
+    for (let i = 0; i < 20; i++) {
+      const message = await consumer.next({ expires: 2500 });
+      expect(message).toBeTruthy();
+      const parsed = parseProjectionEvent(message);
+      if (parsed.id === fact.event_id) {
+        await projection.capture(message.seq, parsed);
+        message.nak();
+        const retry = await consumer.next({ expires: 2500 });
+        expect(retry.info.deliveryCount).toBeGreaterThan(1);
+        await consumeProjectionMessage(projection, retry);
+        recovered = retry.seq;
+        break;
+      }
+      await consumeProjectionMessage(projection, message);
+    }
+    expect(recovered).toBeTruthy();
+    await projection.replay(generation);
+    expect(await projection.promote(generation, recovered, true)).toBe(true);
+    expect(
+      (
+        await recommendationDb.query(
+          'SELECT purchase_id FROM app.projected_purchase WHERE generation=$generation AND purchase_id=$id',
+          { bind: { generation, id: purchase.id } },
+        )
+      )[0],
+    ).toEqual([{ purchase_id: purchase.id }]);
   } finally {
     await consumerConnection?.close();
+    await recommendationConnection?.close();
+    await recommendationDb?.close();
+    await recommendationMigrator?.close();
     delivery.close();
   }
 }, 65000);

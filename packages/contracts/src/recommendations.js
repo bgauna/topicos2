@@ -167,3 +167,101 @@ export const projectionHealthDto = z.strictObject({
   checked_at: utc,
   oldest_pending_seconds: z.int().nonnegative().nullable(),
 });
+
+export function snapshotOperations(owner) {
+  const permission =
+    owner === 'catalog'
+      ? recommendationsPermissions.catalogExport
+      : recommendationsPermissions.ticketingExport;
+  const root = '/internal/v1/recommendations/snapshots';
+  const base = {
+    permission,
+    retry: 'never',
+    status: 200,
+    errors: [
+      'INVALID_INPUT',
+      'NOT_FOUND',
+      'DEPENDENCY_UNAVAILABLE',
+      'RESULT_UNKNOWN',
+    ],
+  };
+  const params = z.strictObject({ id: uuid });
+  const empty = { query: emptyQuerySchema };
+  return {
+    create: {
+      ...base,
+      name: owner + '.snapshot.create',
+      method: 'POST',
+      path: root,
+      input: empty,
+      output: snapshotManifestDto,
+      serviceBudgetMs: 17_000,
+      responseLimits: { read: 17_000, bytes: 16 * 1024 },
+    },
+    page: {
+      ...base,
+      name: owner + '.snapshot.page',
+      method: 'GET',
+      path: root + '/:id',
+      input: {
+        params,
+        query: snapshotPageQuery.extend({ cursor: uuid.optional() }),
+      },
+      output: owner === 'catalog' ? catalogSnapshotDto : ticketingSnapshotDto,
+      serviceBudgetMs: 1000,
+      responseLimits: { read: 1000, bytes: 256 * 1024 },
+    },
+    cancel: {
+      ...base,
+      name: owner + '.snapshot.cancel',
+      method: 'DELETE',
+      path: root + '/:id',
+      input: { params, ...empty },
+      output: z.strictObject({ status: z.literal('ok') }),
+    },
+    health: {
+      ...base,
+      name: owner + '.snapshot.health',
+      method: 'GET',
+      path: '/internal/v1/recommendations/projection-health',
+      input: empty,
+      output: projectionHealthDto,
+    },
+  };
+}
+
+export function snapshotAcl(owner) {
+  return Object.fromEntries(
+    Object.values(snapshotOperations(owner)).map((op) => [
+      op.name,
+      {
+        method: op.method,
+        receiver: owner,
+        senders: ['recommendations'],
+        permission: op.permission,
+      },
+    ]),
+  );
+}
+
+export function snapshotRoutes(owner, store, authenticateService) {
+  const operations = snapshotOperations(owner);
+  const handlers = {
+    create: () => store.materialize(),
+    page: ({ params, query }) => store.page(params.id, query.cursor),
+    cancel: ({ params }) => store.cancel(params.id),
+    health: () => store.health(),
+  };
+  return Object.entries(operations).map(([key, op]) => ({
+    ...op,
+    authenticateService,
+    budget: true,
+    privateResponse: true,
+    async handle(input) {
+      return {
+        status: op.status,
+        body: op.output.parse(await handlers[key](input)),
+      };
+    },
+  }));
+}

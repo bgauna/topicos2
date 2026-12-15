@@ -1,4 +1,4 @@
-# Recommendations — Bloque 1
+# Recommendations
 
 La base propietaria `recommendations_db` usa dos roles. `recommendations_migrator` posee los esquemas `app` y `migration`. `recommendations_runtime` conecta, lee e inserta preferencias y solo puede actualizar categorías y revisión. La lista vacía actualiza el perfil y conserva su revisión. Repetir el aprovisionamiento conserva las credenciales instaladas. Provisionar sobre una instancia con las bases propietarias del Core ya aisladas, conforme a [infraestructura](../../infra/README.md).
 
@@ -9,10 +9,18 @@ La base propietaria `recommendations_db` usa dos roles. `recommendations_migrato
 3. Para el proceso de servicio, suministrar solo la credencial de ejecución, `RECOMMENDATIONS_JWT_ISSUER`, `RECOMMENDATIONS_JWT_AUDIENCE`, `RECOMMENDATIONS_JWT_PUBLIC_KEYS`, `RECOMMENDATIONS_IDENTITY_ORIGIN`, `RECOMMENDATIONS_IDENTITY_SERVICE_TOKEN` y `RECOMMENDATIONS_INTERNAL_CLIENTS`. Configurar los parámetros de escucha y TLS del Core si corresponde. Ejecutar `npm run start -w @ticketera/recommendations`.
 4. En Identity, autorizar al cliente de servicio `recommendations` con el permiso `identity:authorization:read`. En Recommendations, autorizar el cliente `api-gateway` con `recommendations:preferences:read` y `recommendations:preferences:write`. En Gateway, configurar `GATEWAY_RECOMMENDATIONS_ORIGIN` y `GATEWAY_RECOMMENDATIONS_SERVICE_TOKEN`. Usar tokens distintos por relación. Conservar las credenciales fuera de Git.
 
-El perímetro ofrece liveness y preferencias propias `GET/PUT /api/v1/recommendations/preferences`. Cada solicitud comprueba los privilegios vigentes del Cliente mediante Identity. `categories: []` vacía la selección. Los DTO de ranking y exportación se documentan como reservados en el [contrato OpenAPI](../../packages/contracts/openapi/recommendations.json).
+El perímetro ofrece liveness y preferencias propias `GET/PUT /api/v1/recommendations/preferences`. Cada solicitud comprueba los privilegios vigentes del Cliente mediante Identity. `categories: []` vacía la selección. El ranking se documenta como reservado y las exportaciones se identifican como internas en el [contrato OpenAPI](../../packages/contracts/openapi/recommendations.json).
 
-La selección no vacía usa el contrato `categoryDirectory.containsAll(categories, context)`. Recibe categorías canónicas y devuelve si todas existen en el catálogo público proyectado. Un adaptador ausente o indisponible genera HTTP 503 sin persistir cambios. Las pruebas de este bloque inyectan un directorio controlado. El Bloque 2 conectará la proyección local. El arranque estándar de este bloque permite consultar y vaciar preferencias.
+La selección no vacía usa el contrato `categoryDirectory.containsAll(categories, context)`. Recibe categorías canónicas y devuelve si todas existen en el catálogo público proyectado. Un adaptador ausente o indisponible genera HTTP 503 sin persistir cambios. El servidor consulta la generación activa en su propia base. Si la captura o el estado del propietario resultan inciertos, la selección no vacía devuelve HTTP 503. Consultar y vaciar opciones sigue disponible.
 
 ## Pruebas
 
 `npm run test:integration -- services/recommendations/test/preferences.integration.js` ejecuta aprovisionamiento, migraciones, permisos, SQL transaccional y las rutas HTTP con PostgreSQL real. Usa el contenedor aislado del Core por defecto. Las pruebas de autorización usan el adaptador HTTP de Identity y tokens válidos con un registro controlado de privilegios para inyectar revocaciones.
+
+## Proyección y exportaciones
+
+Usar la capa optativa `infra/recommendations.compose.yaml` sobre el Compose del Core. Ejecutar las migraciones propietarias y aprovisionar los exportadores con `npm run provision -w @ticketera/owner-snapshot -- catalog` y su equivalente para `ticketing`. Proveer la contraseña de cada rol según el archivo Compose. Configurar el durable definido en `infra/nats/recommendations-consumer.json` sobre `CORE_EVENTS` con la credencial operativa de infraestructura. Los productores conservan sus credenciales y arrancan aunque Recommendations esté detenido.
+
+El exportador admite una materialización por propietario con 15 segundos de tiempo de transacción, conexión dedicada y lotes acotados. La lectura de páginas admite dos solicitudes por segundo por propietario, hasta 100 filas y 256 KiB por página. Recommendations coteja filas, bytes y SHA-256 de los manifiestos. El directorio se habilita tras verificar la captura, combinar los snapshots con el diario y activar una generación en una transacción local.
+
+La captura identifica cada stream por su instante de creación de JetStream y su secuencia. Si Infraestructura recrea `CORE_EVENTS`, debe volver a provisionar el durable `RECOMMENDATIONS` con su configuración aprobada. El servicio vuelve a enlazar el durable y reconstruye desde los propietarios. Una candidatura iniciada sobre el stream anterior queda abandonada. La cuarentena conserva por separado las secuencias reutilizadas.

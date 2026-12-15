@@ -3,6 +3,10 @@ import {
   livenessRoute,
 } from '@ticketera/contracts/liveness';
 import { createHttpApp, HttpError } from '@ticketera/contracts/http';
+import {
+  snapshotAcl,
+  snapshotRoutes,
+} from '@ticketera/contracts/recommendations';
 import { createFreshAuthorization } from '@ticketera/contracts/authorization';
 import { createJwtVerifier } from '@ticketera/contracts/jwt';
 import { createInternalClient } from '@ticketera/contracts/transport';
@@ -34,6 +38,7 @@ export function createApp({
   config,
   events,
   publication,
+  snapshot,
   destination,
   clock,
   now,
@@ -61,6 +66,7 @@ export function createApp({
     ]),
   );
   Object.assign(acl, adminAcl('catalog', [adminEvents, adminCatalogStatus]));
+  if (snapshot) Object.assign(acl, snapshotAcl('catalog'));
   acl[inventoryAuthorityOperation.name] = {
     method: inventoryAuthorityOperation.method,
     receiver: 'catalog',
@@ -150,6 +156,9 @@ export function createApp({
     clock,
     routes: [
       livenessRoute,
+      ...(snapshot
+        ? snapshotRoutes('catalog', snapshot, authenticateService)
+        : []),
       admin(adminEvents, ({ input: { query }, actor, budget }) =>
         events.adminList(query, actor, budget),
       ),

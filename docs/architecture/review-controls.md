@@ -14,7 +14,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 | [OBS-004](#obs-004) | Precio de reserva y precio histórico | I | [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md) | Aprobado | Pendiente | Pendiente |
 | [OBS-005](#obs-005) | JWT y vigencia de privilegios | I | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md) | Aprobado | Pendiente | Pendiente |
 | [OBS-006](#obs-006) | Cancelación de eventos | I | [ADR-001](adr/ADR-001.md), [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md) | Aprobado | Pendiente | Pendiente |
-| [OBS-007](#obs-007) | Inicialización y recuperación de proyecciones | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Diferido a II | Pendiente | Pendiente |
+| [OBS-007](#obs-007) | Inicialización y recuperación de proyecciones | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | D-II-03 y REV-II-004 a REV-II-006 | Bloque 2 | [I-021](../bitacora/I-021.md) y [revisión I-022](../bitacora/I-022.md#observaciones-de-revisión) |
 | [OBS-008](#obs-008) | Carreras de invalidación de caché | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Diferido a II | Pendiente | Pendiente |
 | [OBS-009](#obs-009) | Procesamiento asíncrono de solicitudes | III | [ADR-005](adr/ADR-005.md), [ADR-007](adr/ADR-007.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Diferido a III | Pendiente | Pendiente |
 | [OBS-010](#obs-010) | Alcance y vigencia del turno | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-007](adr/ADR-007.md) | Diferido a III | Pendiente | Pendiente |
@@ -119,9 +119,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Definir inicialización con datos previos, punto de corte y reconciliación con la fuente autorizada. Precisar retención, replay, reentregas, deduplicación y reconstrucción. La retención de NATS es acotada por la configuración que se acuerde.
 - **Evidencia esperada.** Recorrido desde una base vacía con compras previas y mensajes fuera de la retención. Interrumpir, reconstruir y reconciliar sin duplicados. Referencias: CA-RNF-007-01, CA-RNF-007-02 y CA-RNF-022-02.
-- **Estado del diseño.** Diferido a II.
-- **Implementación.** Pendiente.
-- **Evidencia operativa.** Pendiente.
+- **Estado del diseño.** Concretado en D-II-03 y REV-II-004 a REV-II-006.
+- **Implementación.** [Bloque 2 de Recommendations](../bitacora/I-021.md#ejecución-del-bloque-2), mediante snapshots propietarios, diario y corte transaccional.
+- **Evidencia operativa.** [Verificaciones y registro de I-021](../bitacora/I-021.md#verificaciones-y-registro).
 
 ### OBS-008
 

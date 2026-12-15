@@ -164,8 +164,24 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
         return result;
       };
     })()`);
-    await browser.fill('[name=operation]', action);
-    await clickText('Enviar operación');
+    await until(
+      () =>
+        browser.evaluate(`(async () => {
+        const field = document.querySelector('[name=operation]');
+        const choice = [...(field?.options ?? [])].find(option =>
+          option.value === ${JSON.stringify(action)} && !option.disabled
+        );
+        if (!choice) return false;
+        field.value = choice.value;
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+        await Promise.resolve();
+        const submit = field.form?.querySelector('button[type=submit]');
+        if (!submit || submit.disabled || field.value !== choice.value) return false;
+        submit.click();
+        return true;
+      })()`),
+      'Operación no disponible: ' + action,
+    );
     if (lostReply) await browser.text('Se cortó la conexión');
     await browser.text('Referencia de operación');
     await until(

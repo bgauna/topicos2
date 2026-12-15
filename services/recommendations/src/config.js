@@ -36,6 +36,62 @@ export function databaseSettings(runtime, variables = env) {
 
 export function recommendationsSettings(variables = env) {
   try {
+    const names = ['catalog', 'ticketing'];
+    const projectionRequested =
+      variables.RECOMMENDATIONS_NATS_URL !== undefined ||
+      variables.RECOMMENDATIONS_NATS_PASSWORD !== undefined ||
+      names.some(
+        (name) =>
+          variables['RECOMMENDATIONS_' + name.toUpperCase() + '_ORIGIN'] !==
+            undefined ||
+          variables[
+            'RECOMMENDATIONS_' + name.toUpperCase() + '_SERVICE_TOKEN'
+          ] !== undefined,
+      );
+    const projection = projectionRequested
+      ? {
+          broker: {
+            servers: z
+              .url({ protocol: /^nats$/ })
+              .parse(variables.RECOMMENDATIONS_NATS_URL),
+            user: 'recommendations',
+            pass: serviceTokenSchema.parse(
+              variables.RECOMMENDATIONS_NATS_PASSWORD,
+            ),
+            inboxPrefix: '_INBOX.recommendations',
+          },
+          owners: Object.fromEntries(
+            names.map((name) => {
+              const prefix = 'RECOMMENDATIONS_' + name.toUpperCase();
+              return [
+                name,
+                {
+                  origin: internalOrigin(variables[prefix + '_ORIGIN']).origin,
+                  credential: {
+                    id: 'recommendations',
+                    token: serviceTokenSchema.parse(
+                      variables[prefix + '_SERVICE_TOKEN'],
+                    ),
+                  },
+                },
+              ];
+            }),
+          ),
+        }
+      : undefined;
+    const identityToken = serviceTokenSchema.parse(
+      variables.RECOMMENDATIONS_IDENTITY_SERVICE_TOKEN,
+    );
+    if (
+      projection &&
+      new Set([
+        identityToken,
+        ...Object.values(projection.owners).map(
+          ({ credential }) => credential.token,
+        ),
+      ]).size !== 3
+    )
+      throw new Error('Credenciales repetidas.');
     return {
       port: port.parse(variables.PORT ?? '3004'),
       database: databaseSettings(true, variables),
@@ -53,15 +109,14 @@ export function recommendationsSettings(variables = env) {
           .origin,
         credential: {
           id: 'recommendations',
-          token: serviceTokenSchema.parse(
-            variables.RECOMMENDATIONS_IDENTITY_SERVICE_TOKEN,
-          ),
+          token: identityToken,
         },
       },
       clients: z
         .array(incoming)
         .length(1)
         .parse(JSON.parse(variables.RECOMMENDATIONS_INTERNAL_CLIENTS)),
+      projection,
     };
   } catch {
     throw new Error('Configuración de Recommendations inválida.');

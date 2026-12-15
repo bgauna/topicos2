@@ -6,9 +6,11 @@ COPY apps/api-gateway/package.json apps/api-gateway/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/messaging/package.json packages/messaging/
+COPY packages/owner-snapshot/package.json packages/owner-snapshot/
 COPY services/identity/package.json services/identity/
 COPY services/catalog/package.json services/catalog/
 COPY services/ticketing/package.json services/ticketing/
+COPY services/recommendations/package.json services/recommendations/
 FROM manifests AS runtime
 ARG CORE_RELEASE=core-dev
 LABEL org.opencontainers.image.version=$CORE_RELEASE

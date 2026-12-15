@@ -1,0 +1,43 @@
+services:
+  nats:
+    environment:
+      RECOMMENDATIONS_NATS_PASSWORD: ${RECOMMENDATIONS_NATS_PASSWORD:?falta la clave NATS de Recommendations}
+    volumes:
+      - ./nats/recommendations.conf:/etc/nats/nats.conf:ro
+  catalog:
+    environment:
+      CATALOG_EXPORT_PASSWORD: ${CATALOG_EXPORT_PASSWORD:?falta la clave PostgreSQL de exportación de Catalog}
+  ticketing:
+    environment:
+      TICKETING_EXPORT_PASSWORD: ${TICKETING_EXPORT_PASSWORD:?falta la clave PostgreSQL de exportación de Ticketing}
+  recommendations:
+    build:
+      context: ..
+      dockerfile: infra/Core.Dockerfile
+      target: runtime
+    command: [node, services/recommendations/src/server.js]
+    environment:
+      NODE_EXTRA_CA_CERTS: /opt/core/ca.pem
+      CORE_TLS_CERT: ${RECOMMENDATIONS_TLS_CERT:?falta certificado de Recommendations}
+      CORE_TLS_KEY: ${RECOMMENDATIONS_TLS_KEY:?falta clave TLS de Recommendations}
+      RECOMMENDATIONS_DB_HOST: postgres
+      RECOMMENDATIONS_RUNTIME_PASSWORD: ${RECOMMENDATIONS_RUNTIME_PASSWORD:?falta clave PostgreSQL de Recommendations}
+      RECOMMENDATIONS_JWT_ISSUER: ${CORE_JWT_ISSUER}
+      RECOMMENDATIONS_JWT_AUDIENCE: ${CORE_JWT_AUDIENCE}
+      RECOMMENDATIONS_JWT_PUBLIC_KEYS: ${CORE_JWT_PUBLIC_KEYS}
+      RECOMMENDATIONS_IDENTITY_ORIGIN: https://identity:3001
+      RECOMMENDATIONS_IDENTITY_SERVICE_TOKEN: ${RECOMMENDATIONS_IDENTITY_SERVICE_TOKEN:?falta credencial de Identity}
+      RECOMMENDATIONS_INTERNAL_CLIENTS: ${RECOMMENDATIONS_INTERNAL_CLIENTS:?faltan clientes internos}
+      RECOMMENDATIONS_NATS_URL: nats://nats:4222
+      RECOMMENDATIONS_NATS_PASSWORD: ${RECOMMENDATIONS_NATS_PASSWORD}
+      RECOMMENDATIONS_CATALOG_ORIGIN: https://catalog:3002
+      RECOMMENDATIONS_CATALOG_SERVICE_TOKEN: ${RECOMMENDATIONS_CATALOG_SERVICE_TOKEN:?falta credencial de Catalog}
+      RECOMMENDATIONS_TICKETING_ORIGIN: https://ticketing:3003
+      RECOMMENDATIONS_TICKETING_SERVICE_TOKEN: ${RECOMMENDATIONS_TICKETING_SERVICE_TOKEN:?falta credencial de Ticketing}
+    networks: [core]
+    volumes:
+      - ${CORE_CA_FILE:?falta CA}:/opt/core/ca.pem:ro
+  gateway:
+    environment:
+      GATEWAY_RECOMMENDATIONS_ORIGIN: https://recommendations:3004
+      GATEWAY_RECOMMENDATIONS_SERVICE_TOKEN: ${GATEWAY_RECOMMENDATIONS_SERVICE_TOKEN:?falta credencial de Recommendations}

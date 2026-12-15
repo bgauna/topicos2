@@ -46,6 +46,7 @@ function exchange(
   budget,
   onSend,
   query,
+  responseLimits,
 ) {
   const url = new URL(path, origin);
   if (
@@ -71,7 +72,7 @@ function exchange(
       let length = 0;
       response.on('data', (chunk) => {
         length += chunk.length;
-        if (length > maxResponse) {
+        if (length > (responseLimits?.bytes ?? maxResponse)) {
           reject(new TransportFailure('contract', sent));
           request.destroy();
           return;
@@ -94,7 +95,10 @@ function exchange(
       const event = origin.protocol === 'https:' ? 'secureConnect' : 'connect';
       socket.once(event, () => {
         clearTimeout(timer);
-        const read = Math.min(limits.read, budget.remaining());
+        const read = Math.min(
+          responseLimits?.read ?? limits.read,
+          budget.remaining(),
+        );
         if (read < 1) {
           timeout();
           return;
@@ -226,6 +230,7 @@ export function createInternalClient({
           budget,
           onSend,
           query,
+          operation.responseLimits,
         );
         const result = parseReply(response, operation, trace);
         if (result instanceof HttpError) throw result;
