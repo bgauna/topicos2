@@ -21,8 +21,8 @@ Depende del bloque 1.
 
 Depende de los bloques 1 y 2.
 
-- [ ] 3.1 Implementar ranking versionado y elegibilidad desde datos propios. Probar las cinco filas calculadas, solo historial, filtros, cambios de categoría, valores cero, desempates y los bordes exactos de 30 y 365 días, cambio de minuto e inicio de evento. CA-RF-018-01/02, CA-RNF-020-01, REV-II-001.
-- [ ] 3.2 Integrar lectura HTTP y Gateway, con aislamiento de explicaciones, perfil frío, lista vacía y falla de proyección. Probar con Supertest la sesión, el contrato, los estados y el cambio de señales persistidas. CA-RF-018-01/02, CA-RNF-020-01, RNF-016.
+- [x] 3.1 Implementar ranking versionado y elegibilidad desde datos propios. Probar las cinco filas calculadas, solo historial, filtros, cambios de categoría, valores cero, desempates y los bordes exactos de 30 y 365 días, cambio de minuto e inicio de evento. CA-RF-018-01/02, CA-RNF-020-01, REV-II-001.
+- [x] 3.2 Integrar lectura HTTP y Gateway, con aislamiento de explicaciones, perfil frío, lista vacía y falla de proyección. Probar con Supertest la sesión, el contrato, los estados y el cambio de señales persistidas. CA-RF-018-01/02, CA-RNF-020-01, RNF-016.
 
 ## 4. Caché y degradación
 
@@ -45,11 +45,11 @@ Depende de los bloques 3 y 4.
 
 | Requisito y criterios | Tareas | Evidencia prevista |
 | --- | --- | --- |
-| RF-018, CA-RF-018-01 y CA-RF-018-02 | 3.1, 3.2 | Casos de ranking calculados, arranque en frío, tiempos y perfiles. |
+| RF-018, CA-RF-018-01 y CA-RF-018-02 | 3.1, 3.2 | [I-023](../../../docs/bitacora/I-023.md#ranking-v1-y-frontera-http). Casos calculados, arranque en frío, tiempos y perfiles. |
 | RF-028, CA-RF-028-01 y CA-RF-028-02 | 1.3, 3.2, 5.1 | Flujos Web con API real y estados. |
 | RNF-010, CA-RNF-010-01, CA-RNF-010-02, CA-RNF-010-03 y CA-RNF-010-04 | 4.1–4.3 | Redis real, matriz, concurrencia, aislamiento y presupuestos medidos. |
 | RNF-018, CA-RNF-018-01 y CA-RNF-018-02 | 4.4, 5.2 | Reservas y confirmaciones verificadas contra PostgreSQL. |
-| RNF-020, CA-RNF-020-01 | 1.3, 2.1–2.3, 3.1–3.2 | Señales persistidas, reconstrucción y respuesta acorde a la política. |
+| RNF-020, CA-RNF-020-01 | 1.3, 2.1–2.3, 3.1–3.2 | [I-023](../../../docs/bitacora/I-023.md#ranking-v1-y-frontera-http). Preferencias y compras proyectadas, reconstrucción y respuesta acorde a la política. |
 | OBS-007 y OBS-008 | 2.1–2.4, 4.1–4.4, 5.3 | Recuperación con brechas, fallos inyectados e invalidaciones concurrentes. |
 
 ## Matriz de revisión I-019

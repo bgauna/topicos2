@@ -93,11 +93,17 @@ export const preferencesWrite = {
 };
 export const preferencesOperations = [preferencesRead, preferencesWrite];
 
-/** Contratos reservados. Su presencia no habilita rutas. */
 const uuid = z.uuid();
 const utc = z.iso.datetime();
 const basisPoints = z.int().min(0).max(10_000);
 const revision = z.string().regex(/^[1-9]\d*$/);
+const rankingFactors = z.strictObject({
+  preference: basisPoints.optional(),
+  history: basisPoints.optional(),
+  popularity: basisPoints,
+  proximity: basisPoints,
+});
+
 export const rankingDto = z.strictObject({
   evaluatedAt: utc,
   policyVersion: z.string().min(1).max(32),
@@ -110,16 +116,28 @@ export const rankingDto = z.strictObject({
         category: canonicalCategory,
         starts_at: utc,
         score: basisPoints,
-        factors: z.strictObject({
-          preference: basisPoints.optional(),
-          history: basisPoints.optional(),
-          popularity: basisPoints,
-          proximity: basisPoints,
-        }),
+        factors: rankingFactors,
+        contributions: rankingFactors,
       }),
     )
     .max(20),
 });
+export const rankingRead = {
+  ...preferencesOperation,
+  path: '/api/v1/recommendations',
+  name: 'recommendations.rank.read',
+  method: 'GET',
+  permission: recommendationsPermissions.rank,
+  input: { query: emptyQuerySchema },
+  output: rankingDto,
+  responseLimits: { bytes: 32 * 1024 },
+  errors,
+};
+export const recommendationsOperations = [
+  ...preferencesOperations,
+  rankingRead,
+];
+
 export const snapshotManifestDto = z.strictObject({
   id: uuid,
   taken_at: utc,

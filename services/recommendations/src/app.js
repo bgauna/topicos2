@@ -1,4 +1,4 @@
-import { createHttpApp } from '@ticketera/contracts/http';
+import { createHttpApp, HttpError } from '@ticketera/contracts/http';
 import {
   createFreshAuthorization,
   requireResourceAccess,
@@ -11,7 +11,8 @@ import {
   userBearer,
 } from '@ticketera/contracts/trust';
 import {
-  preferencesOperations,
+  recommendationsOperations,
+  rankingRead,
   preferencesRead,
   rejectSubjectHeaders,
 } from '@ticketera/contracts/recommendations';
@@ -20,6 +21,7 @@ import { validateCategories } from './preferences.js';
 export function createApp({
   config,
   preferences,
+  ranking,
   categoryDirectory,
   destination,
   clock,
@@ -36,7 +38,7 @@ export function createApp({
   const verify = createJwtVerifier(config.jwt, now);
   const fresh = createFreshAuthorization(createInternalClient(config.identity));
   const acl = Object.fromEntries(
-    preferencesOperations.map((op) => [
+    recommendationsOperations.map((op) => [
       op.name,
       {
         method: op.method,
@@ -57,7 +59,7 @@ export function createApp({
     clock,
     routes: [
       livenessRoute,
-      ...preferencesOperations.map((op) => ({
+      ...recommendationsOperations.map((op) => ({
         ...op,
         budget: true,
         authenticateService,
@@ -71,6 +73,13 @@ export function createApp({
           return actor;
         },
         async handle({ body }, trace, actor, budget, onSend) {
+          if (op === rankingRead) {
+            if (!ranking) throw new HttpError('DEPENDENCY_UNAVAILABLE');
+            return {
+              status: op.status,
+              body: op.output.parse(await ranking.read(actor.id, budget)),
+            };
+          }
           if (op === preferencesRead)
             return { status: 200, body: await preferences.read(actor.id) };
           await validateCategories(body.categories, categoryDirectory, {
