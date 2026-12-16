@@ -25,6 +25,8 @@ import { openRecommendationsDatabase } from '../src/database.js';
 import { provisionRecommendations } from '../src/provision.js';
 import { migrateRecommendations } from '../src/migrations.js';
 import { projectionStore } from '../src/projection-store.js';
+import { rankingStore } from '../src/ranking-store.js';
+import { createBudget } from '@ticketera/contracts/budget';
 import {
   consumeProjectionMessage,
   ownerSnapshotClient,
@@ -523,6 +525,16 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
   );
   expect(generation).toBeTruthy();
   expect(await projections.containsAll(['teatro'])).toBe(true);
+  const fromProjection = await rankingStore(rec).read(
+    oldPurchase.customer_id,
+    createBudget(),
+  );
+  expect(fromProjection.mode).toBe('PERSONALIZED');
+  expect(fromProjection.items[0]).toMatchObject({
+    id: oldPurchase.event_id,
+    factors: { history: 10_000 },
+  });
+
   expect(await projections.containsAll(['música'])).toBe(false);
   const snapshot = () =>
     rows(

@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { recommendationsSettings } from './config.js';
 import { openRecommendationsDatabase } from './database.js';
 import { preferencesStore } from './preferences.js';
+import { rankingStore } from './ranking-store.js';
 import { projectionStore } from './projection-store.js';
 import { startProjection } from './projection-worker.js';
 
@@ -23,6 +24,7 @@ try {
   const app = createApp({
     config,
     preferences: preferencesStore(connection),
+    ranking: rankingStore(connection),
     categoryDirectory: store,
   });
   if (config.projection) {

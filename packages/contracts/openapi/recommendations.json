@@ -375,25 +375,176 @@
           }
         }
       }
+    },
+    "/api/v1/recommendations": {
+      "get": {
+        "operationId": "getPersonalizedRecommendations",
+        "x-permission": "recommendations:rank:read",
+        "summary": "Consultar recomendaciones del Cliente autenticado.",
+        "description": "Evalúa hasta 20 eventos públicos futuros con el perfil propio y una proyección local verificable.",
+        "security": [
+          {
+            "UserJwt": [],
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranking propio evaluado.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ranking"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error conforme al contrato.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error conforme al contrato.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error conforme al contrato.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error conforme al contrato.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string",
+                  "const": "1"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Error conforme al contrato.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "x-planned-operations": {
-    "ranking": {
-      "path": "/api/v1/recommendations",
-      "method": "GET",
-      "status": "planned",
-      "permission": "recommendations:rank:read",
-      "security": [
-        {
-          "UserJwt": [],
-          "ServiceId": [],
-          "ServiceToken": []
-        }
-      ],
-      "response": {
-        "$ref": "#/components/schemas/Ranking"
-      }
-    },
     "catalogExport": {
       "service": "catalog",
       "status": "implemented",
@@ -641,6 +792,33 @@
                   },
                   "required": ["popularity", "proximity"],
                   "additionalProperties": false
+                },
+                "contributions": {
+                  "type": "object",
+                  "properties": {
+                    "preference": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "history": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "popularity": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    },
+                    "proximity": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 10000
+                    }
+                  },
+                  "required": ["popularity", "proximity"],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -649,7 +827,8 @@
                 "category",
                 "starts_at",
                 "score",
-                "factors"
+                "factors",
+                "contributions"
               ],
               "additionalProperties": false
             }

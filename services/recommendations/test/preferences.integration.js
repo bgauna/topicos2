@@ -1,5 +1,6 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { env } from 'node:process';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import supertest from 'supertest';
@@ -18,10 +19,13 @@ import {
   preferencesRead,
   preferencesWrite,
   preferencesDto,
+  rankingRead,
+  rankingDto,
 } from '@ticketera/contracts/recommendations';
 import { createApp } from '../src/app.js';
 import { openRecommendationsDatabase } from '../src/database.js';
 import { migrateRecommendations } from '../src/migrations.js';
+import { rankingStore } from '../src/ranking-store.js';
 import { projectionStore } from '../src/projection-store.js';
 import { preferencesStore } from '../src/preferences.js';
 import { provisionRecommendations } from '../src/provision.js';
@@ -31,7 +35,11 @@ const credential = (id) => ({ id, token: secret() });
 const gatewayCredential = credential('api-gateway');
 const identityCredential = credential('recommendations');
 const otherCredential = credential('other-service');
-const permissions = [preferencesRead.permission, preferencesWrite.permission];
+const permissions = [
+  preferencesRead.permission,
+  preferencesWrite.permission,
+  rankingRead.permission,
+];
 const recommendationsPath = preferencesRead.path;
 const subject = () => ({
   id: randomUUID(),
@@ -71,7 +79,8 @@ let stack,
   api,
   direct,
   withoutDirectory,
-  withProjection;
+  withProjection,
+  rankingApi;
 let first, second;
 
 async function listen(app) {
@@ -147,6 +156,7 @@ beforeAll(async () => {
     createApp({
       config,
       preferences,
+      ranking: rankingStore(runtime),
       destination: sink,
       categoryDirectory: {
         containsAll: (selected) =>
@@ -155,31 +165,36 @@ beforeAll(async () => {
     }),
   );
   direct = supertest(service);
-  withProjection = supertest(
+  const liveService = await listen(
     createApp({
       config,
       preferences,
       destination: sink,
       categoryDirectory: projectionStore(runtime),
+      ranking: rankingStore(runtime),
     }),
   );
+  withProjection = supertest(liveService);
   withoutDirectory = supertest(
     createApp({ config, preferences, destination: sink }),
   );
-  api = supertest(
-    createGateway({
-      config: {
-        jwt,
-        identityOrigin: origin(identity),
-        credential: credential('api-gateway'),
-        recommendations: {
-          credential: gatewayCredential,
-          origin: origin(service),
+  const gatewayFor = (target) =>
+    supertest(
+      createGateway({
+        config: {
+          jwt,
+          identityOrigin: origin(identity),
+          credential: credential('api-gateway'),
+          recommendations: {
+            credential: gatewayCredential,
+            origin: origin(target),
+          },
         },
-      },
-      destination: sink,
-    }),
-  );
+        destination: sink,
+      }),
+    );
+  api = gatewayFor(service);
+  rankingApi = gatewayFor(liveService);
 }, 90_000);
 
 afterAll(async () => {
@@ -257,7 +272,7 @@ it('1.1 provisiona, migra una vez, aísla bases, restringe permisos y conserva d
   }
 });
 
-it('1.2 protege el salto, aplica autorización vigente y rechaza entradas y rutas reservadas', async () => {
+it('1.2 protege el salto, aplica autorización vigente y rechaza entradas y exportaciones fuera de su frontera', async () => {
   const actor = await token(a);
   expect((await auth(direct.get(recommendationsPath), actor)).status).toBe(401);
   const wrongCaller = await fromService(
@@ -283,9 +298,7 @@ it('1.2 protege el salto, aplica autorización vigente y rechaza entradas y ruta
       })
     ).status,
   ).toBe(400);
-  expect((await auth(api.get('/api/v1/recommendations'), actor)).status).toBe(
-    404,
-  );
+  await auth(api.get(rankingRead.path), actor).expect(503);
   expect(
     (await fromService(direct.get('/internal/v1/recommendations/snapshots')))
       .status,
@@ -417,3 +430,175 @@ it('2.3 las preferencias consultan el catálogo proyectado y rechazan una genera
   ).expect(200);
   expect(stored.body.categories).toEqual(['música']);
 });
+
+it('3.1 y 3.2 sirven ranking propio desde PostgreSQL con ventanas, reclasificación y guardas HTTP', async () => {
+  const first = subject();
+  const second = subject();
+  const cold = subject();
+  for (const user of [first, second, cold]) users.set(user.id, user);
+  const firstToken = await token(first);
+  const secondToken = await token(second);
+  const coldToken = await token(cold);
+  const path = rankingRead.path;
+  const read = (jwt) => auth(rankingApi.get(path), jwt);
+  const store = projectionStore(runtime);
+  const discarded = await store.control();
+  const readDenied = await read(coldToken).expect(503);
+  expect(readDenied.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+  expect(readDenied.headers['cache-control']).toBe('private, no-store');
+  expect(readDenied.headers['retry-after']).toBe('1');
+  await rankingApi.get(path).expect(401);
+  await read('invalid').expect(401);
+  await read(firstToken).query({ subject_id: second.id }).expect(400);
+  await read(firstToken).set('X-Customer-Id', second.id).expect(400);
+  await auth(withProjection.get(path), firstToken).expect(401);
+  await fromService(
+    auth(withProjection.get(path), firstToken),
+    otherCredential,
+  ).expect(403);
+
+  async function evaluationMinute() {
+    const [[clock]] = await runtime.query(`SELECT statement_timestamp() AS now,
+      date_trunc('minute',statement_timestamp(),'UTC') AS t`);
+    return clock;
+  }
+  let clock = await evaluationMinute();
+  const remaining = 60_000 - (clock.now - clock.t);
+  if (remaining < 6000) {
+    await delay(remaining + 100);
+    clock = await evaluationMinute();
+  }
+  const t = clock.t.getTime();
+  const day = 86_400_000;
+  const music = randomUUID(),
+    stage = randomUUID(),
+    archive = randomUUID(),
+    unknown = randomUUID();
+  const row = (id, category, days, revision = '1', state = 'PUBLISHED') => ({
+    id,
+    category,
+    revision,
+    state,
+    title: category,
+    starts_at: new Date(t + days * day).toISOString(),
+  });
+  const generation = await store.begin();
+  await store.load(generation, 'catalog', [
+    row(music, 'música', 6),
+    row(stage, 'teatro', 3),
+    row(archive, 'teatro', 1, '1', 'FINISHED'),
+    row(randomUUID(), 'teatro', 0),
+    row(randomUUID(), 'música', -1),
+  ]);
+  const purchase = (customer_id, event_id, milliseconds) => ({
+    customer_id,
+    event_id,
+    purchase_id: randomUUID(),
+    confirmed_at: new Date(t + milliseconds).toISOString(),
+  });
+  await store.load(generation, 'purchase', [
+    purchase(first.id, music, -30 * day),
+    purchase(first.id, stage, -30 * day + 1),
+    purchase(first.id, music, -365 * day),
+    purchase(first.id, music, -365 * day + 1),
+    purchase(first.id, stage, 0),
+    purchase(first.id, music, 1),
+    purchase(first.id, unknown, -day),
+    purchase(second.id, archive, -9 * day),
+  ]);
+  expect(await store.promote(generation, discarded.stream_seq, true)).toBe(
+    true,
+  );
+  const reply = await read(firstToken).expect(200);
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path,
+      method: 'GET',
+      security: [{ UserJwt: [] }],
+      status: 200,
+      schema: rankingDto,
+    },
+    reply,
+  );
+  expect(reply.headers['cache-control']).toBe('private, no-store');
+  expect(reply.body.evaluatedAt).toBe(new Date(t).toISOString());
+  expect(reply.body.policyVersion).toBe('v1');
+  expect(reply.body.items.map(({ id }) => id)).toEqual([stage, music]);
+  const musicItem = reply.body.items.find(({ id }) => id === music);
+  expect(musicItem.factors).toEqual({
+    history: 5000,
+    popularity: 0,
+    proximity: 8000,
+  });
+  expect(reply.body.items[0].factors).toEqual({
+    history: 5000,
+    popularity: 1000,
+    proximity: 9000,
+  });
+  const internal = await fromService(
+    auth(withProjection.get(path), firstToken),
+  ).expect(200);
+  expectOpenApiResponse(
+    openApi('recommendations'),
+    {
+      path,
+      method: 'GET',
+      security: [{ UserJwt: [], ServiceId: [], ServiceToken: [] }],
+      status: 200,
+      schema: rankingDto,
+    },
+    internal,
+  );
+  expect(internal.body).toEqual(reply.body);
+  const onlyCold = await read(coldToken).expect(200);
+  expect(onlyCold.body.mode).toBe('COLD_START');
+  expect(onlyCold.body.items[0].factors).not.toHaveProperty('history');
+  const differentCustomer = await read(secondToken).expect(200);
+  expect(differentCustomer.body.items[0].factors.history).toBe(10_000);
+  expect(JSON.stringify(reply.body)).not.toContain(second.id);
+
+  await auth(rankingApi.put(recommendationsPath), firstToken)
+    .send({ categories: [' MÚSICA '] })
+    .expect(200);
+  const preferred = await read(firstToken).expect(200);
+  expect(preferred.body.items[0].id).toBe(music);
+  expect(preferred.body.items[0].factors.preference).toBe(10_000);
+  const state = await store.control();
+  const next = BigInt(state.stream_seq) + 1n;
+  await store.capture(next, {
+    id: randomUUID(),
+    kind: 'purchase',
+    data: purchase(first.id, music, -1),
+  });
+  const enriched = await read(firstToken).expect(200);
+  expect(enriched.body.items[0].factors.history).toBe(6000);
+  expect(enriched.body.items[0].factors.popularity).toBe(500);
+
+  await store.capture(next + 1n, {
+    id: randomUUID(),
+    kind: 'catalog',
+    data: row(music, 'teatro', 6, '2'),
+  });
+  const reclassified = await read(firstToken).expect(200);
+  expect(
+    reclassified.body.items.every(({ factors }) => factors.history === 10_000),
+  ).toBe(true);
+  expect(
+    reclassified.body.items.every(({ factors }) => factors.preference === 0),
+  ).toBe(true);
+
+  first.role = 'EVENT_OWNER';
+  first.auth_version = '2';
+  const stale = await read(firstToken).expect(401);
+  expect(stale.body.code).toBe('AUTH_VERSION_STALE');
+  await read(await token(first)).expect(403);
+  first.enabled = false;
+  await read(await token(first)).expect(401);
+
+  const empty = await store.begin();
+  expect(await store.promote(empty, next + 1n, true)).toBe(true);
+  expect((await read(coldToken).expect(200)).body.items).toEqual([]);
+  await store.health(false);
+  await read(coldToken).expect(503);
+}, 15_000);

@@ -7,7 +7,7 @@ import { createJwtVerifier } from '@ticketera/contracts/jwt';
 import { createInternalClient } from '@ticketera/contracts/transport';
 import { userBearer } from '@ticketera/contracts/trust';
 import {
-  preferencesOperations,
+  recommendationsOperations,
   rejectSubjectHeaders,
 } from '@ticketera/contracts/recommendations';
 import {
@@ -93,7 +93,7 @@ export function createApp({ config, destination, clock, now } = {}) {
   const routes = gatewayRoutes.map((operation) => define(operation, call));
   if (recommendations)
     routes.push(
-      ...preferencesOperations.map((op) => define(op, recommendations)),
+      ...recommendationsOperations.map((op) => define(op, recommendations)),
     );
   routes.push(define(adminUsers, call), define(adminUser, call), {
     ...adminOperations,

@@ -8,6 +8,7 @@ import {
   preferencesDto,
   preferencesInput,
   rankingDto,
+  rankingRead,
   recommendationsPermissions,
   snapshotManifestDto,
   ticketingSnapshotDto,
@@ -39,7 +40,7 @@ it('normaliza antes de comprobar unicidad y acepta lista vacía sin identidad en
     expect(preferencesInput.safeParse(data).success).toBe(false);
 });
 
-it('mantiene en OpenAPI los permisos operativos y DTO reservados separados', () => {
+it('declara las fronteras de ranking, preferencias y exportación en OpenAPI', () => {
   const gateway = contract('gateway');
   const service = contract('recommendations');
   const path = '/api/v1/recommendations/preferences';
@@ -47,10 +48,14 @@ it('mantiene en OpenAPI los permisos operativos y DTO reservados separados', () 
   expect(service.paths[path].put.security).toEqual([
     { UserJwt: [], ServiceId: [], ServiceToken: [] },
   ]);
-  expect(gateway.paths['/api/v1/recommendations']).toBeUndefined();
-  expect(Object.keys(service.paths)).toEqual([path]);
+  expect(gateway.paths[rankingRead.path].get.security).toEqual([
+    { UserJwt: [] },
+  ]);
+  expect(service.paths[rankingRead.path].get.security).toEqual([
+    { UserJwt: [], ServiceId: [], ServiceToken: [] },
+  ]);
+  expect(rankingRead.permission).toBe(recommendationsPermissions.rank);
   const planned = service['x-planned-operations'];
-  expect(planned.ranking.permission).toBe(recommendationsPermissions.rank);
   expect(planned.catalogExport.permission).toBe(
     recommendationsPermissions.catalogExport,
   );

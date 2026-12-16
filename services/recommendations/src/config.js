@@ -17,7 +17,11 @@ const incoming = z.strictObject({
   id: z.literal('api-gateway'),
   token: serviceTokenSchema,
   permissions: z.array(
-    z.enum([recommendationsPermissions.read, recommendationsPermissions.write]),
+    z.enum([
+      recommendationsPermissions.read,
+      recommendationsPermissions.write,
+      recommendationsPermissions.rank,
+    ]),
   ),
 });
 
