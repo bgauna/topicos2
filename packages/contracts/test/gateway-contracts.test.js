@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { credentialsSchema } from '../src/identity-contract.js';
 import { errorDefinitions, httpErrorSchema } from '../src/http-contract.js';
+import { refundConfirmed, refundConfirmedSubject } from '../src/refunds.js';
 import {
   purchaseConfirmed,
   purchaseConfirmedSubject,
@@ -13,6 +14,46 @@ import {
 const spec = JSON.parse(
   readFileSync(new URL('../openapi/gateway.json', import.meta.url), 'utf8'),
 );
+
+it('versiona RefundConfirmed sin importe ni identidad del Cliente', () => {
+  const document = JSON.parse(
+    readFileSync(
+      new URL('../schemas/refund-confirmed.v1.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const shape = z.fromJSONSchema(document);
+  const fact = {
+    event_id: randomUUID(),
+    type: 'RefundConfirmed',
+    version: 1,
+    aggregate_id: randomUUID(),
+    revision: '1',
+    occurred_at: '2026-12-17T12:00:00.000Z',
+    correlation_id: randomUUID(),
+    payload: {
+      ticket_id: randomUUID(),
+      purchase_id: randomUUID(),
+      event_id: randomUUID(),
+    },
+  };
+  expect(refundConfirmedSubject).toBe('core.ticketing.refund.confirmed.v1');
+  expect(shape.parse(fact)).toEqual(refundConfirmed.parse(fact));
+  expect(
+    refundConfirmed.safeParse({ ...fact, event_id: fact.payload.ticket_id })
+      .success,
+  ).toBe(false);
+  expect(
+    refundConfirmed.safeParse({
+      ...fact,
+      payload: {
+        ...fact.payload,
+        customer_id: randomUUID(),
+        reimbursement: '1.00',
+      },
+    }).success,
+  ).toBe(false);
+});
 
 describe('OpenAPI del Gateway', () => {
   it('declara las operaciones públicas y la seguridad de cada ruta', () => {
@@ -43,6 +84,9 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/auth/session',
       '/api/v1/recommendations/preferences',
       '/api/v1/recommendations',
+      '/api/v1/tickets/{id}/refunds',
+      '/api/v1/admin/refunds',
+      '/api/v1/admin/refunds/{id}/decision',
     ]);
     expect(spec.paths['/api/v1/auth/register'].post.security).toEqual([]);
     expect(spec.paths['/api/v1/auth/login'].post.security).toEqual([]);
@@ -69,6 +113,9 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/auth/session',
       '/api/v1/recommendations/preferences',
       '/api/v1/recommendations',
+      '/api/v1/tickets/{id}/refunds',
+      '/api/v1/admin/refunds',
+      '/api/v1/admin/refunds/{id}/decision',
     ]) {
       for (const operation of Object.values(spec.paths[path])) {
         expect(operation.security).toEqual([{ UserJwt: [] }]);

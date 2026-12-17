@@ -1,3 +1,4 @@
+import { refundRoutes } from '@ticketera/contracts/refunds';
 import {
   createLivenessApp,
   livenessRoute,
@@ -194,6 +195,7 @@ export function createApp({ config, destination, clock, now } = {}) {
       define({ ...inventoryOperation, protected: true }, ticketing),
       define(inventoryRead, ticketing),
       ...customerSales.map((operation) => define(operation, ticketing)),
+      ...refundRoutes.map((operation) => define(operation, ticketing)),
     );
   return createHttpApp({
     service: 'api-gateway',

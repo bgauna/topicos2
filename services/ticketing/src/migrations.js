@@ -44,5 +44,9 @@ export function migrateTicketing(connection) {
       '007-close-sale.sql',
       new URL('../business-migrations/007-close-sale.sql', import.meta.url),
     ],
+    [
+      '008-refunds.sql',
+      new URL('../business-migrations/008-refunds.sql', import.meta.url),
+    ],
   ]);
 }

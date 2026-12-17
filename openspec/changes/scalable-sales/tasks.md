@@ -4,10 +4,10 @@ Todas las tareas requieren revisión humana integral previa de [proposal](propos
 
 ## 1. Devoluciones
 
-- [ ] 1.1 Definir DTO y ACL Cliente/Admin, coordinar fecha y revisión en la puerta, y migrar estados, historial e índices de solicitudes y reintegros. Verificar preexistentes, titularidad, justo 24 h y 1 ms después. RF-015/016, CA-RF-015-01/02/03, OBS-012.
-- [ ] 1.2 Incorporar resolución, importe histórico exacto e invalidación y reposición única por modalidad en Ticketing. Verificar repetición, decisiones concurrentes y rollback antes del commit. RF-016/017/026, CA-RF-016-01/02, CA-RF-017-01/02, CA-RF-026-03, OBS-012.
-- [ ] 1.3 Publicar `RefundConfirmed v1` de forma durable. Probar ACK perdido, reentrega y compatibilidad de filtros, snapshots, ranking y caché de II con devolución parcial y total, sin cambiar sus reglas. RNF-022, CA-RNF-022-01/02, RF-018, CA-RF-018-01/02.
-- [ ] 1.4 Ejecutar integración del flujo con PostgreSQL real: devolución contra venta y cierre, nueva venta seguida de reintento anterior, cambios de precio y revisión de fecha y commit incierto. CA-RF-017-01/02, CA-RNF-002-01/02, OBS-012.
+- [x] 1.1 Definir DTO y ACL Cliente/Admin, coordinar fecha y revisión en la puerta, y migrar estados, historial e índices de solicitudes y reintegros. Verificar preexistentes, titularidad, justo 24 h y 1 ms después. RF-015/016, CA-RF-015-01/02/03, OBS-012.
+- [x] 1.2 Incorporar resolución, importe histórico exacto e invalidación y reposición única por modalidad en Ticketing. Verificar repetición, decisiones concurrentes y rollback antes del commit. RF-016/017/026, CA-RF-016-01/02, CA-RF-017-01/02, CA-RF-026-03, OBS-012.
+- [x] 1.3 Publicar `RefundConfirmed v1` de forma durable. Probar ACK perdido, reentrega y compatibilidad de filtros, snapshots, ranking y caché de II con devolución parcial y total, sin cambiar sus reglas. RNF-022, CA-RNF-022-01/02, RF-018, CA-RF-018-01/02.
+- [x] 1.4 Ejecutar integración del flujo con PostgreSQL real: devolución contra venta y cierre, nueva venta seguida de reintento anterior, cambios de precio y revisión de fecha y commit incierto. CA-RF-017-01/02, CA-RNF-002-01/02, OBS-012.
 
 ## 2. Búsqueda avanzada
 

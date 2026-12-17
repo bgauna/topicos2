@@ -179,6 +179,7 @@ it('preserva piloto y comprueba aplicación única, rollback DDL e historial y r
     { name: '005-purchase-runtime.sql', applied: true },
     { name: '006-outbox-delivery.sql', applied: true },
     { name: '007-close-sale.sql', applied: true },
+    { name: '008-refunds.sql', applied: true },
   ]);
   expect(await migrateTicketing(migrator)).toEqual(
     first.map((item) => ({ ...item, applied: false })),

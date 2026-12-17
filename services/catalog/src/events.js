@@ -170,9 +170,28 @@ export function catalogEvents(connection) {
         return event;
       });
     },
-    edit(actor, id, input, trace, budget) {
+    refundDate(id, budget) {
+      return inCatalogUnit(connection, budget, false, async (query) => {
+        const [row] = await query(
+          `SELECT id,starts_at,revision,EXISTS(SELECT 1 FROM app.refund_date_change d
+             WHERE d.event_id=e.id AND d.phase<>'DONE') AS pending FROM app.event e WHERE id=$1`,
+          [id],
+        );
+        if (!row) throw new HttpError('NOT_FOUND');
+        return dates(row);
+      });
+    },
+    edit(actor, id, input, trace, budget, operationId) {
       return inCatalogUnit(connection, budget, true, async (query) => {
         const row = await rowFor(query, actor, id, true);
+        const [date] = await query(
+          "SELECT id,phase,result FROM app.refund_date_change WHERE event_id=$1 AND phase<>'DONE' FOR UPDATE",
+          [id],
+        );
+        if (date && date.id !== operationId) throw new HttpError('CONFLICT');
+        if (date?.phase === 'APPLY') return eventSchema.parse(date.result);
+        if (operationId && date?.phase !== 'FENCE')
+          throw new HttpError('CONFLICT');
         if (row.revision !== input.expected_revision || row.state !== 'DRAFT')
           throw new HttpError('CONFLICT');
         const names = await namesFor(query, id);
@@ -196,6 +215,27 @@ export function catalogEvents(connection) {
         if (active) throw new HttpError('CONFLICT');
         if (row.revision === '9223372036854775807')
           throw new HttpError('CONFLICT');
+        if (date) {
+          const result = body(
+            {
+              ...row,
+              ...Object.fromEntries(
+                editFields.map((field, index) => [
+                  field,
+                  field === 'starts_at'
+                    ? new Date(amended[index])
+                    : amended[index],
+                ]),
+              ),
+              revision: String(BigInt(row.revision) + 1n),
+            },
+            participants,
+          );
+          await query(
+            "UPDATE app.refund_date_change SET phase='APPLY',result=$2::jsonb WHERE id=$1",
+            [date.id, JSON.stringify(result)],
+          );
+        }
         const [updated] = await query(
           'UPDATE app.event SET title=$2,description=$3,category=$4,organizer=$5,venue=$6,starts_at=$7,display_tz=$8,revision=revision+1 WHERE id=$1 RETURNING ' +
             columns,

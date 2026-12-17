@@ -22,6 +22,7 @@ import {
 } from '@ticketera/contracts/publication';
 import { publicationRoutes } from './publication-routes.js';
 import { catalogOperations } from '@ticketera/contracts/catalog';
+import { refundDateRead } from '@ticketera/contracts/refunds';
 import {
   adminAcl,
   adminCatalogStatus,
@@ -38,6 +39,7 @@ export function createApp({
   config,
   events,
   publication,
+  refundDates,
   snapshot,
   destination,
   clock,
@@ -74,6 +76,11 @@ export function createApp({
     permission: inventoryAuthorityOperation.permission,
   };
   const queries = [
+    [
+      refundDateRead,
+      ['ticketing'],
+      (input, budget) => events.refundDate(input.params.id, budget),
+    ],
     [
       publicList,
       ['api-gateway'],
@@ -123,7 +130,13 @@ export function createApp({
     'catalog.event.create': (input, actor, trace, budget) =>
       events.create(actor, input.body, trace, budget),
     'catalog.event.edit': (input, actor, trace, budget) =>
-      events.edit(actor, input.params.id, input.body, trace, budget),
+      (refundDates ?? events).edit(
+        actor,
+        input.params.id,
+        input.body,
+        trace,
+        budget,
+      ),
     // eslint-disable-next-line no-unused-vars -- La lectura no usa la traza.
     'catalog.event.list': (input, actor, _trace, budget) =>
       events.list(actor, input.query, budget),

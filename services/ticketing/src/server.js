@@ -12,7 +12,9 @@ import { reservations } from './reservations.js';
 import { purchases } from './purchases.js';
 import { salesHistory } from './sales-history.js';
 import { expiration, startSalesMaintenance } from './expiration.js';
-import { ticketingOutbox } from './outbox.js';
+import { ticketingOutbox, ticketingRefundOutbox } from './outbox.js';
+import { refundOperations } from './refunds.js';
+import { ticketingRefundDates } from './refund-date.js';
 
 let connection, snapshots, stopOutbox;
 async function fail() {
@@ -34,9 +36,12 @@ try {
     ticketingSnapshotSource,
   );
   const purchasing = purchases(connection);
+  const refunds = refundOperations(connection);
   const app = createApp({
     config,
     snapshot: snapshots?.store,
+    refunds,
+    refundDates: ticketingRefundDates(connection),
     inventory: ticketingInventory(connection),
     reads: inventoryReads(connection),
     sales: {
@@ -50,14 +55,33 @@ try {
   if (snapshots) server.once('close', snapshots.stop);
   server.once('listening', () => {
     if (config.outbox) {
-      stopOutbox = ticketingOutbox(connection, config.outbox).start();
+      const stops = [
+        ticketingOutbox(connection, config.outbox).start(),
+        ticketingRefundOutbox(connection, config.outbox).start(),
+      ];
+      stopOutbox = () => Promise.all(stops.map((stop) => stop()));
       server.once('close', stopOutbox);
     }
     const stop = startSalesMaintenance({
       worker: expiration(connection),
       batch: config.expirationBatch,
       intervalMs: config.expirationIntervalMs,
-      prune: purchasing.prune,
+      prune: async (batch) => {
+        await purchasing.prune(batch);
+        await refunds.prune(batch);
+        const review = await refunds.auditLegacy(batch);
+        if (review.length)
+          process.stdout.write(
+            JSON.stringify({
+              service: 'ticketing',
+              task: 'refund-legacy-review',
+              checked: review.length,
+              inconsistent: review.filter(
+                ({ outcome }) => outcome === 'INCONSISTENT',
+              ).length,
+            }) + '\n',
+          );
+      },
       observe: (record) =>
         process.stdout.write(
           JSON.stringify({ service: 'ticketing', ...record }) + '\n',

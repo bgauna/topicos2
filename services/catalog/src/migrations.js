@@ -26,5 +26,9 @@ export function migrateCatalog(connection) {
         import.meta.url,
       ),
     ],
+    [
+      '005-refund-date.sql',
+      new URL('../business-migrations/005-refund-date.sql', import.meta.url),
+    ],
   ]);
 }

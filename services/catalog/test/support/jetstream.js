@@ -80,6 +80,7 @@ export async function startJetStream({ recommendations = false } = {}) {
       const config = await json('core-events.json');
       // A short broker window exercises the same path in an isolated test.
       await manager.streams.add({ ...config, duplicate_window: 500_000_000 });
+      await manager.streams.add(await json('refund-events.json'));
       await manager.consumers.add(
         config.name,
         await json('core-integration.json'),

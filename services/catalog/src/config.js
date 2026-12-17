@@ -1,5 +1,6 @@
 import { env } from 'node:process';
 import { z } from 'zod';
+import { refundDateRead } from '@ticketera/contracts/refunds';
 import { publisherSettings } from '@ticketera/messaging';
 import { internalOrigin } from '@ticketera/contracts/transport';
 import {
@@ -14,6 +15,7 @@ const port = z
   .pipe(z.int().min(1).max(65535));
 const required = z.string().min(1);
 export const catalogPermissions = [
+  refundDateRead.permission,
   'catalog:recommendations:snapshot',
   'catalog:event:create',
   'catalog:event:edit',

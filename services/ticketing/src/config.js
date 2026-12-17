@@ -1,5 +1,10 @@
 import { env } from 'node:process';
 import { z } from 'zod';
+import {
+  refundDateFence,
+  refundDateGate,
+  refundRoutes,
+} from '@ticketera/contracts/refunds';
 import { publisherSettings } from '@ticketera/messaging';
 import { internalOrigin } from '@ticketera/contracts/transport';
 import {
@@ -21,6 +26,9 @@ const integerSetting = (value, fallback, maximum) =>
     .pipe(z.int().min(1).max(maximum))
     .parse(value ?? fallback);
 export const ticketingPermissions = [
+  ...[refundDateFence, refundDateGate, ...refundRoutes].map(
+    ({ permission }) => permission,
+  ),
   'ticketing:recommendations:snapshot',
   'ticketing:inventory:write',
   'ticketing:inventory:read',

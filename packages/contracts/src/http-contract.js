@@ -62,6 +62,7 @@ export const errorDefinitions = Object.freeze({
     'business',
   ],
   SALE_DISABLED: [409, 'La venta no está habilitada.', 'business'],
+  REFUND_WINDOW_CLOSED: [409, 'El plazo de devolución ha vencido.', 'business'],
   RESERVATION_EXPIRED: [409, 'La reserva ya no está vigente.', 'business'],
   RESERVATION_ALREADY_PURCHASED: [
     409,

@@ -42,6 +42,7 @@ describe('6.1 migraciones y aislamiento propietario', () => {
       { name: '002-create-catalog.sql', applied: true },
       { name: '003-coordinate-publication.sql', applied: true },
       { name: '004-outbox-delivery.sql', applied: true },
+      { name: '005-refund-date.sql', applied: true },
     ]);
     expect(
       (await migrateCatalog(migration)).every(({ applied }) => !applied),
