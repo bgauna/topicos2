@@ -41,8 +41,8 @@ Todas las tareas requieren revisión humana integral previa de [proposal](propos
 ## 6. Estrés, regresión y cierre
 
 - [ ] 6.1 Ratificar infraestructura, datos, duración, tasas, capacidades y umbrales definitivos de D-III-07 antes de medir. CA-RNF-019-01, AMB-010, DEV-008.
-- [ ] 6.2 Preparar k6 y observación SSE aislada, fixture reproducible y cotejo propietario de compromisos, orden e integridad. Ejecutar humo y documentar cómo reproducir, sin confundirlo con medición definitiva. RNF-012, CA-RNF-012-01.
-- [ ] 6.3 Ejecutar los perfiles ratificados fuera de CI, incluir ambas modalidades y fallos, y conservar distribución de 429, tiempos, errores, p95/p99 y conciliación. CA-RNF-006-04, CA-RNF-012-01, CA-RNF-019-01.
+- [ ] 6.2 Preparar k6 y observación SSE aislada, fixture reproducible y cotejo propietario de compromisos, orden e integridad. Ejecutar humo y documentar cómo reproducir, sin confundirlo con medición definitiva. Preparar la fixture y la captura de coste REV-III-008 detalladas abajo. RNF-012, CA-RNF-012-01.
+- [ ] 6.3 Ejecutar los perfiles ratificados fuera de CI, incluir ambas modalidades y fallos, y conservar distribución de 429, tiempos, errores, p95/p99 y conciliación. Medir REV-III-008 con los presupuestos vigentes y conservar planes, buffers, tiempos y esperas. CA-RNF-006-04, CA-RNF-012-01, CA-RNF-019-01.
 - [ ] 6.4 Ejecutar regresión, contratos, configuración, build, entornos independientes, guardas Core y proyecciones y caché II. Registrar incidencias conocidas y nuevas sin suavizar aserciones. RNF-008/016/017, CA-RNF-008-01, CA-RNF-016-01, CA-RNF-017-01.
 - [ ] 6.5 Completar evidencias de OBS y los entregables académicos, verificar OpenSpec y preparar acta y revisión humana de cierre. Cualquier integración o archivado se rige por la autorización de ese momento. EA-001 a EA-006, RM-003.
 
@@ -72,3 +72,10 @@ El detalle normativo de los criterios mantiene la [fuente consolidada](../../../
 | REV-III-004 · OBS-011 | 5.1–5.3, 6.2–6.3. Observar posición en oferta, alta concurrente a un cambio, pérdida de aviso y reconexión con terminal. Medir cuotas y consultas en dos réplicas, recuperación de leases, memoria y cierre por sesión revocada o cliente lento. |
 | REV-III-005 | 3.3–3.4, 4.4, 6.1–6.3. Cotejar ocupación y throughput con el modelo por evento. Separar la meseta estable de expiración, reportar saturación y comparar selección, pago y tiempos de guardas. |
 | REV-III-006 | 6.1–6.5. Acreditar infraestructura, fixture y calibración antes de medir. Ejecutar perfiles y variantes, conservar tres repeticiones, censura y deuda, y cotejar cero violaciones con los registros propietarios. |
+
+## Seguimiento de devoluciones I-032
+
+- **REV-III-007 · OBS-012.** La admisión y la aprobación requieren un resultado persistido para un ticket heredado. La falta de resultado bloquea temporalmente y una inconsistencia impide devolver. Se conservan las guardas y las comprobaciones de inventario al admitir y aprobar. Ver [evidencia y límites](../../../docs/bitacora/I-032.md).
+- **REV-III-008 · 6.2–6.3.** Preparar una zona GENERAL con 3.000 tickets activos vendidos, capacidad remanente documentada y reservas elegibles. Restaurar la misma fixture para cada muestra. Separar dos perfiles: sin competencia y con devoluciones y reservas concurrentes en la misma zona. Conservar una zona de control sin competencia.
+- Capturar `EXPLAIN (ANALYZE, BUFFERS)` de las sentencias reales de guarda de zona y conteo de tickets activos e inconsistentes con los parámetros de la fixture. Ejecutar los planes bajo la guarda y en una transacción descartable. Conservar versión PostgreSQL, cardinalidad, filtros, escaneos, tiempos de planificación y ejecución, buffers leídos y encontrados y bloques temporales.
+- Medir por separado espera de adquisición de la guarda, ejecución del conteo y tiempo de tenencia de la guarda hasta confirmar o revertir. Correlacionar tiempos monotónicos con `wait_event_type`, `wait_event` y `pg_blocking_pids`. Informar muestras, p50/p95/p99, tiempos agotados y resultados por perfil. Verificar sold_count, tickets activos y efectos únicos al cierre de cada muestra. Mantener comprobación de consistencia y presupuestos vigentes.

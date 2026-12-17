@@ -1822,28 +1822,57 @@ it('III cerca la fecha en ambos propietarios y conserva el asiento revendido', a
   expect(count.total).toBe(1);
 }, 35_000);
 
-it('III concilia ordinales heredados y bloquea una línea inconsistente sin inventar unidades', async () => {
-  const event = await sellable([zone('A', 3), zone('B', 3)]);
+it('III exige conciliación durable y revalida cantidades, ordinales e inventario', async () => {
+  const event = await sellable([zone('A', 3), zone('B', 3), zone('C', 3)]);
   const zones = (await snapshot(event)).zones;
   const { tickets } = await buyForRefund(
     event,
     zones.map((section) => quoteLine(section)),
   );
-  const [valid, invalid] = tickets;
+  const [valid, invalid, wrongQuantity] = tickets;
   await read(
     'UPDATE app.ticket SET legacy_refund_review=true WHERE id=ANY($1::uuid[])',
     [tickets.map((ticket) => ticket.id)],
   );
   await read('UPDATE app.ticket SET unit_ordinal=2 WHERE id=$1', [invalid.id]);
+  await read(
+    'UPDATE app.purchase_line SET quantity=2,line_minor=unit_minor*2 WHERE id=$1',
+    [wrongQuantity.purchase_line_id],
+  );
+  const key = randomUUID();
+  const pending = await requestRefund(valid.id, key);
+  expect(pending.status).toBe(503);
+  expect(pending.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+  expect(
+    await read('SELECT key FROM app.refund_request_key WHERE key=$1', [key]),
+  ).toEqual([]);
   const reviews = await refundOperations(db).auditLegacy(100);
   expect(reviews).toEqual(
     expect.arrayContaining([
       { ticket_id: valid.id, outcome: 'MATCHED' },
       { ticket_id: invalid.id, outcome: 'INCONSISTENT' },
+      { ticket_id: wrongQuantity.id, outcome: 'INCONSISTENT' },
     ]),
   );
   await requestRefund(invalid.id).expect(409);
-  await requestRefund(valid.id).expect(201);
+  await requestRefund(wrongQuantity.id).expect(409);
+  const [validLine] = await read(
+    'SELECT r.zone_id FROM app.reservation_line r JOIN app.purchase_line l ON l.reservation_line_id=r.id WHERE l.id=$1',
+    [valid.purchase_line_id],
+  );
+  await read('UPDATE app.zone SET sold_count=2 WHERE id=$1', [
+    validLine.zone_id,
+  ]);
+  await requestRefund(valid.id, key).expect(409);
+  expect(
+    await read('SELECT sold_count FROM app.zone WHERE id=$1', [
+      validLine.zone_id,
+    ]),
+  ).toEqual([{ sold_count: 2 }]);
+  await read('UPDATE app.zone SET sold_count=1 WHERE id=$1', [
+    validLine.zone_id,
+  ]);
+  await requestRefund(valid.id, key).expect(201);
   expect(
     await read('SELECT id,state FROM app.ticket WHERE id=$1', [invalid.id]),
   ).toEqual([{ id: invalid.id, state: 'ACTIVE' }]);
@@ -1852,6 +1881,86 @@ it('III concilia ordinales heredados y bloquea una línea inconsistente sin inve
       invalid.id,
     ]),
   ).toEqual([]);
+}, 25_000);
+
+it('III revierte una conciliación interrumpida y serializa su reanudación con una solicitud', async () => {
+  const event = await sellable();
+  const [general] = (await snapshot(event)).zones;
+  const {
+    tickets: [ticket],
+  } = await buyForRefund(event, [quoteLine(general)]);
+  await read('UPDATE app.ticket SET legacy_refund_review=true WHERE id=$1', [
+    ticket.id,
+  ]);
+  const reconcileDb = open(openTicketingDatabase, stack.ticketingRuntime);
+  const reconciler = refundOperations(reconcileDb);
+  const receipt = () =>
+    read('SELECT outcome FROM app.refund_legacy_review WHERE ticket_id=$1', [
+      ticket.id,
+    ]);
+  const key = randomUUID();
+  await obscureCommit(
+    reconcileDb,
+    'WITH pending AS MATERIALIZED',
+    false,
+    '23514',
+    async () => {
+      await expect(reconciler.auditLegacy(100)).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+    },
+  );
+  expect(await receipt()).toEqual([]);
+  await requestRefund(ticket.id, key).expect(503);
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const reachedTicketLock = Promise.withResolvers();
+  const requestQuery = db.query.bind(db);
+  const requestProbe = vi
+    .spyOn(db, 'query')
+    .mockImplementation((statement, options) => {
+      if (
+        typeof statement === 'string' &&
+        statement.startsWith('INSERT INTO app.refund_request_key') &&
+        options?.bind?.[2] === ticket.id
+      )
+        reachedTicketLock.resolve();
+      return requestQuery(statement, options);
+    });
+  const query = reconcileDb.query.bind(reconcileDb);
+  const pause = vi
+    .spyOn(reconcileDb, 'query')
+    .mockImplementation(async (statement, options) => {
+      const result = await query(statement, options);
+      if (
+        typeof statement === 'string' &&
+        statement.startsWith('WITH pending AS MATERIALIZED')
+      ) {
+        entered.resolve();
+        await release.promise;
+      }
+      return result;
+    });
+  const resuming = reconciler.auditLegacy(100);
+  let concurrent;
+  try {
+    await Promise.race([entered.promise, resuming]);
+    expect(await receipt()).toEqual([]);
+    concurrent = requestRefund(ticket.id, key).then((reply) => reply);
+    const stage = await Promise.race([reachedTicketLock.promise, concurrent]);
+    expect(stage).toBeUndefined();
+    await waitForLock('INSERT INTO app.refund_request_key');
+  } finally {
+    release.resolve();
+    await resuming;
+    pause.mockRestore();
+    requestProbe.mockRestore();
+  }
+  const reply = await concurrent;
+  expect(reply.status).toBe(201);
+  expect(await receipt()).toEqual([{ outcome: 'MATCHED' }]);
+  const repeat = await requestRefund(ticket.id, key).expect(201);
+  expect(repeat.body.id).toBe(reply.body.id);
 }, 25_000);
 
 it('III revierte o recupera decisión incierta y publica el hecho sin alterar el stream de II', async () => {

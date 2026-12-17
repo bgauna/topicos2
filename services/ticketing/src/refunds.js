@@ -77,7 +77,8 @@ async function validHistory(query, ticket) {
       'SELECT outcome FROM app.refund_legacy_review WHERE ticket_id=$1',
       [ticket.id],
     );
-    if (review?.outcome === 'INCONSISTENT') throw conflict();
+    if (!review) throw unavailable();
+    if (review.outcome === 'INCONSISTENT') throw conflict();
   }
   const [row] = await query(
     'SELECT count(*)::integer AS count, max(unit_ordinal) AS last FROM app.ticket WHERE purchase_line_id=$1',
