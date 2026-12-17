@@ -51,7 +51,7 @@ async function loadRanking() {
     if (current(request)) reading.value = false;
   }
 }
-async function profile(replacement) {
+async function profile(replacement, refreshRanking = false) {
   if (saving.value) return;
   profileRequest?.abort();
   const request = new AbortController();
@@ -75,8 +75,8 @@ async function profile(replacement) {
       saved.value = result.categories.length
         ? 'Preferencias guardadas.'
         : 'Preferencias vaciadas.';
-      void loadRanking();
     }
+    if (replacement !== undefined || refreshRanking) void loadRanking();
   } catch (error) {
     if (current(request)) profileError.value = error;
   } finally {
@@ -161,7 +161,11 @@ onBeforeUnmount(() => {
       <button :disabled="!profileReady || saving" @click="profile([])">
         Vaciar preferencias
       </button>
-      <button v-if="profileError" :disabled="saving" @click="profile()">
+      <button
+        v-if="profileError"
+        :disabled="saving"
+        @click="profile(undefined, true)"
+      >
         Volver a consultar preferencias
       </button>
     </div>

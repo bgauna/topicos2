@@ -179,6 +179,9 @@ it('5.1 personaliza mediante APIs reales y mantiene la identidad al navegar y de
       ),
     'El rechazo del propietario no se mostró.',
   );
+  await click('Volver a consultar preferencias');
+  await browser.text('Quitar música');
+  await firstCard('Música del Río');
   await click('Vaciar preferencias');
   await browser.text('Preferencias vaciadas.');
   await browser.text('Selección inicial');
