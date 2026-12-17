@@ -45,12 +45,12 @@ Depende de los bloques 3 y 4.
 
 | Requisito y criterios | Tareas | Evidencia prevista |
 | --- | --- | --- |
-| RF-018, CA-RF-018-01 y CA-RF-018-02 | 3.1, 3.2 | [I-023](../../../docs/bitacora/I-023.md#ranking-v1-y-frontera-http). Casos calculados, arranque en frío, tiempos y perfiles. |
-| RF-028, CA-RF-028-01 y CA-RF-028-02 | 1.3, 3.2, 5.1 | [Chromium y API real](../../../docs/bitacora/I-026.md#experiencia-web). |
-| RNF-010, CA-RNF-010-01, CA-RNF-010-02, CA-RNF-010-03 y CA-RNF-010-04 | 4.1–4.3, 5.2 | [Redis real y comparación](../../../docs/bitacora/I-026.md#capacidad-y-regresión). |
-| RNF-018, CA-RNF-018-01 y CA-RNF-018-02 | 4.4, 5.2 | [Reservas y confirmaciones contra PostgreSQL](../../../docs/preparation/recommendations-closure.md#evidencia-de-aceptación). |
-| RNF-020, CA-RNF-020-01 | 1.3, 2.1–2.3, 3.1–3.2 | [I-023](../../../docs/bitacora/I-023.md#ranking-v1-y-frontera-http). Preferencias y compras proyectadas, reconstrucción y respuesta acorde a la política. |
-| OBS-007 y OBS-008 | 2.1–2.4, 4.1–4.4, 5.3 | [Cierre técnico](../../../docs/preparation/recommendations-closure.md) con recuperación, fallos e invalidaciones concurrentes. |
+| RF-018, CA-RF-018-01 y CA-RF-018-02 | 3.1, 3.2 | [I-023](../../../../docs/bitacora/I-023.md#ranking-v1-y-frontera-http). Casos calculados, arranque en frío, tiempos y perfiles. |
+| RF-028, CA-RF-028-01 y CA-RF-028-02 | 1.3, 3.2, 5.1 | [Chromium y API real](../../../../docs/bitacora/I-026.md#experiencia-web). |
+| RNF-010, CA-RNF-010-01, CA-RNF-010-02, CA-RNF-010-03 y CA-RNF-010-04 | 4.1–4.3, 5.2 | [Redis real y comparación](../../../../docs/bitacora/I-026.md#capacidad-y-regresión). |
+| RNF-018, CA-RNF-018-01 y CA-RNF-018-02 | 4.4, 5.2 | [Reservas y confirmaciones contra PostgreSQL](../../../../docs/preparation/recommendations-closure.md#evidencia-de-aceptación). |
+| RNF-020, CA-RNF-020-01 | 1.3, 2.1–2.3, 3.1–3.2 | [I-023](../../../../docs/bitacora/I-023.md#ranking-v1-y-frontera-http). Preferencias y compras proyectadas, reconstrucción y respuesta acorde a la política. |
+| OBS-007 y OBS-008 | 2.1–2.4, 4.1–4.4, 5.3 | [Cierre técnico](../../../../docs/preparation/recommendations-closure.md) con recuperación, fallos e invalidaciones concurrentes. |
 
 ## Matriz de revisión I-019
 

@@ -711,6 +711,8 @@ Decisiones comunicadas por Briant + Fernando en P-001. Sus vínculos indican dó
 | AMB-014 | Alcance operativo del Administrador | Resolución del equipo | DECISIÓN APROBADA | — | I–III | CA-RF-026-01, CA-RF-026-02, CA-RF-026-03, CA-RF-027-03, CA-RF-029-02 |
 | AMB-015 | Alcance de los mockups | Resolución del equipo | DECISIÓN APROBADA | — | I–III | CA-EA-003-01, CA-RF-027-01, CA-RF-027-02, CA-RF-027-03, CA-RF-027-04, CA-RF-028-01, CA-RF-028-02, CA-RF-029-01, CA-RF-029-02, CA-RF-029-03, CA-RNF-023-01 |
 
+Para la Etapa II, la [matriz de evidencia y sus once criterios](preparation/recommendations-closure.md#evidencia-de-aceptación) vincula RF-018, RF-028, RNF-010, RNF-018 y RNF-020 con pruebas y controles observados. El [archivo de tareas](../openspec/changes/archive/2026-12-17-recommendations-cache/tasks.md#matriz-de-aceptación) conserva sus vínculos de implementación y el [acta](preparation/acta-recommendations.md) reúne el cotejo académico.
+
 ## 12. Distribución por etapas
 
 | ID | Restricción metodológica | Aplicación |

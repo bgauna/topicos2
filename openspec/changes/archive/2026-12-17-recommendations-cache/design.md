@@ -2,7 +2,7 @@
 
 ## Context
 
-La etiqueta `v1.0.0` fija la referencia del Core. Catalog conserva el catálogo y su revisión comercial, Ticketing conserva compras e inventario, e Identity conserva identidad y privilegios. JetStream expone los hechos comerciales existentes. [Propiedad de datos](../../../docs/architecture/data-ownership.md), [comunicación](../../../docs/architecture/communication.md), [ADR aceptados](../../../docs/architecture/adr/README.md).
+La etiqueta `v1.0.0` fija la referencia del Core. Catalog conserva el catálogo y su revisión comercial, Ticketing conserva compras e inventario, e Identity conserva identidad y privilegios. JetStream expone los hechos comerciales existentes. [Propiedad de datos](../../../../docs/architecture/data-ownership.md), [comunicación](../../../../docs/architecture/communication.md), [ADR aceptados](../../../../docs/architecture/adr/README.md).
 
 ## Goals / Non-Goals
 
@@ -138,6 +138,6 @@ Publicar latencia por clase y origen y comprobar que los contadores se correspon
 | Resurrección de valores o caída de Redis | OBS-008, pruebas Redis real con intercalado controlado, invalidaciones fuera de orden, reinicio, TTL y concurrencia por debajo y por encima de todas las cuotas. |
 | Fan-out por popularidad y guarda PostgreSQL | La época global invalida muchos rankings. Medir hit rate y coste de la guarda. Coalescer las recomposiciones locales, observar límites antes de subir cuotas. |
 | Acceso a historial ajeno y saturación de propietarios | Exportación service-to-service con alcance y auditoría. Revisar contrato, snapshot, campos, límites y limpieza de temporales, con pruebas de aislamiento y recursos. |
-| Intermitencias del Core | Mantener como antecedentes el 504 histórico de compra GENERAL y la intermitencia observada de Chromium. Registrar cualquier recurrencia y su clasificación sin modificar el Core por este diseño. [I-017](../../../docs/bitacora/I-017.md). |
+| Intermitencias del Core | Mantener como antecedentes el 504 histórico de compra GENERAL y la intermitencia observada de Chromium. Registrar cualquier recurrencia y su clasificación sin modificar el Core por este diseño. [I-017](../../../../docs/bitacora/I-017.md). |
 
 **Para revisión humana.** Ratificar la política de ranking y caché como parámetros de la primera versión. Revisar de forma expresa los nuevos contratos internos de snapshot y control de salud por el alcance de lectura histórica y la exposición de identificadores. Las garantías de compra y propiedad permanecen en el Core.

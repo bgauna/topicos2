@@ -1,6 +1,6 @@
 # Cierre técnico y demostración de la Etapa II
 
-El incremento incorpora preferencias privadas, ranking determinista y caché distribuida para los Clientes del Core. [Requisitos consolidados](../requirements.md) · [Diseño aprobado](../../openspec/changes/recommendations-cache/design.md) · [Trazabilidad de ejecución](../bitacora/I-026.md).
+El incremento incorpora preferencias privadas, ranking determinista y caché distribuida para los Clientes del Core. [Requisitos consolidados](../requirements.md) · [Diseño aprobado](../../openspec/changes/archive/2026-12-17-recommendations-cache/design.md) · [Trazabilidad de ejecución](../bitacora/I-026.md).
 
 ## Arquitectura y contratos
 
@@ -43,7 +43,7 @@ La política 50/30/10/10 da prioridad a la elección explícita. Cuando falta un
 | Redis, popularidad               | 300 s iniciales. Generación, época, política y cobertura de minutos.                                               | Las compras, el estado de proyección y un cambio de generación invalidan. Cada consulta usa los tramos de su ventana vigente.                                                     |
 | PostgreSQL, preferencias y venta | Preferencias privadas con revisión durable. Inventario, reserva y venta en el propietario bajo sus guardas.        | Se confirma la mutación junto con su invalidación u outbox aplicable. La disponibilidad del detalle vuelve a los contratos transaccionales del Core.                              |
 
-La caída de Redis activa bypass con los mismos límites de 40 admisiones por ventana móvil de un segundo, ocho permisos, guarda más una consulta consolidada y 300 ms de SQL de negocio. La carga de control se mide aparte. Una reconexión rota el espacio Redis y aplica las invalidaciones pendientes antes de habilitar lecturas de caché. El propietario verifica continuidad del registro antes de rehabilitar admisiones tras reinicio del primario. Ante una brecha recuperable, Recommendations contrasta manifiestos y diario, activa la nueva generación en una transacción y conserva la anterior para lectores activos según la retención aprobada. Ver [procedimiento operativo de Recommendations](../../services/recommendations/README.md) y [D-II-03 a D-II-05](../../openspec/changes/recommendations-cache/design.md).
+La caída de Redis activa bypass con los mismos límites de 40 admisiones por ventana móvil de un segundo, ocho permisos, guarda más una consulta consolidada y 300 ms de SQL de negocio. La carga de control se mide aparte. Una reconexión rota el espacio Redis y aplica las invalidaciones pendientes antes de habilitar lecturas de caché. El propietario verifica continuidad del registro antes de rehabilitar admisiones tras reinicio del primario. Ante una brecha recuperable, Recommendations contrasta manifiestos y diario, activa la nueva generación en una transacción y conserva la anterior para lectores activos según la retención aprobada. Ver [procedimiento operativo de Recommendations](../../services/recommendations/README.md) y [D-II-03 a D-II-05](../../openspec/changes/archive/2026-12-17-recommendations-cache/design.md).
 
 ## Instalación, verificación y demostración
 
@@ -73,6 +73,8 @@ Guion académico de demostración contra APIs reales.
 
 Las capturas `01-inicio-en-frio.png`, `02-rank-teatro.png`, `03-rank-musica.png`, `04-indisponibilidad.png` y `05-lista-vacia.png`, junto con `capacity.json` y `cache-comparison.json`, se generan en `reports/recommendations/`. La CI conserva esos archivos en el artefacto `core-verificacion` y los reportes JSON de las suites en `reports/`. Son vistas funcionales sobre APIs del proyecto y datos de prueba.
 
+La [evidencia preservada en el repositorio](../evidence/recommendations/README.md) registra el SHA, el ZIP de origen y los hashes de los siete archivos seleccionados. El [acta de cierre académico](acta-recommendations.md) vincula ese material, el change archivado y la CI posterior al merge.
+
 ## Evidencia de aceptación
 
 | Criterio      | Evidencia y alcance                                                                                                                                                                                 |
@@ -84,14 +86,14 @@ Las capturas `01-inicio-en-frio.png`, `02-rank-teatro.png`, `03-rank-musica.png`
 | CA-RNF-010-01 | [I-024](../bitacora/I-024.md) verifica Cache-Aside, TTL e invalidación de hechos. [I-025](../bitacora/I-025.md) verifica barreras al reconectar.                                                    |
 | CA-RNF-010-02 | I-024 e I-025 verifican claves privadas y repoblación; Chromium verifica cambio de identidad con una respuesta anterior retenida.                                                                   |
 | CA-RNF-010-03 | I-024 e I-025 verifican bypass, concurrencia, cuotas y reinicio. I-026 concilia el coste SQL de escenarios equivalentes.                                                                            |
-| CA-RNF-010-04 | Matriz anterior y [D-II-04](../../openspec/changes/recommendations-cache/design.md#d-ii-04--cache-aside-frescura-y-degradación-obs-008) especifican ubicación, TTL, alcance, fuente y recuperación. |
+| CA-RNF-010-04 | Matriz anterior y [D-II-04](../../openspec/changes/archive/2026-12-17-recommendations-cache/design.md#d-ii-04--cache-aside-frescura-y-degradación-obs-008) especifican ubicación, TTL, alcance, fuente y recuperación. |
 | CA-RNF-018-01 | I-024 verifica asiento vendido con Redis obsoleto, rechazo de reserva y un solo ticket activo en PostgreSQL.                                                                                        |
 | CA-RNF-018-02 | I-024 verifica reserva vencida con Redis obsoleto, rechazo de confirmación y ausencia de nuevos compromisos y tickets.                                                                              |
 | CA-RNF-020-01 | [I-021](../bitacora/I-021.md), [I-022](../bitacora/I-022.md) e I-023 verifican preferencias, compras, reconstrucción, reentrega y efecto del historial en la clasificación.                         |
 
 | Revisión   | Resolución y referencia                                                                                                                                                                        |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| REV-II-001 | Evaluación y claves por minuto, ventanas exactas y vencimiento con cota del reloj. [Diseño](../../openspec/changes/recommendations-cache/design.md#rev-ii-001--reloj-ventanas-y-vencimientos). |
+| REV-II-001 | Evaluación y claves por minuto, ventanas exactas y vencimiento con cota del reloj. [Diseño](../../openspec/changes/archive/2026-12-17-recommendations-cache/design.md#rev-ii-001--reloj-ventanas-y-vencimientos). |
 | REV-II-002 | Métricas separadas para Redis, recomposición, admisión, guardas y SQL efectivo. I-024 e I-026.                                                                                                 |
 | REV-II-003 | Recibos durables y exclusión por sesión física compartida entre instancias. I-024 e I-025.                                                                                                     |
 | REV-II-004 | Exportación acotada con conexión y rol propios, duraciones y topes de bytes/filas. I-021 e I-026.                                                                                              |

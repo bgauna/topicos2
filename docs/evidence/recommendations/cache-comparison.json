@@ -1,0 +1,45 @@
+{
+  "redis_warm": {
+    "requests": 8,
+    "p50_ms": 1.69137099999989,
+    "p95_ms": 1.9392960000004678,
+    "control_ms_total": 8.611784000002444,
+    "counts": {
+      "projection_admissions_total/requested": 8,
+      "projection_sql_statements_total/control/success": 32,
+      "projection_admissions_total/granted": 8,
+      "projection_in_flight/acquire": 8,
+      "projection_guard_reads_total/sent": 8,
+      "projection_sql_statements_total/guard/success": 8,
+      "redis_lookups_total/ranking/hit": 8,
+      "projection_in_flight/release": 8
+    },
+    "sql": {
+      "data": 0,
+      "guard": 8,
+      "control": 32
+    }
+  },
+  "redis_disabled": {
+    "requests": 8,
+    "p50_ms": 2.834643999999571,
+    "p95_ms": 2.938336999999592,
+    "control_ms_total": 11.063925999997082,
+    "counts": {
+      "projection_admissions_total/requested": 8,
+      "projection_sql_statements_total/control/success": 48,
+      "projection_admissions_total/granted": 8,
+      "projection_in_flight/acquire": 8,
+      "projection_guard_reads_total/sent": 8,
+      "projection_sql_statements_total/guard/success": 8,
+      "projection_sql_statements_total/data/success": 8,
+      "rank_recompositions_total/cache_unavailable_or_miss/success": 8,
+      "projection_in_flight/release": 8
+    },
+    "sql": {
+      "data": 8,
+      "guard": 8,
+      "control": 48
+    }
+  }
+}

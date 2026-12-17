@@ -1,10 +1,10 @@
 # Propuesta — Etapa II: Recomendaciones y caché
 
-**Base estable de Etapa I** `v1.0.0` en `79b4510bb9a067f940ddaf78451b2dea03515ff4`. [Archivo y 56 tareas completadas](../archive/2026-12-07-core-ticketing/).
+**Base estable de Etapa I** `v1.0.0` en `79b4510bb9a067f940ddaf78451b2dea03515ff4`. [Archivo y 56 tareas completadas](../2026-12-07-core-ticketing/).
 
 ## Why
 
-La consigna de Tópicos II exige que el siguiente incremento use historial de compras y preferencias para recomendar eventos y justifique qué información se cachea, dónde, con qué vigencia y cómo se invalida. El Core ya ofrece catálogo, identidad, compras y hechos durables que permiten incorporar estas lecturas sin agregar una dependencia transaccional a la venta. [Consigna](../../../docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](../../../docs/requirements.md).
+La consigna de Tópicos II exige que el siguiente incremento use historial de compras y preferencias para recomendar eventos y justifique qué información se cachea, dónde, con qué vigencia y cómo se invalida. El Core ya ofrece catálogo, identidad, compras y hechos durables que permiten incorporar estas lecturas sin agregar una dependencia transaccional a la venta. [Consigna](../../../../docs/sources/trabajo-final-topicos-ii-2026.pdf) y [requisitos consolidados](../../../../docs/requirements.md).
 
 ## What Changes
 
@@ -28,7 +28,7 @@ La venta conserva sus guardas y su consistencia en PostgreSQL. La disponibilidad
 
 ## Impact
 
-Recommendations, Gateway y Web incorporarán sus contratos y componentes de II. Catalog y Ticketing continuarán siendo las fuentes autorizadas para sus datos. Cualquier nueva frontera de reconstrucción debe especificarse y revisarse durante el diseño. Identity conserva la comprobación de identidad y privilegios. El entorno de verificación incorporará PostgreSQL, JetStream y Redis reales, pruebas de seguridad y contratos API, preservando las garantías de la Etapa I. [ADR aceptados](../../../docs/architecture/adr/README.md), [especificaciones principales](../../specs/) y [controles OBS de II](../../../docs/architecture/review-controls.md#etapa-ii).
+Recommendations, Gateway y Web incorporarán sus contratos y componentes de II. Catalog y Ticketing continuarán siendo las fuentes autorizadas para sus datos. Cualquier nueva frontera de reconstrucción debe especificarse y revisarse durante el diseño. Identity conserva la comprobación de identidad y privilegios. El entorno de verificación incorporará PostgreSQL, JetStream y Redis reales, pruebas de seguridad y contratos API, preservando las garantías de la Etapa I. [ADR aceptados](../../../../docs/architecture/adr/README.md), [especificaciones principales](../../../specs/) y [controles OBS de II](../../../../docs/architecture/review-controls.md#etapa-ii).
 
 ## Criterios de aceptación previstos
 

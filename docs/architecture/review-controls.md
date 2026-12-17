@@ -121,7 +121,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **Evidencia esperada.** Recorrido desde una base vacía con compras previas y mensajes fuera de la retención. Interrumpir, reconstruir y reconciliar sin duplicados. Referencias: CA-RNF-007-01, CA-RNF-007-02 y CA-RNF-022-02.
 - **Estado del diseño.** Concretado en D-II-03 y REV-II-004 a REV-II-006.
 - **Implementación.** [Bloque 2 de Recommendations](../bitacora/I-021.md#ejecución-del-bloque-2), mediante snapshots propietarios, diario y corte transaccional.
-- **Evidencia operativa.** [Verificaciones y registro de I-021](../bitacora/I-021.md#verificaciones-y-registro).
+- **Evidencia operativa.** Acreditado para Etapa II con reconstrucción desde vacío, reentrega, traspaso y conciliación. La prueba de capacidad cotejó 50.000 filas y 500 páginas por propietario, manifiestos, digest, rechazo de exceso y lecturas simultáneas. [Verificaciones I-021](../bitacora/I-021.md#verificaciones-y-registro) · [Capacidad preservada](../evidence/recommendations/capacity.json) · [Acta de Etapa II](../preparation/acta-recommendations.md).
 
 ### OBS-008
 
@@ -135,7 +135,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **Evidencia esperada.** Pruebas con actualización entre lectura y repoblación, invalidaciones reordenadas, Redis caído y compra con caché desactualizada. Comprobar los límites acordados. Referencias: CA-RNF-010-01, CA-RNF-010-03, CA-RNF-018-01 y CA-RNF-018-02.
 - **Estado del diseño.** Especificado en D-II-04, REV-II-001 a REV-II-003.
 - **Implementación.** Caché, barrera de invalidación y admisión de Bloque 4. La rotación de espacios entre réplicas se coordina en Redis y cada repoblación queda vinculada al espacio de origen.
-- **Evidencia operativa.** [Pruebas de I-024](../bitacora/I-024.md#decisiones-y-verificación-del-bloque-4) y [reconexión concurrente y recuperación en I-025](../bitacora/I-025.md#revisión-del-bloque-4).
+- **Evidencia operativa.** Acreditado para Etapa II con invalidación concurrente, reconexión, bypass acotado y rechazo transaccional con caché de inventario obsoleta. La muestra de efectividad conservó las guardas PostgreSQL ante aciertos Redis. [Pruebas I-024](../bitacora/I-024.md#decisiones-y-verificación-del-bloque-4) · [Recuperación I-025](../bitacora/I-025.md#revisión-del-bloque-4) · [Medición preservada](../evidence/recommendations/cache-comparison.json).
 
 ## Etapa III
 
