@@ -178,6 +178,7 @@ export function coreProject(
             ![
               'catalog:command:authorize',
               'catalog:inventory:authority',
+              'catalog:refund-date:read',
             ].includes(p),
         ),
       ),
@@ -185,6 +186,7 @@ export function coreProject(
         'catalog:command:authorize',
         'catalog:inventory:authority',
         'catalog:sale:read',
+        'catalog:refund-date:read',
       ]),
     ]),
     TICKETING_INTERNAL_CLIENTS: json([
@@ -197,6 +199,8 @@ export function coreProject(
               'ticketing:command:write',
               'ticketing:command:read',
               'ticketing:sale:read',
+              'ticketing:refund-date:gate',
+              'ticketing:refund-date:fence',
             ].includes(p),
         ),
       ),
@@ -204,6 +208,8 @@ export function coreProject(
         'ticketing:command:write',
         'ticketing:command:read',
         'ticketing:sale:read',
+        'ticketing:refund-date:gate',
+        'ticketing:refund-date:fence',
       ]),
     ]),
     IDENTITY_SEED_EMAIL: admin.email,

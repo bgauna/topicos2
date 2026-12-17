@@ -28,13 +28,31 @@ import { salesHistory } from '../src/sales-history.js';
 import { expiration } from '../src/expiration.js';
 import { interruptCommit } from './commit-link.js';
 import { ticketingOutbox } from '../src/outbox.js';
+import { ticketingRefundOutbox } from '../src/outbox.js';
+import { refundOperations } from '../src/refunds.js';
+import { ticketingRefundDates } from '../src/refund-date.js';
+import { catalogRefundDates } from '../../catalog/src/refund-date.js';
+import {
+  refundConfirmed,
+  refundDateFence,
+  refundDateGate,
+  refundDateRead,
+  refundHistory,
+  refundRequest,
+  refundRoutes,
+} from '@ticketera/contracts/refunds';
 import { jetstream } from '@ticketera/messaging/jetstream';
+import { jetstreamManager } from '@ticketera/messaging/jetstream';
+import { natsPublisher } from '@ticketera/messaging';
 import { startRedis } from '../../recommendations/test/support/redis.js';
 import { startJetStream } from '../../catalog/test/support/jetstream.js';
 import { provisionRecommendations } from '../../recommendations/src/provision.js';
 import { openRecommendationsDatabase } from '../../recommendations/src/database.js';
 import { migrateRecommendations } from '../../recommendations/src/migrations.js';
 import { projectionStore } from '../../recommendations/src/projection-store.js';
+import { rankCandidates } from '../../recommendations/src/ranking.js';
+import { ticketingSnapshotSource } from '../src/snapshot-source.js';
+import { catalogSnapshotSource } from '../../catalog/src/snapshot-source.js';
 import {
   consumeProjectionMessage,
   parseProjectionEvent,
@@ -106,6 +124,9 @@ const bootstrap = { email: 'g07-admin@example.invalid', password };
 const clone = (data) => JSON.parse(JSON.stringify(data));
 const handles = new Set(),
   databases = [];
+const recommendationPasswords = Array.from({ length: 3 }, () =>
+  randomBytes(32).toString('hex'),
+);
 const records = [],
   beforeSend = new Map();
 const destination = { write: (line) => records.push(JSON.parse(line)) };
@@ -199,13 +220,20 @@ const read = async (statement, bind = [], transaction) =>
   )[0];
 const send = (id, data, token = owner.jwt, via = gateway) =>
   auth(via.api.put(path(id)), token).send(data);
-const ticketAt = (config = ticketConfig, drop = false, connection = db) =>
+const ticketAt = (
+  config = ticketConfig,
+  drop = false,
+  connection = db,
+  effectiveTime,
+) =>
   listen(
     ticketingApp({
       config,
       inventory: ticketingInventory(connection),
       commands: saleCommands(connection),
       reads: inventoryReads(connection),
+      refunds: refundOperations(connection, { effectiveTime }),
+      refundDates: ticketingRefundDates(connection),
       sales: {
         reservations: reservations(connection, config),
         purchases: purchases(connection),
@@ -329,6 +357,7 @@ beforeAll(async () => {
         ...args,
       ),
   );
+  const events = catalogEvents(catalogRuntime);
   catalog = await listen(
     catalogApp({
       config: {
@@ -357,11 +386,17 @@ beforeAll(async () => {
               'catalog:inventory:authority',
               'catalog:command:authorize',
               catalogSale.permission,
+              refundDateRead.permission,
             ],
           },
         ],
       },
-      events: catalogEvents(catalogRuntime),
+      events,
+      refundDates: catalogRefundDates(catalogRuntime, events, (...args) =>
+        createInternalClient({ origin: ticketing.origin, credential: ct })(
+          ...args,
+        ),
+      ),
       publication,
       destination,
     }),
@@ -376,6 +411,7 @@ beforeAll(async () => {
         permissions: [
           inventoryOperation.permission,
           ...customerSales.map(({ permission }) => permission),
+          ...refundRoutes.map(({ permission }) => permission),
           'ticketing:inventory:read',
           'ticketing:inventory:public',
           'ticketing:admin:sales',
@@ -388,6 +424,8 @@ beforeAll(async () => {
           'ticketing:command:write',
           'ticketing:command:read',
           'ticketing:sale:read',
+          refundDateFence.permission,
+          refundDateGate.permission,
         ],
       },
       { ...denied, permissions: [] },
@@ -1539,6 +1577,658 @@ const pay = (simulationCase = 'APPROVAL_PATH') => ({
   simulationCase,
 });
 
+const refundPath = (ticket) => '/api/v1/tickets/' + ticket + '/refunds';
+const requestRefund = (
+  ticket,
+  key = randomUUID(),
+  token = client.jwt,
+  via = gateway,
+) => auth(via.api.post(refundPath(ticket)), token).set('Idempotency-Key', key);
+const decideRefund = (id, decision = 'APPROVE', token = admin, via = gateway) =>
+  auth(via.api.post('/api/v1/admin/refunds/' + id + '/decision'), token).send({
+    decision,
+    reason: decision === 'APPROVE' ? 'ELIGIBLE' : 'NOT_ELIGIBLE',
+  });
+
+async function buyForRefund(event, lines) {
+  const held = (await reserveAt(event, lines).expect(201)).body;
+  const purchase = (await confirmAt(held.id, randomUUID(), pay()).expect(201))
+    .body;
+  const tickets = await read(
+    'SELECT t.* FROM app.ticket t JOIN app.purchase_line p ON p.id=t.purchase_line_id WHERE p.purchase_id=$1 ORDER BY t.unit_ordinal,t.id',
+    [purchase.id],
+  );
+  return { purchase, tickets };
+}
+
+it('III devuelve una unidad GENERAL propia con plazo inclusivo, retención y autorización', async () => {
+  const event = await sellable([zone('A', 4)]);
+  const [general] = (await snapshot(event)).zones;
+  const { purchase, tickets } = await buyForRefund(event, [
+    quoteLine(general, 2),
+  ]);
+  const [first, second] = tickets;
+  const stranger = await register('refund-stranger', false);
+  const at = new Date(new Date(eventInput.starts_at).getTime() - 86_400_000);
+  let instant = at;
+  const via = await gatewayAt(
+    await ticketAt(ticketConfig, false, db, async () => instant),
+  );
+  const key = randomUUID();
+  await requestRefund(first.id, key, stranger.jwt, via).expect(404);
+  await requestRefund(first.id, key, owner.jwt, via).expect(403);
+  const alternate = randomUUID();
+  const replies = await Promise.all([
+    requestRefund(first.id, key, client.jwt, via),
+    requestRefund(first.id, alternate, client.jwt, via),
+  ]);
+  for (const [index, attempt] of replies.entries()) {
+    if (attempt.status === 503) {
+      expect(attempt.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+      replies[index] = await requestRefund(
+        first.id,
+        index === 0 ? key : alternate,
+        client.jwt,
+        via,
+      ).expect(201);
+    }
+    expect(replies[index].status).toBe(201);
+  }
+  const [reply, concurrent] = replies;
+  expect(concurrent.body.id).toBe(reply.body.id);
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: '/api/v1/tickets/{id}/refunds',
+      method: 'POST',
+      security: [{ UserJwt: [] }],
+      status: 201,
+      schema: refundRequest.output,
+    },
+    reply,
+  );
+  instant = new Date(at.getTime() + 1);
+  expect(
+    (await requestRefund(second.id, randomUUID(), client.jwt, via).expect(409))
+      .body.code,
+  ).toBe('REFUND_WINDOW_CLOSED');
+  expect(
+    (await requestRefund(second.id, key, client.jwt, via).expect(409)).body
+      .code,
+  ).toBe('IDEMPOTENCY_CONFLICT');
+  await decideRefund(reply.body.id, 'REJECT', owner.jwt, via).expect(403);
+  await decideRefund(reply.body.id, 'REJECT', admin, via).expect(200);
+  instant = at;
+  const retry = (
+    await requestRefund(first.id, randomUUID(), client.jwt, via).expect(201)
+  ).body;
+  expect(retry.id).not.toBe(reply.body.id);
+  const history = await auth(
+    via.api.get(refundPath(first.id)),
+    client.jwt,
+  ).expect(200);
+  expect(
+    refundHistory.output
+      .parse(history.body)
+      .items.map((r) => r.state)
+      .sort(),
+  ).toEqual(['PENDING', 'REJECTED']);
+  await send(event, {
+    expected_revision: '1',
+    zones: [{ zone_code: 'A', price: '2.00' }],
+  }).expect(200);
+  const results = await Promise.all([
+    decideRefund(retry.id, 'APPROVE', admin, via),
+    decideRefund(retry.id, 'APPROVE', admin, via),
+  ]);
+  expect(results.map((r) => r.status)).toEqual([200, 200]);
+  expect(results[0].body.reimbursement).toEqual({
+    amount: '1.00',
+    currency: 'ARS',
+    scale: 2,
+  });
+  expect(results[0].body).toEqual(results[1].body);
+  expect((await snapshot(event)).zones[0].sold_count).toBe(1);
+  expect(
+    await read(
+      'SELECT id,state FROM app.ticket WHERE id=ANY($1::uuid[]) ORDER BY state',
+      [tickets.map(({ id }) => id)],
+    ),
+  ).toEqual([
+    { id: second.id, state: 'ACTIVE' },
+    { id: first.id, state: 'INVALIDATED' },
+  ]);
+  expect(
+    (
+      await auth(
+        via.api.get('/api/v1/me/purchases/' + purchase.id),
+        client.jwt,
+      ).expect(200)
+    ).body,
+  ).toEqual(purchase);
+  await auth(
+    via.api.get('/api/v1/admin/refunds?status=APPROVED'),
+    admin,
+  ).expect(200);
+}, 30_000);
+
+it('III cerca la fecha en ambos propietarios y conserva el asiento revendido', async () => {
+  const event = await configured([numbered('A')]);
+  const editDate = (starts_at) =>
+    auth(gateway.api.patch('/api/v1/owner/events/' + event), owner.jwt).send({
+      expected_revision: '1',
+      starts_at,
+    });
+  await obscureCommit(
+    catalogRuntime,
+    'UPDATE app.event SET title',
+    false,
+    '23514',
+    () => editDate('2027-03-01T15:00:00-03:00').expect(409),
+  );
+  const [aborted] = await read(
+    'SELECT state FROM app.refund_date_receipt WHERE event_id=$1',
+    [event],
+  );
+  expect(aborted.state).toBe('ABORTED');
+  const edit = await auth(
+    gateway.api.patch('/api/v1/owner/events/' + event),
+    owner.jwt,
+  )
+    .send({ expected_revision: '1', starts_at: '2027-02-01T15:00:00-03:00' })
+    .expect(200);
+  expect(edit.body.revision).toBe('2');
+  const [date] = await read(
+    'SELECT refund_starts_at,refund_date_revision,refund_date_operation FROM app.event_sale WHERE event_id=$1',
+    [event],
+  );
+  expect(date.refund_starts_at.toISOString()).toBe(edit.body.starts_at);
+  expect(date.refund_date_revision).toBe('2');
+  expect(date.refund_date_operation).toBeNull();
+  await publish(event, randomUUID(), owner.jwt, edit.body.revision).expect(202);
+  await drain();
+  const inventory = await snapshot(event);
+  const [section] = inventory.zones;
+  const [seat] = inventory.seats;
+  const {
+    tickets: [original],
+  } = await buyForRefund(event, [quoteLine(section, 1, seat)]);
+  const fence = {
+    operation_id: randomUUID(),
+    owner_id: owner.id,
+    generation: inventory.gate[0].generation,
+    old_revision: '3',
+    new_revision: '4',
+    old_starts_at: edit.body.starts_at,
+    starts_at: '2027-02-02T18:00:00.000Z',
+  };
+  const fenceUrl = routePath(refundDateFence, { id: event });
+  await internal(ticketing.api.put(fenceUrl), gt)
+    .send({ ...fence, phase: 'FENCE' })
+    .expect(403);
+  await internal(ticketing.api.put(fenceUrl), ct)
+    .send({ ...fence, phase: 'FENCE' })
+    .expect(200);
+  await requestRefund(original.id).expect(503);
+  await internal(ticketing.api.put(fenceUrl), ct)
+    .send({ ...fence, phase: 'ABORT' })
+    .expect(200);
+  const replay = await internal(ticketing.api.put(fenceUrl), ct)
+    .send({ ...fence, phase: 'FENCE' })
+    .expect(200);
+  expect(replay.body.state).toBe('ABORTED');
+  const {
+    body: { id },
+  } = await requestRefund(original.id).expect(201);
+  const quote = quoteLine(section, 1, seat);
+  const [decision, racingReservation] = await Promise.all([
+    decideRefund(id),
+    reserveAt(event, [quote]),
+  ]);
+  expect(decision.status).toBe(200);
+  expect([201, 409]).toContain(racingReservation.status);
+  const held =
+    racingReservation.status === 201
+      ? racingReservation.body
+      : (await reserveAt(event, [quote]).expect(201)).body;
+  const confirmed = (await confirmAt(held.id, randomUUID(), pay()).expect(201))
+    .body;
+  const [resold] = await read(
+    'SELECT l.id AS purchase_line_id FROM app.purchase_line l WHERE l.purchase_id=$1',
+    [confirmed.id],
+  );
+  const close = randomUUID();
+  const [closing, repeated] = await Promise.all([
+    operate(event, close, 'TEMPORARY_CLOSE', '3'),
+    decideRefund(id),
+  ]);
+  expect(closing.status).toBe(202);
+  expect(repeated.body).toEqual(decision.body);
+  await drain();
+  expect((await snapshot(event)).gate[0].gate).toBe('CLOSED');
+  await decideRefund(id, 'REJECT').expect(409);
+  const [live] = await read(
+    'SELECT purchase_line_id,state FROM app.seat_occupancy WHERE seat_id=$1',
+    [seat.id],
+  );
+  expect(live).toEqual({
+    purchase_line_id: resold.purchase_line_id,
+    state: 'SOLD',
+  });
+  const [count] = await read(
+    'SELECT count(*)::integer AS total FROM app.refund_reimbursement WHERE refund_id=$1',
+    [id],
+  );
+  expect(count.total).toBe(1);
+}, 35_000);
+
+it('III exige conciliación durable y revalida cantidades, ordinales e inventario', async () => {
+  const event = await sellable([zone('A', 3), zone('B', 3), zone('C', 3)]);
+  const zones = (await snapshot(event)).zones;
+  const { tickets } = await buyForRefund(
+    event,
+    zones.map((section) => quoteLine(section)),
+  );
+  const [valid, invalid, wrongQuantity] = tickets;
+  await read(
+    'UPDATE app.ticket SET legacy_refund_review=true WHERE id=ANY($1::uuid[])',
+    [tickets.map((ticket) => ticket.id)],
+  );
+  await read('UPDATE app.ticket SET unit_ordinal=2 WHERE id=$1', [invalid.id]);
+  await read(
+    'UPDATE app.purchase_line SET quantity=2,line_minor=unit_minor*2 WHERE id=$1',
+    [wrongQuantity.purchase_line_id],
+  );
+  const key = randomUUID();
+  const pending = await requestRefund(valid.id, key);
+  expect(pending.status).toBe(503);
+  expect(pending.body.code).toBe('DEPENDENCY_UNAVAILABLE');
+  expect(
+    await read('SELECT key FROM app.refund_request_key WHERE key=$1', [key]),
+  ).toEqual([]);
+  const reviews = await refundOperations(db).auditLegacy(100);
+  expect(reviews).toEqual(
+    expect.arrayContaining([
+      { ticket_id: valid.id, outcome: 'MATCHED' },
+      { ticket_id: invalid.id, outcome: 'INCONSISTENT' },
+      { ticket_id: wrongQuantity.id, outcome: 'INCONSISTENT' },
+    ]),
+  );
+  await requestRefund(invalid.id).expect(409);
+  await requestRefund(wrongQuantity.id).expect(409);
+  const [validLine] = await read(
+    'SELECT r.zone_id FROM app.reservation_line r JOIN app.purchase_line l ON l.reservation_line_id=r.id WHERE l.id=$1',
+    [valid.purchase_line_id],
+  );
+  await read('UPDATE app.zone SET sold_count=2 WHERE id=$1', [
+    validLine.zone_id,
+  ]);
+  await requestRefund(valid.id, key).expect(409);
+  expect(
+    await read('SELECT sold_count FROM app.zone WHERE id=$1', [
+      validLine.zone_id,
+    ]),
+  ).toEqual([{ sold_count: 2 }]);
+  await read('UPDATE app.zone SET sold_count=1 WHERE id=$1', [
+    validLine.zone_id,
+  ]);
+  await requestRefund(valid.id, key).expect(201);
+  expect(
+    await read('SELECT id,state FROM app.ticket WHERE id=$1', [invalid.id]),
+  ).toEqual([{ id: invalid.id, state: 'ACTIVE' }]);
+  expect(
+    await read('SELECT id FROM app.refund_request WHERE ticket_id=$1', [
+      invalid.id,
+    ]),
+  ).toEqual([]);
+}, 25_000);
+
+it('III revierte una conciliación interrumpida y serializa su reanudación con una solicitud', async () => {
+  const event = await sellable();
+  const [general] = (await snapshot(event)).zones;
+  const {
+    tickets: [ticket],
+  } = await buyForRefund(event, [quoteLine(general)]);
+  await read('UPDATE app.ticket SET legacy_refund_review=true WHERE id=$1', [
+    ticket.id,
+  ]);
+  const reconcileDb = open(openTicketingDatabase, stack.ticketingRuntime);
+  const reconciler = refundOperations(reconcileDb);
+  const receipt = () =>
+    read('SELECT outcome FROM app.refund_legacy_review WHERE ticket_id=$1', [
+      ticket.id,
+    ]);
+  const key = randomUUID();
+  await obscureCommit(
+    reconcileDb,
+    'WITH pending AS MATERIALIZED',
+    false,
+    '23514',
+    async () => {
+      await expect(reconciler.auditLegacy(100)).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+    },
+  );
+  expect(await receipt()).toEqual([]);
+  await requestRefund(ticket.id, key).expect(503);
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const reachedTicketLock = Promise.withResolvers();
+  const requestQuery = db.query.bind(db);
+  const requestProbe = vi
+    .spyOn(db, 'query')
+    .mockImplementation((statement, options) => {
+      if (
+        typeof statement === 'string' &&
+        statement.startsWith('INSERT INTO app.refund_request_key') &&
+        options?.bind?.[2] === ticket.id
+      )
+        reachedTicketLock.resolve();
+      return requestQuery(statement, options);
+    });
+  const query = reconcileDb.query.bind(reconcileDb);
+  const pause = vi
+    .spyOn(reconcileDb, 'query')
+    .mockImplementation(async (statement, options) => {
+      const result = await query(statement, options);
+      if (
+        typeof statement === 'string' &&
+        statement.startsWith('WITH pending AS MATERIALIZED')
+      ) {
+        entered.resolve();
+        await release.promise;
+      }
+      return result;
+    });
+  const resuming = reconciler.auditLegacy(100);
+  let concurrent;
+  try {
+    await Promise.race([entered.promise, resuming]);
+    expect(await receipt()).toEqual([]);
+    concurrent = requestRefund(ticket.id, key).then((reply) => reply);
+    const stage = await Promise.race([reachedTicketLock.promise, concurrent]);
+    expect(stage).toBeUndefined();
+    await waitForLock('INSERT INTO app.refund_request_key');
+  } finally {
+    release.resolve();
+    await resuming;
+    pause.mockRestore();
+    requestProbe.mockRestore();
+  }
+  const reply = await concurrent;
+  expect(reply.status).toBe(201);
+  expect(await receipt()).toEqual([{ outcome: 'MATCHED' }]);
+  const repeat = await requestRefund(ticket.id, key).expect(201);
+  expect(repeat.body.id).toBe(reply.body.id);
+}, 25_000);
+
+it('III revierte o recupera decisión incierta y publica el hecho sin alterar el stream de II', async () => {
+  const event = await sellable();
+  const [general] = (await snapshot(event)).zones;
+  const { purchase, tickets } = await buyForRefund(event, [
+    quoteLine(general, 2),
+  ]);
+  const [first, second] = tickets;
+  const a = (await requestRefund(first.id).expect(201)).body.id;
+  const b = (await requestRefund(second.id).expect(201)).body.id;
+  await obscureCommit(
+    db,
+    'UPDATE app.refund_request SET state',
+    false,
+    '23514',
+    () => decideRefund(a).expect(409),
+  );
+  expect(
+    await read(
+      'SELECT refund_id FROM app.refund_reimbursement WHERE refund_id=$1',
+      [a],
+    ),
+  ).toEqual([]);
+  const race = await Promise.all([decideRefund(a), decideRefund(a, 'REJECT')]);
+  expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+  const result = race.find((r) => r.status === 200);
+  const approved = result.body.state === 'APPROVED';
+  const recover = approved
+    ? b
+    : (await requestRefund(first.id).expect(201)).body.id;
+  await obscureCommit(
+    db,
+    'UPDATE app.refund_request SET state',
+    true,
+    '40003',
+    () => decideRefund(recover).expect(504),
+  );
+  await decideRefund(recover).expect(200);
+  if (!approved) await decideRefund(b).expect(200);
+  expect((await snapshot(event)).zones[0].sold_count).toBe(0);
+  const facts = await read(
+    "SELECT event_id,aggregate_id FROM app.refund_outbox WHERE payload->>'purchase_id'=$1",
+    [purchase.id],
+  );
+  expect(facts).toHaveLength(2);
+  const broker = await startJetStream({ recommendations: true });
+  const nc = await broker.connectAs('infra');
+  const publish = natsPublisher(
+    broker.settings('ticketing_publisher'),
+    'core.ticketing.refund.confirmed.v1',
+    'REFUND_EVENTS',
+  );
+  let lose = true;
+  const worker = ticketingRefundOutbox(
+    db,
+    broker.settings('ticketing_publisher'),
+    {
+      close: () => publish.close(),
+      async publish(fact) {
+        refundConfirmed.parse(fact);
+        const ack = await publish.publish(fact);
+        if (lose) {
+          lose = false;
+          throw new Error('ACK perdido después de publicar');
+        }
+        return ack;
+      },
+    },
+  );
+  try {
+    const manager = await jetstreamManager(nc);
+    const before = await manager.streams.info('CORE_EVENTS');
+    expect(await worker.poll()).toBeGreaterThanOrEqual(2);
+    const dedup = await manager.streams.info('REFUND_EVENTS');
+    await read(
+      "UPDATE app.refund_outbox SET next_attempt_at=clock_timestamp() WHERE state='PENDING'",
+    );
+    await worker.poll();
+    const after = await manager.streams.info('CORE_EVENTS');
+    expect(after.state).toEqual(before.state);
+    const stream = await manager.streams.info('REFUND_EVENTS');
+    expect(stream.state).toEqual(dedup.state);
+    expect(stream.state.messages).toBeGreaterThanOrEqual(2);
+    for (const fact of facts)
+      expect(
+        (
+          await read('SELECT state FROM app.refund_outbox WHERE event_id=$1', [
+            fact.event_id,
+          ])
+        )[0].state,
+      ).toBe('SENT');
+  } finally {
+    await publish.close();
+    await nc.close();
+    await broker.close();
+  }
+}, 45_000);
+
+it('III conserva señales y ranking de II ante devolución parcial, total y reconstrucción', async () => {
+  const event = await sellable();
+  const [general] = (await snapshot(event)).zones;
+  const { purchase, tickets } = await buyForRefund(event, [
+    quoteLine(general, 2),
+  ]);
+  const broker = await startJetStream({ recommendations: true });
+  const nc = await broker.connectAs('infra');
+  const payment = natsPublisher(
+    broker.settings('ticketing_publisher'),
+    'core.ticketing.purchase.confirmed.v1',
+  );
+  const transport = natsPublisher(
+    broker.settings('ticketing_publisher'),
+    'core.ticketing.refund.confirmed.v1',
+    'REFUND_EVENTS',
+  );
+  const refundPublisher = ticketingRefundOutbox(
+    db,
+    broker.settings('ticketing_publisher'),
+    transport,
+  );
+  let recommendationConnection;
+  try {
+    const passwords = recommendationPasswords;
+    await provisionRecommendations(stack.admin, passwords);
+    await migrateRecommendations(
+      open(openRecommendationsDatabase, {
+        ...stack.admin,
+        user: 'recommendations_migrator',
+        password: passwords[0],
+      }),
+    );
+    const runtime = open(openRecommendationsDatabase, {
+      ...stack.admin,
+      user: 'recommendations_runtime',
+      password: passwords[1],
+    });
+    const projection = projectionStore(runtime);
+    const manager = await jetstreamManager(nc);
+    const [stored] = await read(
+      'SELECT event_id,aggregate_id,correlation_id,causation_id,occurred_at,payload FROM app.outbox WHERE aggregate_id=$1',
+      [purchase.id],
+    );
+    await payment.publish(
+      purchaseConfirmed.parse({
+        ...stored,
+        type: 'PurchaseConfirmed',
+        version: 1,
+        occurred_at: stored.occurred_at.toISOString(),
+        ...(stored.causation_id === null ? { causation_id: undefined } : {}),
+      }),
+    );
+    const core = await manager.streams.info('CORE_EVENTS');
+    await projection.stream({
+      created: core.created,
+      first: core.state.first_seq,
+      last: core.state.last_seq,
+    });
+    recommendationConnection = await broker.connectAs('recommendations');
+    const receive = async () =>
+      jetstream(recommendationConnection).consumers.get(
+        'CORE_EVENTS',
+        'RECOMMENDATIONS',
+      );
+    const message = await (await receive()).next({ expires: 2500 });
+    expect(parseProjectionEvent(message).data.purchase_id).toBe(purchase.id);
+    await consumeProjectionMessage(projection, message, core.created);
+    const cutoff = new Date(
+      stored.occurred_at.getTime() + 60_000,
+    ).toISOString();
+    const ownerRows = async () => {
+      const exact = (connection) => async (sql, bind) =>
+        (await connection.query(sql, { bind }))[0];
+      const purchases = await ticketingSnapshotSource(exact(db), cutoff, null);
+      const catalog = await catalogSnapshotSource(
+        exact(catalogRuntime),
+        cutoff,
+        null,
+      );
+      return {
+        purchase: purchases
+          .map(({ record }) => record)
+          .filter(({ purchase_id }) => purchase_id === purchase.id),
+        catalog: catalog
+          .map(({ record }) => record)
+          .filter(({ id }) => id === event),
+      };
+    };
+    const reconstruct = async (source) => {
+      const generation = await projection.begin(core.created);
+      for (const kind of ['purchase', 'catalog'])
+        await projection.load(generation, kind, source[kind]);
+      await projection.replay(generation);
+      expect(await projection.promote(generation, message.seq, true)).toBe(
+        true,
+      );
+      return generation;
+    };
+    const signals = async (generation) => {
+      const [events] = await runtime.query(
+        `SELECT c.id,c.category,c.title,c.starts_at,c.state,count(p.purchase_id)::integer AS popularity,
+                count(p.purchase_id) FILTER (WHERE p.customer_id=$actor)::text AS purchases
+          FROM app.projected_catalog c LEFT JOIN app.projected_purchase p
+            ON p.event_id=c.id AND p.generation=c.generation
+          WHERE c.generation=$generation AND c.id=$event GROUP BY c.id,c.category,c.title,c.starts_at,c.state`,
+        { bind: { generation, event, actor: client.id } },
+      );
+      return {
+        events,
+        rank: rankCandidates({
+          evaluatedAt: cutoff,
+          categories: [],
+          history: events.map(({ category, purchases }) => ({
+            category,
+            purchases,
+          })),
+          candidates: events.map((row) => ({
+            ...row,
+            starts_at: row.starts_at.toISOString(),
+          })),
+        }),
+      };
+    };
+    const original = await ownerRows();
+    expect(original.purchase).toHaveLength(1);
+    expect(original.catalog).toHaveLength(1);
+    const active = await reconstruct(original);
+    const before = await signals(active);
+    expect(before.events[0]).toMatchObject({ popularity: 1, purchases: '1' });
+    expect(before.rank.items).toHaveLength(1);
+    const epoch = (await projection.control()).epoch;
+    for (const ticket of tickets) {
+      const {
+        body: { id },
+      } = await requestRefund(ticket.id).expect(201);
+      await decideRefund(id).expect(200);
+      const [fact] = await read(
+        'SELECT * FROM app.refund_outbox WHERE aggregate_id=$1',
+        [id],
+      );
+      expect(fact.state).toBe('PENDING');
+      await refundPublisher.poll();
+      expect((await manager.streams.info('CORE_EVENTS')).state).toEqual(
+        core.state,
+      );
+      await recommendationConnection.close();
+      recommendationConnection = await broker.connectAs('recommendations');
+      const info = await (await receive()).info();
+      expect(info.num_pending).toBe(0);
+      expect(await projection.control()).toMatchObject({
+        epoch,
+        stream_seq: String(message.seq),
+        healthy: true,
+      });
+      expect(await signals(active)).toEqual(before);
+      expect(await ownerRows()).toEqual(original);
+    }
+    const rebuilt = await reconstruct(await ownerRows());
+    expect(await signals(rebuilt)).toEqual(before);
+  } finally {
+    await transport.close();
+    await payment.close();
+    await recommendationConnection?.close();
+    await nc.close();
+    await broker.close();
+  }
+}, 65_000);
+
 it.each([true, false])(
   'G23 reconcilia una ruptura TCP en COMMIT (PostgreSQL respondió: %s)',
   async (after) => {
@@ -2506,9 +3196,7 @@ it('G12 recupera intentos, confirma una sola compra, conserva precio e historial
       ]),
     ).toEqual([{ id: purchase.id }]);
 
-    const passwords = Array.from({ length: 3 }, () =>
-      randomBytes(32).toString('hex'),
-    );
+    const passwords = recommendationPasswords;
     await provisionRecommendations(stack.admin, passwords);
     recommendationMigrator = openRecommendationsDatabase({
       ...stack.admin,
@@ -3045,6 +3733,9 @@ it('REV-067 conserva el rechazo de B cuando A ya obtuvo autorización y espera f
       authorized_revision: null,
       prepared_revision: null,
       open_evidence: null,
+      refund_starts_at: null,
+      refund_date_revision: null,
+      refund_date_operation: null,
     },
   ]);
   expect(afterB.inventory.zones).toEqual([]);

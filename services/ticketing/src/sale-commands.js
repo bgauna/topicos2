@@ -62,11 +62,24 @@ async function structure(query, id) {
   // La FK compuesta vincula toda ocupación existente a su línea y asiento.
   // Partir de la línea permite detectar también la ausencia de ocupación.
   const numbered = await query(
-    "SELECT l.seat_id,r.state AS reservation_state,o.state AS occupancy_state FROM app.reservation_line l JOIN app.reservation r ON r.id=l.reservation_id LEFT JOIN app.seat_occupancy o ON o.reservation_line_id=l.id AND o.seat_id=l.seat_id WHERE l.event_id=$1 AND l.mode='NUMBERED'",
+    `SELECT l.seat_id,CASE WHEN refund.ticket_id IS NOT NULL THEN 'REFUNDED' ELSE r.state END AS reservation_state,o.state AS occupancy_state
+       FROM app.reservation_line l JOIN app.reservation r ON r.id=l.reservation_id
+       LEFT JOIN app.seat_occupancy o ON o.reservation_line_id=l.id AND o.seat_id=l.seat_id
+       LEFT JOIN app.purchase_line p ON p.reservation_line_id=l.id
+       LEFT JOIN app.ticket t ON t.purchase_line_id=p.id AND t.unit_ordinal=1
+       LEFT JOIN app.refund_reimbursement refund ON refund.ticket_id=t.id
+       WHERE l.event_id=$1 AND l.mode='NUMBERED'`,
     [id],
   );
   const totals = await query(
-    "SELECT l.zone_id,COALESCE(sum(l.quantity::numeric) FILTER (WHERE r.state='HELD'),0) AS held,COALESCE(sum(l.quantity::numeric) FILTER (WHERE r.state='CONFIRMED'),0) AS sold FROM app.reservation_line l JOIN app.reservation r ON r.id=l.reservation_id WHERE l.event_id=$1 AND l.mode='GENERAL' GROUP BY l.zone_id",
+    `SELECT l.zone_id,COALESCE(sum(l.quantity::numeric) FILTER (WHERE r.state='HELD'),0) AS held,
+       COALESCE(sum(l.quantity::numeric - COALESCE(refunds.count,0)) FILTER (WHERE r.state='CONFIRMED'),0) AS sold
+       FROM app.reservation_line l JOIN app.reservation r ON r.id=l.reservation_id
+       LEFT JOIN LATERAL (
+         SELECT count(*) FROM app.purchase_line p JOIN app.ticket t ON t.purchase_line_id=p.id
+           JOIN app.refund_reimbursement b ON b.ticket_id=t.id WHERE p.reservation_line_id=l.id
+       ) refunds ON r.state='CONFIRMED'
+       WHERE l.event_id=$1 AND l.mode='GENERAL' GROUP BY l.zone_id`,
     [id],
   );
   const enabled = new Set(
@@ -74,13 +87,15 @@ async function structure(query, id) {
   );
   const blocked = new Set(
     numbered
-      .filter(({ reservation_state }) => reservation_state !== 'EXPIRED')
+      .filter(({ reservation_state }) =>
+        ['HELD', 'CONFIRMED'].includes(reservation_state),
+      )
       .map(({ seat_id }) => seat_id),
   );
   const byZone = new Map(totals.map((item) => [item.zone_id, item]));
   const compatible =
     numbered.every(({ seat_id, reservation_state, occupancy_state }) =>
-      reservation_state === 'EXPIRED'
+      ['EXPIRED', 'REFUNDED'].includes(reservation_state)
         ? occupancy_state === null
         : enabled.has(seat_id) &&
           occupancy_state === (reservation_state === 'HELD' ? 'HELD' : 'SOLD'),

@@ -22,8 +22,7 @@ export function publisherSettings(user, server, password) {
   return { servers: url.href, user, pass: password };
 }
 
-const stream = 'CORE_EVENTS';
-export function natsPublisher(config, subject) {
+export function natsPublisher(config, subject, stream = 'CORE_EVENTS') {
   let connection;
   let closed = false;
   return {
@@ -63,6 +62,7 @@ export function outboxPublisher({
   settle,
   contract,
   publisher,
+  stream = 'CORE_EVENTS',
   observe = () => {},
 }) {
   async function poll() {

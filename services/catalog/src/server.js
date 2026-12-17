@@ -10,6 +10,7 @@ import { publicationStore } from './publication-store.js';
 import { publicationWorkflow } from './publication-workflow.js';
 import { catalogEvents } from './events.js';
 import { catalogOutbox } from './outbox.js';
+import { catalogRefundDates } from './refund-date.js';
 
 let connection, snapshots, stop, stopOutbox;
 async function fail() {
@@ -37,15 +38,33 @@ try {
       publicationStore(connection),
       createInternalClient(config.ticketing),
     );
+  const events = catalogEvents(connection);
+  const refundDates =
+    config.ticketing &&
+    catalogRefundDates(
+      connection,
+      events,
+      createInternalClient(config.ticketing),
+    );
   const app = createApp({
     config,
     snapshot: snapshots?.store,
-    events: catalogEvents(connection),
+    events,
+    refundDates,
     publication,
   });
   stop = publication?.start();
   const server = listenService(app, config.port).once('error', fail);
   if (snapshots) server.once('close', snapshots.stop);
+  if (refundDates)
+    server.once(
+      'close',
+      refundDates.start((record) =>
+        process.stdout.write(
+          JSON.stringify({ service: 'catalog', ...record }) + '\n',
+        ),
+      ),
+    );
   if (config.outbox) {
     server.once('listening', () => {
       stopOutbox = catalogOutbox(connection, config.outbox).start();

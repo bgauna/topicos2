@@ -195,7 +195,7 @@ const ticket = z.strictObject({
   purchase_id: stableUuid,
   zone_id: stableUuid,
   seat_id: stableUuid.nullable(),
-  state: z.literal('ACTIVE'),
+  state: z.enum(['ACTIVE', 'INVALIDATED']),
   issued_at: z.iso.datetime(),
 });
 const writes = [

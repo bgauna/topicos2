@@ -20,6 +20,7 @@
     "./publication": "./src/publication.js",
     "./inventory": "./src/inventory-contract.js",
     "./sales": "./src/sales-contract.js",
+    "./refunds": "./src/refunds.js",
     "./recommendations": "./src/recommendations.js",
     "./postgres-migrations": "./src/postgres-migrations.js"
   },

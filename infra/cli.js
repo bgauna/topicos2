@@ -199,12 +199,12 @@ function main() {
     migrate: ({ postgres }) => postgres(['migrate']),
     'provision-stream': ({ nats }) => {
       const streams = JSON.parse(nats(['stream', 'ls', '--json']).stdout) ?? [];
-      if (
-        !streams.some(
-          (entry) => (entry.config?.name ?? entry) === 'CORE_EVENTS',
-        )
-      ) {
-        nats(['stream', 'add', '--config', '/opt/core/nats/core-events.json']);
+      for (const [name, file] of [
+        ['CORE_EVENTS', 'core-events.json'],
+        ['REFUND_EVENTS', 'refund-events.json'],
+      ]) {
+        if (!streams.some((entry) => (entry.config?.name ?? entry) === name))
+          nats(['stream', 'add', '--config', '/opt/core/nats/' + file]);
       }
       const consumers =
         JSON.parse(nats(['consumer', 'ls', 'CORE_EVENTS', '--json']).stdout) ??
@@ -222,6 +222,7 @@ function main() {
       }
       for (const [resource, name, file] of [
         ['stream', ['CORE_EVENTS'], 'core-events.json'],
+        ['stream', ['REFUND_EVENTS'], 'refund-events.json'],
         [
           'consumer',
           ['CORE_EVENTS', 'CORE_INTEGRATION'],

@@ -31,6 +31,12 @@ import {
 } from '@ticketera/contracts/sales';
 import { customerRoutes } from './customer-routes.js';
 import {
+  refundDateFence,
+  refundDateGate,
+  refundRoutes,
+} from '@ticketera/contracts/refunds';
+import { ticketingRefundRoutes } from './refund-routes.js';
+import {
   adminAcl,
   adminRoute,
   adminSales,
@@ -42,6 +48,8 @@ export function createApp({
   inventory,
   reads,
   sales,
+  refunds,
+  refundDates,
   commands,
   snapshot,
   destination,
@@ -64,6 +72,20 @@ export function createApp({
     'ticketing',
     config.clients,
     {
+      ...(refunds ? adminAcl('ticketing', refundRoutes) : {}),
+      ...(refundDates
+        ? Object.fromEntries(
+            [refundDateFence, refundDateGate].map((op) => [
+              op.name,
+              {
+                method: op.method,
+                receiver: 'ticketing',
+                senders: ['catalog'],
+                permission: op.permission,
+              },
+            ]),
+          )
+        : {}),
       ...(snapshot ? snapshotAcl('ticketing') : {}),
       ...adminAcl('ticketing', [adminSales, adminTicketingStatus]),
       ...Object.fromEntries(
@@ -110,6 +132,14 @@ export function createApp({
     clock,
     routes: [
       livenessRoute,
+      ...(refunds && refundDates
+        ? ticketingRefundRoutes(refunds, refundDates, {
+            authenticateService,
+            verify,
+            fresh,
+            catalog,
+          })
+        : []),
       ...(snapshot
         ? snapshotRoutes('ticketing', snapshot, authenticateService)
         : []),
