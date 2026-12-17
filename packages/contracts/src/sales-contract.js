@@ -77,6 +77,81 @@ export const publicList = saleOperation(
   }),
   { input: { query: eventQuerySchema } },
 );
+const searchText = z
+  .string()
+  .min(1)
+  .refine((value) => !value.includes('\0'));
+const searchDate = z.iso
+  .datetime({ offset: true })
+  .refine(
+    (value) =>
+      Number.isFinite(Date.parse(value)) &&
+      !/\.\d{4}/.test(value) &&
+      /^\d{4}-/.test(new Date(value).toISOString()) &&
+      new Date(value).getUTCFullYear() > 0,
+  )
+  .transform((value) => new Date(value).toISOString());
+const searchQuery = z
+  .strictObject({
+    category: searchText.optional(),
+    organizer: searchText.optional(),
+    participant: searchText.optional(),
+    from: searchDate.optional(),
+    to: searchDate.optional(),
+    limit: z
+      .string()
+      .regex(/^(?:[1-9]|[1-4][0-9]|50)$/)
+      .default('20'),
+    cursor: z
+      .string()
+      .max(512)
+      .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/)
+      .optional(),
+  })
+  .superRefine(({ category, organizer, participant, from, to }, context) => {
+    if (!(category || organizer || participant || from || to))
+      context.addIssue({
+        code: 'custom',
+        message: 'Indique al menos un filtro de búsqueda.',
+      });
+    if (from && to) {
+      const span = Date.parse(to) - Date.parse(from);
+      if (span <= 0 || span > 366 * 86_400_000)
+        context.addIssue({
+          code: 'custom',
+          path: ['to'],
+          message: 'El intervalo debe ser positivo y de hasta 366 días.',
+        });
+    }
+  });
+export const publicSearch = saleOperation(
+  'catalog.public.search',
+  'GET',
+  '/api/v1/events/search',
+  z.strictObject({
+    items: z
+      .array(
+        publicSummary
+          .pick({
+            id: true,
+            title: true,
+            category: true,
+            venue: true,
+            starts_at: true,
+            display_tz: true,
+            state: true,
+            revision: true,
+          })
+          .extend({
+            organizer: publicEvent.shape.organizer,
+            score: z.int().min(0).max(18),
+          }),
+      )
+      .max(50),
+    next_cursor: z.string().max(512).nullable(),
+  }),
+  { input: { query: searchQuery } },
+);
 export const publicDetail = saleOperation(
   'catalog.public.detail',
   'GET',

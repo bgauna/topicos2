@@ -33,6 +33,7 @@ import {
   catalogSale,
   publicDetail,
   publicList,
+  publicSearch,
 } from '@ticketera/contracts/sales';
 
 export function createApp({
@@ -76,6 +77,11 @@ export function createApp({
     permission: inventoryAuthorityOperation.permission,
   };
   const queries = [
+    [
+      publicSearch,
+      ['api-gateway'],
+      (input, budget) => events.search(input.query, budget),
+    ],
     [
       refundDateRead,
       ['ticketing'],
