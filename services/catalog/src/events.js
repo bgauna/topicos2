@@ -7,6 +7,7 @@ import { catalogEventRevised, eventSchema } from '@ticketera/contracts/catalog';
 import { userIdSchema } from '@ticketera/contracts/identity';
 import { inCatalogUnit } from './unit.js';
 import { adminAnchor, adminPage } from '@ticketera/contracts/admin';
+import { catalogSearch } from './event-search.js';
 
 const columns =
   'id, owner_id, title, description, category, organizer, venue, starts_at, display_tz, state, revision';
@@ -131,6 +132,7 @@ export async function appendFact(query, event, action, trace) {
 
 export function catalogEvents(connection) {
   return {
+    search: catalogSearch(connection),
     adminList({ limit, cursor, owner_id }, actor, budget) {
       const scope = ['events', actor.id, owner_id ?? null];
       const anchor = adminAnchor(cursor, ...scope);

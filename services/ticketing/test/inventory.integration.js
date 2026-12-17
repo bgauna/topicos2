@@ -373,6 +373,7 @@ beforeAll(async () => {
               'catalog:event:detail',
               'catalog:public:list',
               'catalog:public:detail',
+              'catalog:public:search',
               'catalog:sale:read',
               'catalog:publication:write',
               'catalog:publication:read',
@@ -1546,6 +1547,19 @@ it('G09 filtra el catálogo, acredita la visibilidad y distingue los estados de 
   await read("UPDATE app.event_sale SET gate='CLOSED' WHERE event_id=$1", [id]);
   expect((await offer(id).expect(200)).body).toEqual({ status: 'CLOSED' });
   await gateway.api.get(detail(id)).expect(200);
+  const search = await gateway.api
+    .get('/api/v1/events/search')
+    .query({ category: 'musica' })
+    .expect(200);
+  expect(search.body.items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id, state: 'PUBLISHED' }),
+    ]),
+  );
+  const visible = search.body.items.find((item) => item.id === id);
+  expect(visible).not.toHaveProperty('available');
+  for (const hidden of [draft, cancelled, finished])
+    expect(search.body.items.map((item) => item.id)).not.toContain(hidden);
 }, 30_000);
 
 async function sellable(zones = [zone('A', 5)]) {

@@ -87,6 +87,7 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/tickets/{id}/refunds',
       '/api/v1/admin/refunds',
       '/api/v1/admin/refunds/{id}/decision',
+      '/api/v1/events/search',
     ]);
     expect(spec.paths['/api/v1/auth/register'].post.security).toEqual([]);
     expect(spec.paths['/api/v1/auth/login'].post.security).toEqual([]);
@@ -125,6 +126,7 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/events',
       '/api/v1/events/{id}',
       '/api/v1/events/{id}/availability',
+      '/api/v1/events/search',
     ])
       expect(spec.paths[path].get.security).toEqual([]);
     for (const [path, method] of [

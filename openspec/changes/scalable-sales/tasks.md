@@ -11,9 +11,9 @@ Todas las tareas requieren revisión humana integral previa de [proposal](propos
 
 ## 2. Búsqueda avanzada
 
-- [ ] 2.1 Verificar y versionar la normalización SQL y los índices propuestos de Catalog, con migración o backfill acotado y `EXPLAIN (ANALYZE, BUFFERS)` representativo. RF-019, RNF-021, CA-RNF-021-01.
-- [ ] 2.2 Exponer búsqueda de Catalog por Gateway y publicar OpenAPI, DTO de fecha, límites, errores y cursor ligado a filtros. CA-RF-019-01/02, RNF-016.
-- [ ] 2.3 Probar PostgreSQL y API con intersección, acentos, empates, bordes, fixtures con múltiples participantes, cursor inválido, páginas estables y visibilidad comercial. CA-RF-019-01/02/03, CA-RNF-021-01.
+- [x] 2.1 Verificar y versionar la normalización SQL y los índices propuestos de Catalog, con migración o backfill acotado y `EXPLAIN (ANALYZE, BUFFERS)` representativo. RF-019, RNF-021, CA-RNF-021-01.
+- [x] 2.2 Exponer búsqueda de Catalog por Gateway y publicar OpenAPI, DTO de fecha, límites, errores y cursor ligado a filtros. CA-RF-019-01/02, RNF-016.
+- [x] 2.3 Probar PostgreSQL y API con intersección, acentos, empates, bordes, fixtures con múltiples participantes, cursor inválido, páginas estables y visibilidad comercial. CA-RF-019-01/02/03, CA-RNF-021-01.
 
 ## 3. Admisión y turnos
 

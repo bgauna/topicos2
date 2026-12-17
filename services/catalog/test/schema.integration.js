@@ -6,11 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrateVersions } from '@ticketera/contracts/postgres-migrations';
 import { startPostgres } from '../../identity/test/support/postgres.js';
 import { openCatalogDatabase } from '../src/database.js';
-import { migrateCatalog } from '../src/migrations.js';
+import { catalogVersions, migrateCatalog } from '../src/migrations.js';
 
 let stack, migration, runtime, first, directory;
 const event = randomUUID();
 const owner = randomUUID();
+const searchLegacy = randomUUID();
 const history = async () =>
   (
     await migration.query(
@@ -24,7 +25,23 @@ beforeAll(async () => {
   await runtime.query(
     "INSERT INTO app.g02_pilot(marker) VALUES ('catalog-before-sequelize')",
   );
-  first = await migrateCatalog(migration);
+  const beforeSearch = await migrateVersions(
+    migration,
+    catalogVersions.slice(0, -1),
+  );
+  await migration.query(
+    `INSERT INTO app.event(id,owner_id,title,description,category,organizer,venue,starts_at,display_tz)
+     VALUES($1,$2,'Historia','Prueba','MÚSICA','Peña   Antigua','Sala','2030-01-01T00:00:00Z','UTC')`,
+    { bind: [searchLegacy, randomUUID()] },
+  );
+  await migration.query(
+    'INSERT INTO app.participant(event_id,position,name) VALUES($1,1,$2)',
+    {
+      bind: [searchLegacy, 'A\u0301lvaro'],
+    },
+  );
+  const upgraded = await migrateCatalog(migration);
+  first = [...beforeSearch, ...upgraded.slice(-1)];
 }, 140_000);
 afterAll(async () => {
   try {
@@ -43,6 +60,7 @@ describe('6.1 migraciones y aislamiento propietario', () => {
       { name: '003-coordinate-publication.sql', applied: true },
       { name: '004-outbox-delivery.sql', applied: true },
       { name: '005-refund-date.sql', applied: true },
+      { name: '006-event-search.sql', applied: true },
     ]);
     expect(
       (await migrateCatalog(migration)).every(({ applied }) => !applied),
@@ -55,6 +73,43 @@ describe('6.1 migraciones y aislamiento propietario', () => {
         )
       )[0],
     ).toHaveLength(1);
+  });
+
+  it('III rellena columnas de búsqueda heredadas y mantiene textos y colación', async () => {
+    const [rows] = await runtime.query(
+      `SELECT category,organizer,name,search_category,search_organizer,search_name
+       FROM app.event e JOIN app.participant p ON p.event_id=e.id WHERE e.id=$1`,
+      { bind: [searchLegacy] },
+    );
+    expect(rows).toEqual([
+      {
+        category: 'MÚSICA',
+        organizer: 'Peña   Antigua',
+        name: 'A\u0301lvaro',
+        search_category: 'musica',
+        search_organizer: 'pena antigua',
+        search_name: 'alvaro',
+      },
+    ]);
+    await runtime.query('UPDATE app.event SET category=$2 WHERE id=$1', {
+      bind: [searchLegacy, '  MÚSICA   Nueva  '],
+    });
+    expect(
+      (
+        await runtime.query(
+          'SELECT search_category FROM app.event WHERE id=$1',
+          { bind: [searchLegacy] },
+        )
+      )[0],
+    ).toEqual([{ search_category: 'musica nueva' }]);
+    const [environment] = await runtime.query(
+      `SELECT current_setting('server_encoding') AS encoding, c.collprovider AS provider,
+       c.collisdeterministic AS deterministic,c.collversion=pg_collation_actual_version(c.oid) AS current
+       FROM pg_collation c WHERE oid='pg_catalog."und-x-icu"'::regcollation`,
+    );
+    expect(environment).toEqual([
+      { encoding: 'UTF8', provider: 'i', deterministic: true, current: true },
+    ]);
   });
 
   it('revierte DDL e historial de todo el lote y permite reejecutar la misma versión', async () => {
@@ -93,6 +148,7 @@ describe('6.1 migraciones y aislamiento propietario', () => {
       'CREATE TABLE app.denied(id integer)',
       'SELECT * FROM migration."SequelizeMeta"',
       'DELETE FROM migration."SequelizeMeta"',
+      'UPDATE app.search_cursor_key SET secret=secret',
     ])
       await expect(runtime.query(sql)).rejects.toMatchObject({
         original: { code: '42501' },

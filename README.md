@@ -171,6 +171,12 @@ Cliente solicita mediante `POST /api/v1/tickets/{id}/refunds` con `Idempotency-K
 
 `npm run infra -- provision-stream` provisiona también `REFUND_EVENTS`. El hecho [RefundConfirmed v1](packages/contracts/schemas/refund-confirmed.v1.json) se publica con Event ID estable y ACK en ese stream. La compra y sus importes históricos se conservan para auditoría y Recommendations. El reintegro se simula dentro de la misma transacción que invalida el ticket y repone una unidad.
 
+### Búsqueda avanzada
+
+Ejecutar `006-event-search.sql` mediante el migrador de Catalog antes de exponer la ruta. La migración verifica PostgreSQL UTF-8 con la colación ICU raíz y materializa las columnas indexadas para los registros existentes. Para catálogos grandes, planificar una ventana de mantenimiento para el backfill. Una actualización de Unicode o ICU requiere revisar la normalización y regenerar las columnas y los índices. El cliente Gateway necesita el permiso interno `catalog:public:search`, incluido en el entorno Compose.
+
+`GET /api/v1/events/search?category=musica&organizer=pena&limit=20` busca eventos publicados, incluso con venta cerrada. Combina filtros con AND. El inicio temporal es inclusivo y el fin exclusivo. Ambos requieren offset explícito. Catalog devuelve la puntuación y, cuando hay más resultados, un cursor autenticado para continuar con los mismos filtros. El cursor mantiene la paginación determinista sobre datos estables. El estado efectivo de venta se consulta desde el detalle.
+
 El `PUT /api/v1/owner/events/{id}/operations/{operationId}` admite `PUBLISH`, la revisión comercial esperada en formato decimal y un objeto `payload` vacío. Conservar el UUID de operación para consultar el estado con GET o repetir el PUT con los mismos datos. Un 202 acredita la aceptación persistida. Un 200 en PUT devuelve un resultado terminal. Un 504 `RESULT_UNKNOWN` permite consultar la misma identidad. El resultado diferencia los acuses históricos de la puerta actual. Las consultas y repeticiones públicas requieren privilegios vigentes.
 
 Ticketing prepara bajo guarda exclusiva cuando el evento conserva al menos una unidad libre y habilitada en el conjunto de zonas. Catalog confirma `PUBLISHED`, la revisión y el outbox en su propia transacción. Ticketing abre después de contrastar el acuse de preparación y la evidencia persistida de publicación. El reanudador retoma fases pendientes después de un reinicio. El envío del outbox a JetStream corresponde a G13.

@@ -2,8 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { URL } from 'node:url';
+import { publicSearch } from '@ticketera/contracts/sales';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import supertest from 'supertest';
 import {
@@ -32,6 +34,7 @@ import { createApp as catalogApp } from '../src/app.js';
 import { catalogEvents } from '../src/events.js';
 import { openCatalogDatabase } from '../src/database.js';
 import { migrateCatalog } from '../src/migrations.js';
+import { searchStatement } from '../src/event-search.js';
 
 const secret = () => randomBytes(32).toString('base64url');
 const gatewayId = { id: 'api-gateway', token: secret() };
@@ -54,6 +57,7 @@ const baseData = {
   ],
 };
 const permissions = [
+  publicSearch.permission,
   'catalog:event:create',
   'catalog:event:edit',
   'catalog:event:list',
@@ -133,6 +137,260 @@ const edit = (jwt, id, input) =>
   auth(gateway.api.patch(eventUrl(id)), jwt).send(input);
 const sql = async (statement, bind = []) =>
   (await migration.query(statement, { bind }))[0];
+
+async function searchFixture({
+  id = randomUUID(),
+  category = 'Música Escala',
+  organizer = 'Peña Ronda',
+  names = ['Álvaro Más Invitados'],
+  at = '2030-01-01T00:00:00Z',
+  state = 'PUBLISHED',
+} = {}) {
+  await sql(
+    `INSERT INTO app.event(id,owner_id,title,description,category,organizer,venue,starts_at,display_tz,state)
+     VALUES($1,$2,'Escenario','Fixture de búsqueda',$3,$4,'Sala',$5,'UTC',$6)`,
+    [id, rootId, category, organizer, at, state],
+  );
+  await sql(
+    'INSERT INTO app.participant(event_id,position,name) SELECT $1,position,name FROM unnest($2::text[]) WITH ORDINALITY n(name,position)',
+    [id, names],
+  );
+  return id;
+}
+
+it('III filtra, puntúa y pagina búsquedas normalizadas en Catalog y Gateway', async () => {
+  const [a, b, c] = Array.from({ length: 3 }, () => randomUUID()).sort();
+  await searchFixture({
+    id: b,
+    names: ['Álvaro Más Invitados', 'Álvaro Más Ensamble'],
+  });
+  await searchFixture({ id: a });
+  await searchFixture({ id: c, at: '2030-01-01T00:00:01Z' });
+  const lower = await searchFixture({
+    organizer: 'Peña Ronda Norte',
+    names: ['Álvaro Más', 'Álvaro Más Invitados'],
+  });
+  const onlyCategory = await searchFixture({
+    organizer: 'Otro',
+    names: ['Otra persona'],
+  });
+  const draft = await searchFixture({ state: 'DRAFT' });
+  const literal = await searchFixture({
+    category: 'A%_\\B Sala',
+    organizer: 'Literal',
+    names: ['C_\\%D'],
+  });
+  const decoy = await searchFixture({
+    category: 'AXYZB Sala',
+    organizer: 'Literal',
+    names: ['CZXD'],
+  });
+  const publicGet = (query) => gateway.api.get(publicSearch.path).query(query);
+  const directGet = (query) =>
+    service(catalog.api.get(publicSearch.path).query(query));
+  const filters = {
+    category: '  MU\u0301SICA\u00a0   ESCALA  ',
+    organizer: 'PENA RONDA',
+    participant: 'A\u0301lvaro más',
+  };
+  const first = await publicGet({ ...filters, limit: '2' }).expect(200);
+  expect(first.body.items.map(({ id, score }) => [id, score])).toEqual([
+    [a, 16],
+    [b, 16],
+  ]);
+  expect(first.body.next_cursor).toEqual(expect.any(String));
+  expect(first.body.items[0]).toMatchObject({
+    category: 'Música Escala',
+    organizer: 'Peña Ronda',
+    state: 'PUBLISHED',
+  });
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: publicSearch.path,
+      method: 'GET',
+      security: [],
+      status: 200,
+      schema: publicSearch.output,
+    },
+    first,
+  );
+  const same = await directGet({ ...filters, limit: '2' }).expect(200);
+  expectOpenApiResponse(
+    openApi('catalog'),
+    {
+      path: publicSearch.path,
+      method: 'GET',
+      security: [{ ServiceId: [], ServiceToken: [] }],
+      status: 200,
+      schema: publicSearch.output,
+    },
+    same,
+  );
+  expect(same.body).toEqual(first.body);
+  const second = await publicGet({
+    category: 'musica escala',
+    organizer: 'Peña Ronda',
+    participant: 'álvaro más',
+    cursor: first.body.next_cursor,
+    limit: '2',
+  }).expect(200);
+  expect(second.body.items.map(({ id, score }) => [id, score])).toEqual([
+    [c, 16],
+    [lower, 15],
+  ]);
+  expect(second.body.next_cursor).toBeNull();
+  const all = [...first.body.items, ...second.body.items].map(({ id }) => id);
+  expect(new Set(all).size).toBe(4);
+  expect(all).not.toContain(draft);
+  expect(all).not.toContain(onlyCategory);
+
+  const ids = async (query) =>
+    (await publicGet(query).expect(200)).body.items.map(({ id }) => id);
+  expect(await ids({ category: 'MÚSICA ESCALA' })).toContain(onlyCategory);
+  expect(await ids({ category: ' '.repeat(520) + 'MÚSICA ESCALA' })).toContain(
+    onlyCategory,
+  );
+  expect(await ids({ organizer: 'peña ronda' })).toContain(lower);
+  expect(await ids({ participant: 'ÁLVARO MÁS' })).toContain(b);
+  expect(await ids({ category: 'a%_\\b' })).toEqual([literal]);
+  expect(await ids({ participant: 'c_\\%d' })).toEqual([literal]);
+  expect(await ids({ organizer: 'literal' })).toContain(decoy);
+  expect(
+    await ids({
+      from: '2029-12-31T21:00:00-03:00',
+      to: '2030-01-01T00:00:01Z',
+      ...filters,
+    }),
+  ).toEqual([a, b, lower]);
+  const empty = await publicGet({ category: "x' OR '1'='1" }).expect(200);
+  expect(empty.body).toEqual({ items: [], next_cursor: null });
+
+  const cursor = first.body.next_cursor;
+  const damaged = (cursor[0] === 'A' ? 'B' : 'A') + cursor.slice(1);
+  for (const invalid of [
+    {},
+    { limit: 20 },
+    { category: '  \u00a0  ' },
+    { participant: 'x'.repeat(81) },
+    { category: 'abc', limit: 0 },
+    { category: 'abc', limit: 51 },
+    { category: 'abc', unknown: 'extra' },
+    { from: '2030-01-01T00:00:00' },
+    { from: '2030-01-01T00:00:00Z', to: '2030-01-01T00:00:00Z' },
+    { from: '2030-01-01T00:00:00Z', to: '2032-01-01T00:00:00Z' },
+    { ...filters, cursor: damaged },
+    { ...filters, organizer: 'otra', cursor },
+  ])
+    await publicGet(invalid).expect(400);
+  await catalog.api.get(publicSearch.path).query(filters).expect(401);
+  await service(
+    catalog.api.get(publicSearch.path).query(filters),
+    denied,
+  ).expect(403);
+  const restarted = await catalogAt();
+  try {
+    const recovered = await service(
+      restarted.api
+        .get(publicSearch.path)
+        .query({ ...filters, cursor, limit: '2' }),
+    ).expect(200);
+    expect(recovered.body).toEqual(second.body);
+  } finally {
+    await close(restarted);
+  }
+}, 40_000);
+
+it('III mide planes de búsqueda selectiva y amplia con SQL y buffers reales', async () => {
+  await sql(
+    `WITH seeded AS (
+      INSERT INTO app.event(id,owner_id,title,description,category,organizer,venue,starts_at,display_tz,state)
+      SELECT gen_random_uuid(),$1,'Escenario','Plan',
+        CASE WHEN i%4000=0 THEN 'Plan Raro' ELSE 'Plan Común' END,
+        CASE WHEN i%3000=0 THEN 'Peña Pocas' ELSE 'Peña General' END,
+        'Sala','2040-01-01T00:00:00Z'::timestamptz+i*interval '1 minute','UTC',
+        CASE WHEN i%4=3 THEN 'DRAFT' ELSE 'PUBLISHED' END
+      FROM generate_series(1,24000) AS i
+      RETURNING id,category
+    )
+    INSERT INTO app.participant(event_id,position,name)
+    SELECT id,1,CASE WHEN category='Plan Raro' THEN 'Rara Artista' ELSE 'Artista Común' END FROM seeded`,
+    [rootId],
+  );
+  await sql('ANALYZE app.event; ANALYZE app.participant');
+  const defaults = { category: null, organizer: null, participant: null };
+  const plans = [
+    [
+      'categoría selectiva',
+      { category: 'plan rar' },
+      6,
+      'catalog_search_category',
+    ],
+    [
+      'organizador selectivo',
+      { organizer: 'pena poc' },
+      8,
+      'catalog_search_organizer',
+    ],
+    [
+      'participante selectivo',
+      { participant: 'rara artis' },
+      6,
+      'catalog_search_participant',
+    ],
+    ['categoría amplia', { category: 'plan comun' }, 21, null],
+  ];
+  for (const [label, projected, rows, index] of plans) {
+    const { sql: search, bind } = searchStatement(
+      { ...defaults, ...projected },
+      null,
+      21,
+    );
+    const [
+      {
+        'QUERY PLAN': [result],
+      },
+    ] = await sql('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ' + search, bind);
+    const flatten = (node) => [node, ...(node.Plans ?? []).flatMap(flatten)];
+    const nodes = flatten(result.Plan);
+    expect(result.Plan['Actual Rows']).toBe(rows);
+    expect(
+      nodes.some((node) =>
+        node['Sort Key']?.some((key) => key.includes('DESC')),
+      ),
+    ).toBe(true);
+    const indexes = nodes.map((node) => node['Index Name']).filter(Boolean);
+    if (index) expect(indexes).toContain(index);
+    expect(
+      result.Plan['Shared Hit Blocks'] + result.Plan['Shared Read Blocks'],
+    ).toBeGreaterThan(0);
+    process.stdout.write(
+      JSON.stringify({
+        searchPlan: label,
+        indexes,
+        nodes: nodes.map((node) => node['Node Type']),
+        rows,
+        planningMs: result['Planning Time'],
+        executionMs: result['Execution Time'],
+        hits: result.Plan['Shared Hit Blocks'],
+        reads: result.Plan['Shared Read Blocks'],
+        tempReads: result.Plan['Temp Read Blocks'],
+        tempWrites: result.Plan['Temp Written Blocks'],
+      }) + '\n',
+    );
+  }
+  const page = await gateway.api
+    .get(publicSearch.path)
+    .query({ category: 'Plan Común' })
+    .expect(200);
+  expect(page.body.items).toHaveLength(20);
+  expect(page.body.next_cursor).toEqual(expect.any(String));
+  const max = await gateway.api
+    .get(publicSearch.path)
+    .query({ category: 'Plan Común', limit: 50 })
+    .expect(200);
+  expect(max.body.items).toHaveLength(50);
+}, 45_000);
 
 async function register(label, owner) {
   const details = { email: label + '@example.invalid', password };

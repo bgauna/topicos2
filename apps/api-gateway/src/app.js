@@ -38,6 +38,7 @@ import {
   inventoryRead,
   publicDetail,
   publicList,
+  publicSearch,
 } from '@ticketera/contracts/sales';
 
 export function createApp({ config, destination, clock, now } = {}) {
@@ -144,6 +145,7 @@ export function createApp({ config, destination, clock, now } = {}) {
   if (catalog)
     routes.push(
       define(adminEvents, catalog),
+      define(publicSearch, catalog),
       ...[...catalogOperations, publicationPut, publicationGet].map(
         (operation) => define({ ...operation, protected: true }, catalog),
       ),
