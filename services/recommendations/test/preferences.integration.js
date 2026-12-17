@@ -1,10 +1,13 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { URL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import process, { env } from 'node:process';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import supertest from 'supertest';
 import pg from 'pg';
+import { createClient } from '@redis/client';
 import { createApp as createGateway } from '../../../apps/api-gateway/src/app.js';
 import {
   expectOpenApiResponse,
@@ -27,7 +30,7 @@ import { openRecommendationsDatabase } from '../src/database.js';
 import { migrateRecommendations } from '../src/migrations.js';
 import { openRankingPool, rankingAdmission } from '../src/ranking-admission.js';
 import { createBudget } from '@ticketera/contracts/budget';
-import { connectRankingCache } from '../src/ranking-cache.js';
+import { connectRankingCache, rankingCache } from '../src/ranking-cache.js';
 import { startRedis } from './support/redis.js';
 import { rankingStore } from '../src/ranking-store.js';
 import { projectionStore } from '../src/projection-store.js';
@@ -667,7 +670,7 @@ it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexió
   const expiry = () => Date.now() + 60_000;
   const usable = async () =>
     cache.fill(
-      scope,
+      cache.pin(scope),
       'probe',
       { expiresAt: expiry(), payload: 'ready' },
       Date.now,
@@ -680,14 +683,16 @@ it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexió
     const space = redis.cli('GET', 'rc:space');
     expect(
       await cache.fill(
-        scope,
+        cache.pin(scope),
         'short',
         { expiresAt: Date.now() + 30, payload: 1 },
         Date.now,
       ),
     ).toBe(true);
     await delay(60);
-    expect(await cache.read(scope, 'ranking', 'short', Date.now)).toBeNull();
+    expect(
+      await cache.read(cache.pin(scope), 'ranking', 'short', Date.now),
+    ).toBeNull();
     const result = await readFresh(subject);
     expect(result.mode).toBe('PERSONALIZED');
     expect(await readFresh(subject)).toEqual(result);
@@ -712,7 +717,7 @@ it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexió
         async () => {
           await cache.tick();
           return cache.fill(
-            scope,
+            cache.pin(scope),
             'old-flight',
             { expiresAt: expiry(), payload: 1 },
             Date.now,
@@ -730,7 +735,7 @@ it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexió
     await cache.tick();
     expect(
       await cache.fill(
-        scope,
+        cache.pin(scope),
         'old-flight',
         { expiresAt: expiry(), payload: 1 },
         Date.now,
@@ -738,7 +743,7 @@ it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexió
     ).toBe(false);
     expect(
       await cache.fill(
-        next,
+        cache.pin(next),
         'new-flight',
         { expiresAt: expiry(), payload: 2 },
         Date.now,
@@ -777,7 +782,7 @@ it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexió
         async () => {
           await cache.tick();
           return cache.fill(
-            next,
+            cache.pin(next),
             'before-events',
             { expiresAt: expiry(), payload: 1 },
             Date.now,
@@ -816,7 +821,7 @@ it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexió
             !!selected &&
             selected !== space &&
             (await cache.fill(
-              afterPromotion,
+              cache.pin(afterPromotion),
               'restored',
               { expiresAt: expiry(), payload: 3 },
               Date.now,
@@ -970,3 +975,284 @@ it('4.3 concilia cuotas móviles y permisos físicos con dos pools reales y reci
     await second.end();
   }
 }, 20_000);
+
+it('REV-II-010 converge de dos reconexiones y mantiene la admisión y las barreras', async () => {
+  const redis = await startRedis();
+  const observations = [];
+  const replicas = Array.from(Array(2).keys(), () => {
+    const client = createClient({
+      url: redis.url,
+      username: 'recommendations',
+      password: redis.password,
+      disableOfflineQueue: true,
+      socket: { connectTimeout: 150, reconnectStrategy: false },
+    });
+    const cache = rankingCache(client, runtime, (metric, labels) =>
+      observations.push([metric, labels]),
+    );
+    return { client, cache };
+  });
+  const [first, second] = replicas;
+  const subject = randomUUID();
+  const preferences = preferencesStore(runtime);
+  await preferences.replace(subject, ['teatro'], createBudget());
+  const epoch = (await projectionStore(runtime).control()).epoch;
+  const initialScope = { subject, epoch, revision: '1' };
+  const readSpace = () => redis.cli('GET', 'rc:space');
+  const value = { payload: 'fixture', expiresAt: Date.now() + 30_000 };
+  const secondPool = openRankingPool(rankSettings);
+  let release;
+  const barrier = new Promise((resolve) => {
+    release = resolve;
+  });
+  let held;
+  const rotated = () =>
+    observations.filter(
+      ([event, labels]) =>
+        event === 'redis_cache_spaces_total' && labels.resultado === 'rotated',
+    ).length;
+  const common = async (scope, previous) => {
+    await Promise.all(replicas.map(({ cache }) => cache.tick()));
+    const selected = readSpace();
+    return (
+      selected &&
+      selected !== previous &&
+      replicas.every(({ cache }) => cache.pin(scope).space === selected)
+    );
+  };
+  try {
+    await first.cache.tick();
+    const initial = readSpace();
+    expect(initial).toMatch(/^[0-9a-f-]{36}$/);
+    await second.cache.tick();
+    expect(readSpace()).toBe(initial);
+    expect(rotated()).toBe(1);
+    const stalePin = first.cache.pin(initialScope);
+    expect(
+      await first.cache.fill(stalePin, 'warm-before', value, Date.now),
+    ).toBe(true);
+    expect(
+      await second.cache.read(
+        second.cache.pin(initialScope),
+        'ranking',
+        'warm-before',
+        Date.now,
+      ),
+    ).toEqual(value);
+
+    // Simultaneous transport disconnects leave the previous Redis keyspace present.
+    await Promise.all(
+      replicas.map(({ client }) => Promise.resolve(client.destroy())),
+    );
+    await expect
+      .poll(() => common(initialScope, initial), { timeout: 9000 })
+      .toBe(true);
+    expect(rotated()).toBe(2);
+    expect(
+      await first.cache.fill(stalePin, 'previous-flight', value, Date.now),
+    ).toBe(false);
+    expect(
+      await second.cache.read(
+        second.cache.pin(initialScope),
+        'ranking',
+        'warm-before',
+        Date.now,
+      ),
+    ).toBeNull();
+
+    const newPrevious = readSpace();
+    redis.stop();
+    await preferences.replace(subject, [], createBudget());
+    const updatedScope = { ...initialScope, revision: '2' };
+    const entered = [];
+    held = Promise.allSettled(
+      Array.from(Array(8).keys(), (index) =>
+        rankingAdmission(index % 2 ? rankPool : secondPool)(
+          createBudget(),
+          () => {
+            entered.push(index);
+            return barrier;
+          },
+        ),
+      ),
+    );
+    await expect.poll(() => entered.length, { timeout: 2000 }).toBe(8);
+    await expect(
+      rankingAdmission(secondPool)(createBudget(), () => {}),
+    ).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    redis.restart();
+    await expect
+      .poll(() => common(updatedScope, newPrevious), { timeout: 12000 })
+      .toBe(true);
+    expect(rotated()).toBe(3);
+    await expect(
+      rankingAdmission(rankPool)(createBudget(), () => {}),
+    ).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    expect(
+      await first.cache.fill(
+        first.cache.pin(initialScope),
+        'old-revision',
+        value,
+        Date.now,
+      ),
+    ).toBe(false);
+    expect(
+      await first.cache.fill(
+        first.cache.pin(updatedScope),
+        'after-restart',
+        value,
+        Date.now,
+      ),
+    ).toBe(true);
+    expect(
+      await second.cache.read(
+        second.cache.pin(updatedScope),
+        'ranking',
+        'after-restart',
+        Date.now,
+      ),
+    ).toEqual(value);
+    release();
+    expect((await held).every((result) => result.status === 'fulfilled')).toBe(
+      true,
+    );
+  } finally {
+    release();
+    await held;
+    await Promise.all(replicas.map(({ cache }) => cache.stop()));
+    await secondPool.end();
+    redis.close();
+  }
+}, 40_000);
+
+it('REV-II-011 conserva recibos y suspende admisiones tras un reinicio real de PostgreSQL', async () => {
+  const owned = await startPostgres({ restartable: true });
+  const passwords = [secret(), secret(), secret()];
+  const settings = (user, password) => ({
+    ...owned.admin,
+    database: 'recommendations_db',
+    user,
+    password,
+  });
+  let operator, rank, migration;
+  const receipt = randomUUID();
+  const admit = async (id) =>
+    (await rank.query('SELECT app.admit_ranking($1) AS slot', [id])).rows[0]
+      .slot;
+  const connectOperator = async () => {
+    operator = new pg.Client(
+      settings('recommendations_migrator', passwords[0]),
+    );
+    await operator.connect();
+  };
+  const connectRank = async () => {
+    rank = new pg.Client(settings('recommendations_rank', passwords[2]));
+    await rank.connect();
+  };
+  try {
+    await provisionRecommendations(owned.admin, passwords);
+    migration = openRecommendationsDatabase(
+      settings('recommendations_migrator', passwords[0]),
+    );
+    await migrateRecommendations(migration);
+    await migration.close();
+    migration = undefined;
+    await connectOperator();
+    await connectRank();
+    const priorSlot = await admit(receipt);
+    expect(priorSlot).toBeTypeOf('number');
+    const initial = (
+      await operator.query(
+        'SELECT primary_started_at::text,last_granted_at::text FROM app.ranking_admission_clock',
+      )
+    ).rows[0];
+    const original = (
+      await operator.query(
+        'SELECT * FROM app.ranking_admission WHERE receipt=$1',
+        [receipt],
+      )
+    ).rows[0];
+    await rank.end();
+    await operator.end();
+    rank = undefined;
+    operator = undefined;
+
+    await owned.restart();
+    await connectOperator();
+    await connectRank();
+    const proof = (
+      await operator.query(
+        'SELECT pg_postmaster_start_time()::text AS started, pg_is_in_recovery() AS standby',
+      )
+    ).rows[0];
+    expect(Date.parse(proof.started)).toBeGreaterThan(
+      Date.parse(initial.primary_started_at),
+    );
+    expect(proof.standby).toBe(false);
+    expect(await admit(randomUUID())).toBeNull();
+    expect(
+      (
+        await operator.query(
+          'SELECT primary_started_at::text,last_granted_at::text FROM app.ranking_admission_clock',
+        )
+      ).rows[0],
+    ).toEqual(initial);
+    expect(
+      (
+        await operator.query(
+          'SELECT * FROM app.ranking_admission WHERE receipt=$1',
+          [receipt],
+        )
+      ).rows[0],
+    ).toEqual(original);
+    await expect(
+      rank.query(
+        'UPDATE app.ranking_admission_clock SET primary_started_at=clock_timestamp()',
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+
+    const handbook = await readFile(
+      new URL('../README.md', import.meta.url),
+      'utf8',
+    );
+    const fence = String.fromCharCode(96).repeat(3);
+    const recovery = handbook.split(fence + 'sql')[1].split(fence)[0];
+    await operator.query('BEGIN');
+    try {
+      const rejected = await operator.query(recovery, [
+        initial.primary_started_at,
+        initial.primary_started_at,
+      ]);
+      expect(rejected.rowCount).toBe(0);
+      const accepted = await operator.query(recovery, [
+        initial.primary_started_at,
+        proof.started,
+      ]);
+      expect(
+        accepted.rows.map((row) =>
+          Object.fromEntries(
+            Object.entries(row).map(([key, value]) => [key, value.getTime()]),
+          ),
+        ),
+      ).toEqual([
+        {
+          primary_started_at: Date.parse(proof.started),
+          last_granted_at: Date.parse(initial.last_granted_at),
+        },
+      ]);
+      await operator.query('COMMIT');
+    } catch (error) {
+      await operator.query('ROLLBACK');
+      throw error;
+    }
+    expect(await admit(receipt)).toBeNull();
+    expect(await admit(randomUUID())).toBeTypeOf('number');
+  } finally {
+    await Promise.allSettled([
+      operator?.end(),
+      rank?.end(),
+      migration?.close(),
+    ]);
+    owned.close();
+  }
+}, 90_000);

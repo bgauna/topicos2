@@ -105,11 +105,12 @@ export function rankingStore(
           if (!first?.ready) throw unavailable();
           const t = first.evaluated_at.getTime();
           const coverage = Math.floor(t / minuteWindow) * minuteWindow;
-          const scope = {
+          const revisions = {
             subject,
             epoch: first.epoch,
             revision: first.preference_revision,
           };
+          const scope = cache?.pin(revisions) ?? revisions;
           const rankingKey = [
             policyVersion,
             'rank',
@@ -139,7 +140,8 @@ export function rankingStore(
             clockMarginMs;
           const cached = await cache?.read(scope, 'ranking', rankingKey, upper);
           if (cached) return { guard, snapshot: guard, entry: cached };
-          const running = inProgress.get(rankingKey);
+          const flightKey = (scope.space ?? '') + ':' + rankingKey;
+          const running = inProgress.get(flightKey);
           if (running) {
             observe('rank_shared_requests_total', { resultado: 'shared' });
             const sharedEntry = await running;
@@ -216,11 +218,11 @@ export function rankingStore(
             }
           };
           const pending = compose();
-          inProgress.set(rankingKey, pending);
+          inProgress.set(flightKey, pending);
           try {
             return await pending;
           } finally {
-            inProgress.delete(rankingKey);
+            inProgress.delete(flightKey);
           }
         });
         budget.require();

@@ -4,6 +4,13 @@ import { createClient } from '@redis/client';
 
 const spaceKey = 'rc:space';
 const key = (space, kind) => `rc:${space}:${kind}`;
+const rotateOrJoin = `
+local selected=redis.call('GET',KEYS[1])
+if not selected or selected==ARGV[1] then
+  redis.call('SET',KEYS[1],ARGV[2])
+  return {ARGV[2],1}
+end
+return {selected,0}`;
 const boundary = `
 local function older(a,b)
   return b and (#a<#b or (#a==#b and a<b))
@@ -27,7 +34,9 @@ return 1`;
 export function rankingCache(client, connection, observe = () => {}) {
   let space = null;
   let rotate = true;
+  let lastSpace = '';
   let current;
+  let stopped = false;
   const call = () =>
     client.withCommandOptions({
       abortSignal: globalThis.AbortSignal.timeout(40),
@@ -52,18 +61,33 @@ export function rankingCache(client, connection, observe = () => {}) {
     }
   }
   async function drain() {
-    if (!client.isOpen) await client.connect();
-    if (!client.isReady) return;
-    if (rotate) {
-      space = null;
-      await call().set(spaceKey, randomUUID());
+    let selected;
+    try {
+      if (!client.isOpen) await client.connect();
+      if (!client.isReady || stopped) return;
+      if (rotate) {
+        const [joined, changed] = await call().eval(rotateOrJoin, {
+          keys: [spaceKey],
+          arguments: [lastSpace, randomUUID()],
+        });
+        selected = joined;
+        observe('redis_cache_spaces_total', {
+          resultado: changed === 1 ? 'rotated' : 'joined',
+        });
+      } else {
+        selected = await call().get(spaceKey);
+      }
       rotate = false;
+    } catch (error) {
+      if (client.isOpen) client.destroy();
+      throw error;
     }
-    const selected = await call().get(spaceKey);
     if (!selected) {
+      space = null;
       rotate = true;
       return;
     }
+    lastSpace = selected;
     if (selected !== space) space = null;
     const [pending] = await cleanupQuery(
       `
@@ -85,13 +109,18 @@ export function rankingCache(client, connection, observe = () => {}) {
         { space: selected, scope, revision },
       );
     }
-    if (pending.length < 100) space = selected;
+    if (
+      !stopped &&
+      pending.length < 100 &&
+      (await call().get(spaceKey)) === selected
+    )
+      space = selected;
   }
   const tick = () => {
+    if (stopped) return current;
     current ??= drain()
       .catch(() => {
         space = null;
-        if (client.isOpen) client.destroy();
       })
       .finally(() => {
         current = undefined;
@@ -113,20 +142,24 @@ export function rankingCache(client, connection, observe = () => {}) {
   function keys(scope, entry) {
     return [
       spaceKey,
-      key(space, 'revision:global'),
-      key(space, 'revision:' + scope.subject),
-      key(space, entry),
+      key(scope.space, 'revision:global'),
+      key(scope.space, 'revision:' + scope.subject),
+      key(scope.space, entry),
     ];
   }
   return {
     tick,
+    pin(scope) {
+      return { ...scope, space };
+    },
     async read(scope, type, entry, upperClock) {
       let resultado = 'bypass';
       const start = globalThis.performance.now();
       try {
-        if (!space || !client.isReady) return null;
+        if (!scope.space || scope.space !== space || !client.isReady)
+          return null;
         const raw = await evaluate(keys(scope, entry), [
-          space,
+          scope.space,
           'read',
           scope.epoch,
           scope.revision,
@@ -154,13 +187,14 @@ export function rankingCache(client, connection, observe = () => {}) {
       }
     },
     async fill(scope, entry, value, upperClock) {
-      if (!space || !client.isReady) return false;
+      if (!scope.space || scope.space !== space || !client.isReady)
+        return false;
       const remaining = Math.floor(value.expiresAt - upperClock());
       if (remaining < 1) return false;
       try {
         return (
           (await evaluate(keys(scope, entry), [
-            space,
+            scope.space,
             'write',
             scope.epoch,
             scope.revision,
@@ -173,6 +207,8 @@ export function rankingCache(client, connection, observe = () => {}) {
       }
     },
     async stop() {
+      stopped = true;
+      space = null;
       clearInterval(timer);
       if (client.isOpen) client.destroy();
       await current;

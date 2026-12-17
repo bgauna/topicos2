@@ -43,3 +43,27 @@ Se puede reducir el TTL de ranking con `RECOMMENDATIONS_RANK_TTL`. `RECOMMENDATI
 El rol `recommendations_rank` tiene un límite de ocho conexiones físicas. PostgreSQL decide cada recibo bajo una guarda durable, con 40 admisiones en una ventana móvil de un segundo y cuatro carriles de 10. Cada carril admite dos sesiones de ejecución. Cada recibo permite una consulta de guarda y hasta una consulta consolidada, con un presupuesto SQL de negocio de 300 ms. La conexión se descarta al interrumpir una consulta y el servidor libera su exclusión al terminar la sesión. Un cambio del arranque del primario suspende admisiones hasta que se verifique continuidad del registro. El fallo o exceso de cuota devuelve 503. La caída de Redis conserva este mismo control.
 
 Los registros de `ranking_metrics` informan series por clase, resultado y tipo, con contadores y tiempos acumulados y máximos. Las etiquetas carecen de identificadores de Clientes, compras, snapshots y claves Redis. Los permisos en vuelo se agregan sumando la muestra de cada instancia. Las adquisiciones, denegaciones y recibos sin ejecución se cuentan separadamente de las consultas efectivas.
+
+### Recuperación de admisión PostgreSQL (REV-II-011)
+
+Ante un reinicio o cambio de primario, el ranking responde 503 mientras el arranque vigente difiera del marcador durable. El operador de PostgreSQL debe confirmar un único primario y aislar el anterior, pausar la limpieza de recibos y cotejar el marcador, el último recibo y el historial de restauración o promoción. La fecha del servidor debe haber superado en al menos un segundo la última admisión registrada. Comprobar que el rol `recommendations_rank` conserva ocho conexiones como límite y que no hay sesiones con permisos de admisión ocupados. Si falta el último recibo o no puede demostrarse continuidad, conservar la suspensión y elevar el incidente.
+
+Con evidencia suficiente y autorización humana, ejecutar como propietario de la base esta sentencia parametrizada, dentro de una transacción. El primer parámetro es el marcador anterior comprobado. El segundo es el nuevo arranque verificado. Confirmar una sola fila actualizada y conservar sus valores como evidencia operativa.
+
+```sql
+UPDATE app.ranking_admission_clock AS marker
+SET primary_started_at = $2::timestamptz
+WHERE singleton
+  AND marker.primary_started_at = $1::timestamptz
+  AND $2::timestamptz = pg_postmaster_start_time()
+  AND NOT pg_is_in_recovery()
+  AND clock_timestamp() >= marker.last_granted_at + interval '1 second'
+  AND marker.last_granted_at = (SELECT max(admitted_at) FROM app.ranking_admission)
+  AND NOT EXISTS (
+    SELECT FROM pg_locks
+    WHERE locktype='advisory' AND classid=710024004 AND objsubid=2 AND granted
+  )
+RETURNING marker.primary_started_at, marker.last_granted_at;
+```
+
+Conservar íntegros los recibos y la marca horaria. Después de confirmar, verificar una lectura admitida con nueva identidad de solicitud y el rechazo al repetir un recibo conservado. Confirmar salud de la proyección antes de declarar recuperado el endpoint. El ensayo local cubre un reinicio del mismo PostgreSQL con su registro durable. La prueba operativa de un failover distribuido requiere un entorno con réplica y evidencia de aislamiento del primario anterior.

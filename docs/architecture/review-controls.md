@@ -134,8 +134,8 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **Aspecto que debe concretarse.** Definir cómo impedir o acotar la repoblación obsoleta. Cubrir escrituras concurrentes, invalidaciones fuera de orden y degradación ante caída de Redis. PostgreSQL conserva la autoridad para reservar y confirmar.
 - **Evidencia esperada.** Pruebas con actualización entre lectura y repoblación, invalidaciones reordenadas, Redis caído y compra con caché desactualizada. Comprobar los límites acordados. Referencias: CA-RNF-010-01, CA-RNF-010-03, CA-RNF-018-01 y CA-RNF-018-02.
 - **Estado del diseño.** Especificado en D-II-04, REV-II-001 a REV-II-003.
-- **Implementación.** Caché, barrera de invalidación y admisión de Bloque 4.
-- **Evidencia operativa.** [Pruebas y resultados de I-024](../bitacora/I-024.md#decisiones-y-verificación-del-bloque-4).
+- **Implementación.** Caché, barrera de invalidación y admisión de Bloque 4. La rotación de espacios entre réplicas se coordina en Redis y cada repoblación queda vinculada al espacio de origen.
+- **Evidencia operativa.** [Pruebas de I-024](../bitacora/I-024.md#decisiones-y-verificación-del-bloque-4) y [reconexión concurrente y recuperación en I-025](../bitacora/I-025.md#revisión-del-bloque-4).
 
 ## Etapa III
 
