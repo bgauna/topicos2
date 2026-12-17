@@ -20,7 +20,7 @@ const secret = () => randomBytes(32).toString('base64url');
 const credential = (id, token, permissions) => ({ id, token, permissions });
 const pilotDirectory = join(tmpdir(), 'ticketera-tls-');
 
-function certificates(variables) {
+function certificates(variables, recommendations) {
   const folder = mkdtempSync(pilotDirectory);
   const preferred = 'C:/Program Files/Git/usr/bin/openssl.exe';
   const openssl =
@@ -54,7 +54,9 @@ function certificates(variables) {
       'ca.pem',
     );
     variables.CORE_CA_FILE = join(folder, 'ca.pem');
-    for (const service of ['identity', 'catalog', 'ticketing']) {
+    const services = ['identity', 'catalog', 'ticketing'];
+    if (recommendations) services.push('recommendations');
+    for (const service of services) {
       run(
         'req',
         '-newkey',
@@ -121,6 +123,7 @@ function removeCertificates(folder) {
 
 export function coreProject(
   project = 'ticketera-core-' + randomUUID().slice(0, 12),
+  { recommendations = false } = {},
 ) {
   const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const json = JSON.stringify;
@@ -206,6 +209,51 @@ export function coreProject(
     IDENTITY_SEED_EMAIL: admin.email,
     IDENTITY_SEED_PASSWORD: admin.password,
   };
+  if (recommendations) {
+    const gr = secret(),
+      ri = secret(),
+      rc = secret(),
+      rt = secret();
+    Object.assign(variables, {
+      GATEWAY_RECOMMENDATIONS_SERVICE_TOKEN: gr,
+      RECOMMENDATIONS_IDENTITY_SERVICE_TOKEN: ri,
+      RECOMMENDATIONS_CATALOG_SERVICE_TOKEN: rc,
+      RECOMMENDATIONS_TICKETING_SERVICE_TOKEN: rt,
+      RECOMMENDATIONS_INTERNAL_CLIENTS: json([
+        credential('api-gateway', gr, [
+          'recommendations:preferences:read',
+          'recommendations:preferences:write',
+          'recommendations:rank:read',
+        ]),
+      ]),
+      CATALOG_EXPORT_PASSWORD: secret(),
+      TICKETING_EXPORT_PASSWORD: secret(),
+      RECOMMENDATIONS_MIGRATION_PASSWORD: secret(),
+      RECOMMENDATIONS_RUNTIME_PASSWORD: secret(),
+      RECOMMENDATIONS_RANK_PASSWORD: secret(),
+      RECOMMENDATIONS_NATS_PASSWORD: secret(),
+      RECOMMENDATIONS_REDIS_PASSWORD: secret(),
+    });
+    for (const [name, client] of [
+      [
+        'IDENTITY',
+        credential('recommendations', ri, ['identity:authorization:read']),
+      ],
+      [
+        'CATALOG',
+        credential('recommendations', rc, ['catalog:recommendations:snapshot']),
+      ],
+      [
+        'TICKETING',
+        credential('recommendations', rt, [
+          'ticketing:recommendations:snapshot',
+        ]),
+      ],
+    ]) {
+      const key = name + '_INTERNAL_CLIENTS';
+      variables[key] = json([...JSON.parse(variables[key]), client]);
+    }
+  }
   const dockerSecrets = {};
   let tls;
   function run(bin, args, timeout = 180_000) {
@@ -251,6 +299,9 @@ export function coreProject(
         'infra/compose.yaml',
         '-f',
         'infra/core.compose.yaml',
+        ...(recommendations
+          ? ['-f', 'infra/recommendations.compose.yaml']
+          : []),
         ...args,
       ],
       340_000,
@@ -268,8 +319,8 @@ export function coreProject(
     ]).split('|');
     return { container, image, started, version };
   }
-  function start() {
-    tls = certificates(variables);
+  function start({ beforeServices } = {}) {
+    tls = certificates(variables, recommendations);
     infra('init');
     Object.assign(
       dockerSecrets,
@@ -281,7 +332,9 @@ export function coreProject(
     infra('bootstrap');
     infra('migrate');
     infra('provision-stream');
-    compose('build', 'identity', 'catalog', 'ticketing', 'gateway', 'web');
+    const services = ['identity', 'catalog', 'ticketing', 'gateway', 'web'];
+    if (recommendations) services.push('recommendations');
+    compose('build', ...services);
     for (const owner of ['identity', 'catalog', 'ticketing']) {
       const prefix = owner.toUpperCase();
       const password = prefix + '_MIGRATION_PASSWORD';
@@ -308,18 +361,69 @@ export function coreProject(
       'node',
       'services/identity/scripts/seed.js',
     );
-    compose(
-      'up',
-      '-d',
-      '--wait',
-      '--wait-timeout',
-      '90',
-      'identity',
-      'catalog',
-      'ticketing',
-      'gateway',
-      'web',
-    );
+    if (recommendations) {
+      for (const owner of ['catalog', 'ticketing']) {
+        compose(
+          'run',
+          '--rm',
+          '--no-deps',
+          '-e',
+          'POSTGRES_HOST=postgres',
+          '-e',
+          'POSTGRES_PASSWORD',
+          '-e',
+          owner.toUpperCase() + '_EXPORT_PASSWORD',
+          owner,
+          'node',
+          'packages/owner-snapshot/src/setup.js',
+          owner,
+        );
+      }
+      compose(
+        'run',
+        '--rm',
+        '--no-deps',
+        '-e',
+        'POSTGRES_PASSWORD',
+        '-e',
+        'RECOMMENDATIONS_MIGRATION_PASSWORD',
+        'recommendations',
+        'node',
+        'services/recommendations/scripts/provision.js',
+      );
+      compose(
+        'run',
+        '--rm',
+        '--no-deps',
+        '-e',
+        'RECOMMENDATIONS_MIGRATION_PASSWORD',
+        'recommendations',
+        'node',
+        'services/recommendations/scripts/migrate.js',
+      );
+      compose(
+        'up',
+        '-d',
+        '--wait',
+        '--wait-timeout',
+        '90',
+        'nats',
+        'recommendations-redis',
+      );
+      compose(
+        'run',
+        '--rm',
+        '--no-deps',
+        'nats-cli',
+        'consumer',
+        'add',
+        'CORE_EVENTS',
+        '--config',
+        '/opt/core/nats/recommendations-consumer.json',
+      );
+    }
+    beforeServices?.();
+    compose('up', '-d', '--wait', '--wait-timeout', '90', ...services);
   }
   const origin = (name, port) => {
     const bound = compose('port', name, String(port));

@@ -6,7 +6,13 @@ export const traceHeaders = {
   correlationId: 'x-correlation-id',
 };
 
-export const httpServices = ['api-gateway', 'identity', 'catalog', 'ticketing'];
+export const httpServices = [
+  'api-gateway',
+  'identity',
+  'catalog',
+  'ticketing',
+  'recommendations',
+];
 
 export const errorDefinitions = Object.freeze({
   INVALID_INPUT: [400, 'La entrada no cumple el contrato.', 'validation'],

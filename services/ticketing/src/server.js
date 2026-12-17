@@ -1,4 +1,6 @@
 import process from 'node:process';
+import { configureSnapshot } from '@ticketera/owner-snapshot';
+import { ticketingSnapshotSource } from './snapshot-source.js';
 import { listenService } from '@ticketera/contracts/listener';
 import { createApp } from './app.js';
 import { ticketingSettings } from './config.js';
@@ -12,10 +14,11 @@ import { salesHistory } from './sales-history.js';
 import { expiration, startSalesMaintenance } from './expiration.js';
 import { ticketingOutbox } from './outbox.js';
 
-let connection, stopOutbox;
+let connection, snapshots, stopOutbox;
 async function fail() {
   await stopOutbox?.();
   await connection?.close();
+  await snapshots?.stop();
   process.stderr.write(
     'Ticketing no pudo iniciar. Compruebe la configuración y las migraciones.\n',
   );
@@ -24,9 +27,16 @@ async function fail() {
 try {
   const config = ticketingSettings();
   connection = openTicketingDatabase(config.database);
+  snapshots = configureSnapshot(
+    'ticketing',
+    config,
+    openTicketingDatabase,
+    ticketingSnapshotSource,
+  );
   const purchasing = purchases(connection);
   const app = createApp({
     config,
+    snapshot: snapshots?.store,
     inventory: ticketingInventory(connection),
     reads: inventoryReads(connection),
     sales: {
@@ -37,6 +47,7 @@ try {
     commands: saleCommands(connection),
   });
   const server = listenService(app, config.port).once('error', fail);
+  if (snapshots) server.once('close', snapshots.stop);
   server.once('listening', () => {
     if (config.outbox) {
       stopOutbox = ticketingOutbox(connection, config.outbox).start();

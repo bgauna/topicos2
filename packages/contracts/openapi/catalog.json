@@ -12,6 +12,238 @@
     }
   ],
   "paths": {
+    "/internal/v1/recommendations/snapshots": {
+      "post": {
+        "operationId": "catalogSnapshotCreate",
+        "summary": "Materializar el snapshot propietario.",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "x-caller": "recommendations",
+        "x-permission": "catalog:recommendations:snapshot",
+        "responses": {
+          "200": {
+            "description": "Operación confirmada.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.json#/components/schemas/SnapshotManifest"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError400"
+          },
+          "401": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError401"
+          },
+          "403": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError403"
+          },
+          "404": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError404"
+          },
+          "503": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError503"
+          }
+        }
+      }
+    },
+    "/internal/v1/recommendations/snapshots/{id}": {
+      "get": {
+        "operationId": "catalogSnapshotPage",
+        "summary": "Leer una página del snapshot propietario.",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "x-caller": "recommendations",
+        "x-permission": "catalog:recommendations:snapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Cursor opaco emitido para este snapshot."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación confirmada.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.json#/components/schemas/CatalogSnapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError400"
+          },
+          "401": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError401"
+          },
+          "403": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError403"
+          },
+          "404": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError404"
+          },
+          "503": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "catalogSnapshotCancel",
+        "summary": "Revocar el snapshot propietario.",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "x-caller": "recommendations",
+        "x-permission": "catalog:recommendations:snapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación confirmada.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "const": "ok"
+                    }
+                  },
+                  "required": ["status"]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError400"
+          },
+          "401": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError401"
+          },
+          "403": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError403"
+          },
+          "404": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError404"
+          },
+          "503": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError503"
+          }
+        }
+      }
+    },
+    "/internal/v1/recommendations/projection-health": {
+      "get": {
+        "operationId": "catalogSnapshotHealth",
+        "summary": "Consultar la antigüedad del outbox propietario.",
+        "security": [
+          {
+            "ServiceId": [],
+            "ServiceToken": []
+          }
+        ],
+        "x-caller": "recommendations",
+        "x-permission": "catalog:recommendations:snapshot",
+        "responses": {
+          "200": {
+            "description": "Operación confirmada.",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "X-Correlation-Id": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.json#/components/schemas/ProjectionHealth"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError400"
+          },
+          "401": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError401"
+          },
+          "403": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError403"
+          },
+          "404": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError404"
+          },
+          "503": {
+            "$ref": "./recommendations.json#/components/responses/SnapshotError503"
+          }
+        }
+      }
+    },
     "/api/v1/owner/events": {
       "post": {
         "operationId": "privatecatalogEventCreate",

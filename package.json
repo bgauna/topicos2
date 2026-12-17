@@ -12,8 +12,10 @@
     "services/identity",
     "services/catalog",
     "services/ticketing",
+    "services/recommendations",
     "packages/contracts",
-    "packages/messaging"
+    "packages/messaging",
+    "packages/owner-snapshot"
   ],
   "scripts": {
     "lint": "eslint .",

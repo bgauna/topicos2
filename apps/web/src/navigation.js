@@ -6,6 +6,7 @@ export const paths = [
   ['login', /^\/sesion\/?$/],
   ['register', /^\/registro\/?$/],
   ['reservation', /^\/reservas\/([0-9a-f-]{36})\/?$/i, ['CLIENT']],
+  ['recommendations', /^\/recomendaciones\/?$/, ['CLIENT']],
   ['tickets', /^\/mis-entradas\/?$/, ['CLIENT']],
   ['ticket', /^\/mis-entradas\/([0-9a-f-]{36})\/?$/i, ['CLIENT']],
   ['owner', /^\/gestion\/?$/, ['EVENT_OWNER', 'ADMIN']],

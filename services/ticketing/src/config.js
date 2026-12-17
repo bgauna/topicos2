@@ -21,6 +21,7 @@ const integerSetting = (value, fallback, maximum) =>
     .pipe(z.int().min(1).max(maximum))
     .parse(value ?? fallback);
 export const ticketingPermissions = [
+  'ticketing:recommendations:snapshot',
   'ticketing:inventory:write',
   'ticketing:inventory:read',
   'ticketing:inventory:public',
@@ -78,6 +79,10 @@ export function ticketingSettings(vars = env) {
       2147483647,
     ),
     database: databaseSettings(true, vars),
+    exportPassword:
+      vars.TICKETING_EXPORT_PASSWORD === undefined
+        ? undefined
+        : serviceTokenSchema.parse(vars.TICKETING_EXPORT_PASSWORD),
     outbox: publisherSettings(
       'ticketing_publisher',
       vars.TICKETING_NATS_URL,

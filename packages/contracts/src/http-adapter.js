@@ -199,7 +199,16 @@ export function createHttpApp({
     state.logged = true;
     if (status >= 500) logger.error(record, 'http_request');
     else logger.info(record, 'http_request');
-    response.writeHead(status, headers);
+    response.writeHead(
+      status,
+      state.privateResponse
+        ? {
+            ...headers,
+            'cache-control': 'private, no-store',
+            ...(status === 503 ? { 'retry-after': '1' } : {}),
+          }
+        : headers,
+    );
     response.end(request.method === 'HEAD' ? undefined : payload);
   }
 
@@ -215,6 +224,7 @@ export function createHttpApp({
       async (request, response, next) => {
         const state = response.locals.http;
         state.route = route.name;
+        state.privateResponse = route.privateResponse === true;
         if (
           route.budget &&
           (!request.url.startsWith('/') ||
@@ -228,35 +238,37 @@ export function createHttpApp({
           serviceCaller.authorize(route.name);
         }
         if (route.budget || route.authenticateService) {
+          const total = route.serviceBudgetMs ?? limits.total;
           const raw = route.authenticateService
             ? readHeader(request, budgetHeader)
             : undefined;
           if (
             route.authenticateService &&
             request.headersDistinct[budgetHeader] &&
-            (!raw ||
-              !/^[1-9][0-9]{0,3}$/.test(raw) ||
-              Number(raw) > limits.total)
+            (!raw || !/^[1-9][0-9]{0,4}$/.test(raw) || Number(raw) > total)
           )
             throw new HttpError('INVALID_INPUT');
           state.budget = createBudget(
             clock,
             state.started,
-            raw ? Number(raw) : limits.total,
+            raw ? Number(raw) : total,
           );
           state.budget.require();
         }
         if (route.budget) {
-          const timer = setTimeout(() => {
-            if (!state.logged)
-              next(
-                new HttpError(
-                  state.effectPossible
-                    ? 'RESULT_UNKNOWN'
-                    : 'DEPENDENCY_UNAVAILABLE',
-                ),
-              );
-          }, state.budget.require());
+          const timer = setTimeout(
+            () => {
+              if (!state.logged)
+                next(
+                  new HttpError(
+                    state.effectPossible
+                      ? 'RESULT_UNKNOWN'
+                      : 'DEPENDENCY_UNAVAILABLE',
+                  ),
+                );
+            },
+            state.budget.require(route.serviceBudgetMs ?? limits.total),
+          );
           response.once('finish', () => clearTimeout(timer));
           response.once('close', () => clearTimeout(timer));
         }

@@ -10,7 +10,7 @@ const files = new URL('../../../../infra/nats/', import.meta.url);
 const json = async (name) =>
   JSON.parse(await readFile(new URL(name, files), 'utf8'));
 
-export async function startJetStream() {
+export async function startJetStream({ recommendations = false } = {}) {
   const image =
     'nats:2.14.10-alpine@sha256:311da47e2f31c26e99c623cd78d486a1e8ab039c49b32652770bb91a4f70512e';
   const name = 'ticketera-g13-' + randomUUID().slice(0, 12);
@@ -19,6 +19,9 @@ export async function startJetStream() {
     catalog_publisher: 'CATALOG_NATS_PASSWORD',
     ticketing_publisher: 'TICKETING_NATS_PASSWORD',
     core_integration: 'CORE_INTEGRATION_NATS_PASSWORD',
+    ...(recommendations
+      ? { recommendations: 'RECOMMENDATIONS_NATS_PASSWORD' }
+      : {}),
   };
   const secrets = Object.fromEntries(
     Object.values(names).map((key) => [key, randomBytes(24).toString('hex')]),
@@ -42,7 +45,9 @@ export async function startJetStream() {
     ...Object.keys(secrets).flatMap((key) => ['-e', key]),
     '--mount',
     'type=bind,source=' +
-      fileURLToPath(new URL('nats.conf', files)).replaceAll('\\', '/') +
+      fileURLToPath(
+        new URL(recommendations ? 'recommendations.conf' : 'nats.conf', files),
+      ).replaceAll('\\', '/') +
       ',target=/etc/nats/nats.conf,readonly',
     image,
     '--config',
@@ -79,6 +84,11 @@ export async function startJetStream() {
         config.name,
         await json('core-integration.json'),
       );
+      if (recommendations)
+        await manager.consumers.add(
+          config.name,
+          await json('recommendations-consumer.json'),
+        );
     } finally {
       await admin.close();
     }

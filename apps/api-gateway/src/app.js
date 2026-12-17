@@ -7,6 +7,10 @@ import { createJwtVerifier } from '@ticketera/contracts/jwt';
 import { createInternalClient } from '@ticketera/contracts/transport';
 import { userBearer } from '@ticketera/contracts/trust';
 import {
+  recommendationsOperations,
+  rejectSubjectHeaders,
+} from '@ticketera/contracts/recommendations';
+import {
   publicationGet,
   publicationPut,
   routePath,
@@ -45,6 +49,8 @@ export function createApp({ config, destination, clock, now } = {}) {
   });
   const catalog = config.catalog && createInternalClient(config.catalog);
   const ticketing = config.ticketing && createInternalClient(config.ticketing);
+  const recommendations =
+    config.recommendations && createInternalClient(config.recommendations);
   const define = (operation, target) => ({
     ...operation,
     budget: true,
@@ -52,6 +58,7 @@ export function createApp({ config, destination, clock, now } = {}) {
       ? async (request) => {
           const token = userBearer(request);
           await verify(token);
+          if (operation.privateResponse) rejectSubjectHeaders(request);
           return token;
         }
       : undefined,
@@ -84,6 +91,10 @@ export function createApp({ config, destination, clock, now } = {}) {
     },
   });
   const routes = gatewayRoutes.map((operation) => define(operation, call));
+  if (recommendations)
+    routes.push(
+      ...recommendationsOperations.map((op) => define(op, recommendations)),
+    );
   routes.push(define(adminUsers, call), define(adminUser, call), {
     ...adminOperations,
     budget: true,

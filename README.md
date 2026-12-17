@@ -13,7 +13,7 @@ La arquitectura aceptada separa responsabilidades por servicio. La Web consume A
 | Etapa | Change previsto | Alcance |
 | --- | --- | --- |
 | I · Core | `core-ticketing` | Web Vue, Gateway, Identity, Catalog y Ticketing. Identidad, eventos, inventario, reservas, compra y observabilidad. |
-| II · Recomendaciones y caché | `recommendations-cache` | Recommendations, preferencias, proyecciones, Redis y vistas de recomendaciones. |
+| II · Recomendaciones y caché | `recommendations-cache` | Recommendations, preferencias, proyecciones, Redis y vistas de recomendaciones. [Guía de demostración](docs/preparation/recommendations-closure.md) · [Acta académica](docs/preparation/acta-recommendations.md). |
 | III · Escalabilidad | `scalable-sales` | Waiting Room, colas y SSE. Devoluciones en Ticketing, búsqueda avanzada en Catalog y pruebas de estrés. |
 
 Cada etapa se gestiona como un solo change de OpenSpec. Consulta el [panorama de arquitectura](docs/architecture/overview.md), los [ADR aceptados](docs/architecture/adr/README.md) y los [controles de auditoría](docs/architecture/review-controls.md).

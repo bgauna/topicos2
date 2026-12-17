@@ -16,7 +16,11 @@ export function openTicketingDatabase({
     dialect: 'postgres',
     dialectModule: pg,
     logging: false,
-    pool: { max: 8, min: 0, acquire: runtime ? limits.connect : 5000 },
+    pool: {
+      max: user === 'ticketing_snapshot' ? 1 : 8,
+      min: 0,
+      acquire: runtime ? limits.connect : 5000,
+    },
     dialectOptions: runtime
       ? {
           connectionTimeoutMillis: limits.connect,

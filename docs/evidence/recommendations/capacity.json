@@ -1,0 +1,98 @@
+[
+  {
+    "owner": "catalog",
+    "rows": 50000,
+    "bytes": 33350000,
+    "materialization_ms": 2523.59,
+    "operation": {
+      "baseline": {
+        "owner": "catalog",
+        "samples": 35,
+        "p50_ms": 0.4,
+        "p95_ms": 4.19,
+        "errors": 0
+      },
+      "during_materialization": {
+        "owner": "catalog",
+        "samples": 173,
+        "p50_ms": 0.39,
+        "p95_ms": 1.87,
+        "errors": 0
+      },
+      "during_pagination": {
+        "owner": "catalog",
+        "samples": 1042,
+        "p50_ms": 0.7,
+        "p95_ms": 0.79,
+        "errors": 0
+      }
+    },
+    "pagination": {
+      "pages": 500,
+      "max_page_bytes": 66817,
+      "ms": 261114,
+      "samples": 500,
+      "p50_ms": 8.18,
+      "p95_ms": 19.86
+    },
+    "io": {
+      "statements": 7518,
+      "buffer_hits": 473161,
+      "buffer_reads": 4,
+      "temporary_blocks_read": 0,
+      "temporary_blocks_written": 0,
+      "database_temp_files": 0,
+      "database_temp_bytes": 0
+    },
+    "excess_rejected": "bytes",
+    "rejected_fixture_bytes": 37250000
+  },
+  {
+    "owner": "ticketing",
+    "rows": 50000,
+    "bytes": 10000000,
+    "materialization_ms": 4628.22,
+    "operation": {
+      "baseline": {
+        "owner": "ticketing",
+        "samples": 35,
+        "p50_ms": 0.34,
+        "p95_ms": 1.29,
+        "errors": 0
+      },
+      "during_materialization": {
+        "owner": "ticketing",
+        "samples": 321,
+        "p50_ms": 0.31,
+        "p95_ms": 0.59,
+        "errors": 0
+      },
+      "during_pagination": {
+        "owner": "ticketing",
+        "samples": 1032,
+        "p50_ms": 0.68,
+        "p95_ms": 0.79,
+        "errors": 0
+      }
+    },
+    "pagination": {
+      "pages": 500,
+      "max_page_bytes": 20117,
+      "ms": 258620,
+      "samples": 500,
+      "p50_ms": 4.25,
+      "p95_ms": 13.29
+    },
+    "io": {
+      "statements": 7518,
+      "buffer_hits": 726491,
+      "buffer_reads": 252,
+      "temporary_blocks_read": 0,
+      "temporary_blocks_written": 0,
+      "database_temp_files": 0,
+      "database_temp_bytes": 0
+    },
+    "excess_rejected": "rows",
+    "rejected_fixture_bytes": 10000200
+  }
+]
