@@ -1965,18 +1965,29 @@ it('III cerca concesiones tardías y comprueba vínculos y consumo dentro de Tic
     key = randomUUID();
   await confirmAt(records[0].id, key, payment).expect(409);
   const trace = { correlationId: randomUUID(), requestId: randomUUID() };
-  const confirmed = await purchases(db).confirm({
+  const confirmation = {
     id: records[0].id,
     eventId: event,
     actor: client.id,
     authority: canonical,
     key,
     input: payment,
-    budget: createBudget(),
     trace,
     turn: issued.turn_id,
-  });
+  };
+  const [confirmed, duplicate] = await Promise.all(
+    [1, 2].map(() =>
+      purchases(db).confirm({ ...confirmation, budget: createBudget() }),
+    ),
+  );
   expect(confirmed.status).toBe(201);
+  expect(duplicate).toEqual(confirmed);
+  expect(
+    await read(
+      'SELECT count(*)::int AS total FROM app.purchase WHERE reservation_id=$1',
+      [records[0].id],
+    ),
+  ).toEqual([{ total: 1 }]);
   const [outcome] = await read(
     'SELECT state FROM app.mass_permit WHERE turn_id=$1',
     [issued.turn_id],
@@ -2174,6 +2185,69 @@ it('III repara todos los acuses de modo perdidos y conserva el cerco de fecha', 
   await delay(1050);
   expect(await restarted.quota()).toBe(true);
 }, 55_000);
+
+it('III sostiene el tope propietario de 24 turnos entre dos instancias de Ticketing', async () => {
+  const room = await roomFor();
+  const event = await sellable();
+  await startMode(room, event, {
+    operation_id: randomUUID(),
+    expected_generation: '0',
+    enabled: true,
+  }).expect(202);
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'MASS',
+  );
+  const owners = [
+    massAdmission(db),
+    massAdmission(open(openTicketingDatabase, stack.ticketingRuntime)),
+  ];
+  const identity = (pos) => ({
+    turn_id: randomUUID(),
+    customer_id: randomUUID(),
+    generation: '1',
+    arrival_seq: String(pos),
+  });
+  function command(instance, record, kind = 'GRANT') {
+    const payload = { ...record, kind };
+    return instance.permit(
+      event,
+      { ...payload, digest: permitDigest(event, payload) },
+      createBudget(),
+    );
+  }
+  const first = identity(1);
+  const proof = await command(owners[0], first);
+  expect(proof).toMatchObject({
+    state: 'INSTALLED',
+    revision: '1',
+    installed_revision: '1',
+  });
+  for (let pos = 2; pos <= 23; pos++)
+    await command(owners[pos % 2], identity(pos));
+  const contenders = [identity(24), identity(25)];
+  const results = await Promise.allSettled(
+    contenders.map((record, idx) => command(owners[idx], record)),
+  );
+  expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(
+    1,
+  );
+  const loser = results.findIndex(({ status }) => status === 'rejected');
+  expect(results[loser].reason).toMatchObject({ code: 'CONFLICT' });
+  expect(await command(owners[1], first)).toEqual(proof);
+  expect(await command(owners[1], first, 'REVOKE')).toMatchObject({
+    state: 'REVOKED',
+    revision: '2',
+  });
+  expect(await command(owners[loser], contenders[loser])).toMatchObject({
+    state: 'INSTALLED',
+  });
+  const [summary] = await read(
+    "SELECT count(*) FILTER (WHERE state='INSTALLED')::int AS live, count(*)::int AS total FROM app.mass_permit WHERE event_id=$1",
+    [event],
+  );
+  expect(summary).toEqual({ live: 24, total: 25 });
+}, 35_000);
 
 const refundPath = (ticket) => '/api/v1/tickets/' + ticket + '/refunds';
 const requestRefund = (
