@@ -4,6 +4,7 @@ import Access from './Access.vue';
 import Catalog from './Catalog.vue';
 import Event from './Event.vue';
 import Reservation from './Reservation.vue';
+import Recommendations from './Recommendations.vue';
 import Tickets from './Tickets.vue';
 import Owner from './Owner.vue';
 import Admin from './Admin.vue';
@@ -36,6 +37,9 @@ function logout() {
         <a class="brand" href="/"><span class="brand-icon">B</span> Butaca</a>
         <nav class="tabs" aria-label="Navegación principal">
           <a href="/eventos">Eventos</a>
+          <a v-if="user?.role === 'CLIENT'" href="/recomendaciones"
+            >Recomendaciones</a
+          >
           <a v-if="user?.role === 'CLIENT'" href="/mis-entradas"
             >Mis entradas</a
           >
@@ -89,6 +93,11 @@ function logout() {
         :id="view.id"
         :session="session"
         :recovery="recovery"
+      />
+      <Recommendations
+        v-else-if="view.screen === 'recommendations'"
+        :key="user.id"
+        :session="session"
       />
       <Tickets
         v-else-if="view.screen === 'tickets' || view.screen === 'ticket'"
