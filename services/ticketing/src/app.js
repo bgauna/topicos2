@@ -37,6 +37,15 @@ import {
 } from '@ticketera/contracts/refunds';
 import { ticketingRefundRoutes } from './refund-routes.js';
 import {
+  massRead,
+  massWrite,
+  permitRead,
+  permitWrite,
+  ticketingMassRoutes,
+} from '@ticketera/contracts/mass-sale';
+import { catalogSale } from '@ticketera/contracts/sales';
+import { routePath } from '@ticketera/contracts/publication';
+import {
   adminAcl,
   adminRoute,
   adminSales,
@@ -50,6 +59,7 @@ export function createApp({
   sales,
   refunds,
   refundDates,
+  massAdmission,
   commands,
   snapshot,
   destination,
@@ -72,6 +82,19 @@ export function createApp({
     'ticketing',
     config.clients,
     {
+      ...(massAdmission
+        ? Object.fromEntries(
+            ticketingMassRoutes.map((op) => [
+              op.name,
+              {
+                method: op.method,
+                receiver: 'ticketing',
+                senders: ['waiting-room'],
+                permission: op.permission,
+              },
+            ]),
+          )
+        : {}),
       ...(refunds ? adminAcl('ticketing', refundRoutes) : {}),
       ...(refundDates
         ? Object.fromEntries(
@@ -132,6 +155,49 @@ export function createApp({
     clock,
     routes: [
       livenessRoute,
+      ...(massAdmission ? ticketingMassRoutes : []).map((op) => ({
+        ...op,
+        authenticateService,
+        budget: true,
+        async handle(
+          { params: { id }, body },
+          trace,
+          // eslint-disable-next-line no-unused-vars -- Coordinación autenticada por servicio.
+          _actor,
+          budget,
+          onCommit,
+        ) {
+          let result;
+          if (op === massRead) result = await massAdmission.status(id, budget);
+          if (op === massWrite) {
+            const authority = ['PREPARE', 'OPEN'].includes(body.kind)
+              ? await catalog(catalogSale, {
+                  path: routePath(catalogSale, { id }),
+                  correlationId: trace.correlationId,
+                  budget,
+                  retry: false,
+                })
+              : null;
+            result = await massAdmission.change(
+              id,
+              body,
+              authority,
+              budget,
+              onCommit,
+            );
+          }
+          if (op === permitWrite)
+            result = await massAdmission.permit(id, body, budget, onCommit);
+          if (op === permitRead)
+            result = await massAdmission.inspect(
+              id,
+              body.turn_ids,
+              budget,
+              onCommit,
+            );
+          return { status: 200, body: op.output.parse(result) };
+        },
+      })),
       ...(refunds && refundDates
         ? ticketingRefundRoutes(refunds, refundDates, {
             authenticateService,

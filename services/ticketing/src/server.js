@@ -15,6 +15,7 @@ import { expiration, startSalesMaintenance } from './expiration.js';
 import { ticketingOutbox, ticketingRefundOutbox } from './outbox.js';
 import { refundOperations } from './refunds.js';
 import { ticketingRefundDates } from './refund-date.js';
+import { massAdmission } from './mass-admission.js';
 
 let connection, snapshots, stopOutbox;
 async function fail() {
@@ -36,12 +37,14 @@ try {
     ticketingSnapshotSource,
   );
   const purchasing = purchases(connection);
+  const admission = massAdmission(connection);
   const refunds = refundOperations(connection);
   const app = createApp({
     config,
     snapshot: snapshots?.store,
     refunds,
     refundDates: ticketingRefundDates(connection),
+    massAdmission: admission,
     inventory: ticketingInventory(connection),
     reads: inventoryReads(connection),
     sales: {
@@ -68,6 +71,7 @@ try {
       intervalMs: config.expirationIntervalMs,
       prune: async (batch) => {
         await purchasing.prune(batch);
+        await admission.prune();
         await refunds.prune(batch);
         const review = await refunds.auditLegacy(batch);
         if (review.length)

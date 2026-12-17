@@ -156,7 +156,7 @@ function parseReply(response, operation, trace) {
     }
     if (
       response.status === operation.status ||
-      (operation.statusFor && response.status === 202)
+      (operation.statusFor && response.status >= 200 && response.status < 300)
     ) {
       const result = operation.output.parse(json);
       if (

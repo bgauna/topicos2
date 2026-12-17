@@ -12,6 +12,7 @@ export const httpServices = [
   'catalog',
   'ticketing',
   'recommendations',
+  'waiting-room',
 ];
 
 export const errorDefinitions = Object.freeze({
@@ -62,6 +63,13 @@ export const errorDefinitions = Object.freeze({
     'business',
   ],
   SALE_DISABLED: [409, 'La venta no está habilitada.', 'business'],
+  MASS_FLOW_REQUIRED: [
+    409,
+    'La operación requiere el recorrido de venta masiva.',
+    'business',
+  ],
+  TURN_UNAVAILABLE: [409, 'El turno no habilita esta operación.', 'business'],
+  QUEUE_FULL: [429, 'La sala de espera alcanzó su capacidad.', 'business'],
   REFUND_WINDOW_CLOSED: [409, 'El plazo de devolución ha vencido.', 'business'],
   RESERVATION_EXPIRED: [409, 'La reserva ya no está vigente.', 'business'],
   RESERVATION_ALREADY_PURCHASED: [

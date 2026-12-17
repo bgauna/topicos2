@@ -19,9 +19,9 @@ Todas las tareas requieren revisión humana integral previa de [proposal](propos
 
 - [ ] 3.1 Aprovisionar Waiting Room, roles, base, red y contratos internos con Identity, Gateway y Ticketing. Probar arranque limpio, aislamiento y actualización independiente. RNF-004/005/008/014, CA-RNF-004-01, CA-RNF-005-01, CA-RNF-008-01.
 - [ ] 3.2 Coordinar activación, drenaje, desactivación, cierre y reapertura por generación. Probar rol autorizado, cambio concurrente, pausa sin acuse, reapertura y consulta del resultado por operación. RF-020, CA-RF-020-03, RN-011, OBS-010.
-- [ ] 3.3 Implementar admisión y abandono con unicidad activa y capacidad por evento. Probar 429 de nuevas entradas, dos eventos, repetición al saturar, menor cupo que ocupación e ingresos concurrentes. CA-RF-020-01/02/04, CA-RNF-011-01.
-- [ ] 3.4 Asignar y recuperar turnos FIFO con acuses, reloj efectivo del propietario y representación durable de posiciones anuladas. Probar N consumidores, pérdida de acuse, expiración y revocación confirmadas. CA-RF-021-01/02, OBS-009/010.
-- [ ] 3.5 Aplicar la guarda local de Ticketing en API convencional y masiva, vínculo a reserva, consumo, vencimiento y recuperación idempotente tardía. Probar falta de turno, turno ajeno y de generación anterior, permiso revocado y uso concurrente. CA-RF-021-02, RN-013, OBS-010.
+- [x] 3.3 Implementar admisión y abandono con unicidad activa y capacidad por evento. Probar 429 de nuevas entradas, dos eventos, repetición al saturar, menor cupo que ocupación e ingresos concurrentes. CA-RF-020-01/02/04, CA-RNF-011-01.
+- [x] 3.4 Asignar y recuperar turnos FIFO con acuses, reloj efectivo del propietario y representación durable de posiciones anuladas. Probar N consumidores, pérdida de acuse, expiración y revocación confirmadas. CA-RF-021-01/02, OBS-009/010.
+- [x] 3.5 Aplicar la guarda local de Ticketing en API convencional y masiva, vínculo a reserva, consumo, vencimiento y recuperación idempotente tardía. Probar falta de turno, turno ajeno y de generación anterior, permiso revocado y uso concurrente. CA-RF-021-02, RN-013, OBS-010.
 
 ## 4. Procesamiento asíncrono y recuperación
 

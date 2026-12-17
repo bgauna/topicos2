@@ -336,12 +336,13 @@ export function createHttpApp({
       code = 'INVALID_INPUT';
     const [status, message, classification] = errorDefinitions[code];
     const { trace } = response.locals.http;
-    send(
-      request,
-      response,
-      prepare(status, { code, message, requestId: trace.requestId }, trace),
-      classification,
+    const prepared = prepare(
+      status,
+      { code, message, requestId: trace.requestId },
+      trace,
     );
+    if (code === 'QUEUE_FULL') prepared.headers['retry-after'] = '3';
+    send(request, response, prepared, classification);
   });
 
   return app;

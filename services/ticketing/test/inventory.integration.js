@@ -30,6 +30,28 @@ import { interruptCommit } from './commit-link.js';
 import { ticketingOutbox } from '../src/outbox.js';
 import { ticketingRefundOutbox } from '../src/outbox.js';
 import { refundOperations } from '../src/refunds.js';
+import { massAdmission } from '../src/mass-admission.js';
+import {
+  massRead,
+  massWrite,
+  modeWrite,
+  modeRead,
+  modeResult,
+  queueJoin,
+  queueRead,
+  queueLeave,
+  permitWrite,
+  permitRead,
+  permitDigest,
+  ticketingMassRoutes,
+  waitingRoomPublic,
+} from '@ticketera/contracts/mass-sale';
+import { openWaitingDatabase } from '../../waiting-room/src/database.js';
+import { migrateWaitingRoom } from '../../waiting-room/src/migrations.js';
+import { waitingRoomApp } from '../../waiting-room/src/app.js';
+import { waitingRoomSettings } from '../../waiting-room/src/config.js';
+import { queueStore } from '../../waiting-room/src/queue-store.js';
+import { waitingReconciler } from '../../waiting-room/src/reconciler.js';
 import { ticketingRefundDates } from '../src/refund-date.js';
 import { catalogRefundDates } from '../../catalog/src/refund-date.js';
 import {
@@ -69,7 +91,7 @@ import {
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
-import { env, execPath } from 'node:process';
+import { env, execPath, stdout } from 'node:process';
 import { URL } from 'node:url';
 import { Buffer } from 'node:buffer';
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
@@ -118,6 +140,9 @@ const ci = credential('catalog'),
   ti = credential('ticketing'),
   tc = credential('ticketing'),
   ct = credential('catalog');
+const gw = credential('api-gateway'),
+  wi = credential('waiting-room'),
+  wt = credential('waiting-room');
 const denied = credential('unused'),
   password = randomBytes(24).toString('hex');
 const bootstrap = { email: 'g07-admin@example.invalid', password };
@@ -204,6 +229,7 @@ async function listen(app, drop = false) {
   return {
     api: supertest(server),
     origin: 'http://127.0.0.1:' + server.address().port,
+    server,
   };
 }
 function open(make, settings) {
@@ -234,6 +260,7 @@ const ticketAt = (
       reads: inventoryReads(connection),
       refunds: refundOperations(connection, { effectiveTime }),
       refundDates: ticketingRefundDates(connection),
+      massAdmission: massAdmission(connection),
       sales: {
         reservations: reservations(connection, config),
         purchases: purchases(connection),
@@ -243,7 +270,13 @@ const ticketAt = (
     }),
     drop,
   );
-const gatewayAt = (target, cred = gt, catalogOrigin = catalog.origin, now) =>
+const gatewayAt = (
+  target,
+  cred = gt,
+  catalogOrigin = catalog.origin,
+  now,
+  waitingOrigin,
+) =>
   listen(
     gatewayApp({
       config: {
@@ -252,6 +285,9 @@ const gatewayAt = (target, cred = gt, catalogOrigin = catalog.origin, now) =>
         credential: gi,
         catalog: { origin: catalogOrigin, credential: gc },
         ticketing: { origin: target.origin, credential: cred },
+        ...(waitingOrigin
+          ? { waitingRoom: { origin: waitingOrigin, credential: gw } }
+          : {}),
       },
       destination,
       now,
@@ -302,7 +338,7 @@ const snapshot = async (id) => ({
 });
 
 beforeAll(async () => {
-  stack = await startPostgres();
+  stack = await startPostgres({ waitingRoom: true });
   identityDb = open(openDatabase, stack.migrator);
   const ids = open(openDatabase, stack.runtime);
   catalogMigrator = open(openCatalogDatabase, stack.catalogMigrator);
@@ -342,7 +378,7 @@ beforeAll(async () => {
             'identity:admin:diagnostics',
           ],
         },
-        ...[ci, ti].map((item) => ({
+        ...[ci, ti, wi].map((item) => ({
           ...item,
           permissions: ['identity:authorization:read'],
         })),
@@ -430,6 +466,10 @@ beforeAll(async () => {
         ],
       },
       { ...denied, permissions: [] },
+      {
+        ...wt,
+        permissions: ticketingMassRoutes.map(({ permission }) => permission),
+      },
     ],
   };
   ticketing = await ticketAt();
@@ -1590,6 +1630,550 @@ const pay = (simulationCase = 'APPROVAL_PATH') => ({
   contractVersion: 1,
   simulationCase,
 });
+
+let waitingRuntime;
+async function roomFor(receiver = ticketing) {
+  if (!waitingRuntime) {
+    const migrate = open(openWaitingDatabase, stack.waitingMigrator);
+    expect(await migrateWaitingRoom(migrate)).toEqual([
+      { name: '001-queue.sql', applied: true },
+    ]);
+    expect(await migrateWaitingRoom(migrate)).toEqual([
+      { name: '001-queue.sql', applied: false },
+    ]);
+    waitingRuntime = open(openWaitingDatabase, stack.waitingRuntime);
+  }
+  const config = {
+    allowActivation: true,
+    jwt,
+    identity: { origin: identity.origin, credential: wi },
+    ticketing: { origin: receiver.origin, credential: wt },
+    clients: [
+      {
+        ...gw,
+        permissions: waitingRoomPublic.map(({ permission }) => permission),
+      },
+    ],
+  };
+  const store = queueStore(waitingRuntime);
+  const listener = await listen(waitingRoomApp({ config, store, destination }));
+  return {
+    store,
+    listener,
+    config,
+    proxy: await gatewayAt(
+      receiver,
+      gt,
+      catalog.origin,
+      undefined,
+      listener.origin,
+    ),
+    worker: waitingReconciler(store, createInternalClient(config.ticketing)),
+  };
+}
+const pathFor = (op, id, extra = {}) => routePath(op, { id, ...extra });
+const startMode = (room, id, body, token = admin) =>
+  auth(room.proxy.api.put(pathFor(modeWrite, id)), token).send(body);
+const stateOf = async (room, id) =>
+  (await auth(room.proxy.api.get(pathFor(modeRead, id)), admin).expect(200))
+    .body;
+const queueJoinAt = (room, id, user) =>
+  auth(room.proxy.api.post(pathFor(queueJoin, id)), user.jwt);
+const queueReadAt = (room, id, user) =>
+  auth(room.proxy.api.get(pathFor(queueRead, id)), user.jwt);
+const queueLeaveAt = (room, id, user) =>
+  auth(room.proxy.api.delete(pathFor(queueLeave, id)), user.jwt);
+
+async function settleRoom(room, check, worker = room.worker, max = 14) {
+  for (let i = 0; i < max; i++) {
+    await worker.once();
+    if (await check()) return;
+    await delay(520);
+  }
+  throw new Error('La coordinación no alcanzó el estado durable esperado.');
+}
+
+it('III Waiting Room se aprovisiona con privilegios propietarios y cerca el drenaje convencional', async () => {
+  expect(() => waitingRoomSettings({})).toThrow(
+    'Configuración de Waiting Room inválida.',
+  );
+  const room = await roomFor();
+  expect(await room.listener.api.get('/health/live').expect(200)).toMatchObject(
+    { body: { status: 'ok' } },
+  );
+  await room.listener.api.get(pathFor(modeRead, randomUUID())).expect(401);
+  await expect(
+    waitingRuntime.query('CREATE TABLE app.no (id int)'),
+  ).rejects.toMatchObject({ original: { code: '42501' } });
+  await expect(
+    waitingRuntime.query('SELECT * FROM migration."SequelizeMeta"'),
+  ).rejects.toMatchObject({ original: { code: '42501' } });
+  const foreign = openWaitingDatabase({
+    ...stack.waitingRuntime,
+    database: 'ticketing_db',
+  });
+  try {
+    await expect(foreign.query('SELECT 1')).rejects.toThrow();
+  } finally {
+    await foreign.close();
+  }
+  const event = await sellable();
+  const [general] = (await snapshot(event)).zones;
+  const held = (await reserveAt(event, [quoteLine(general)]).expect(201)).body;
+  const request = {
+    operation_id: randomUUID(),
+    expected_generation: '0',
+    enabled: true,
+    capacity: 2,
+  };
+  await startMode(room, event, request, owner.jwt).expect(403);
+  const two = await Promise.all([
+    startMode(room, event, request),
+    startMode(room, event, { ...request, operation_id: randomUUID() }),
+  ]);
+  expect(two.map(({ status }) => status).sort()).toEqual([202, 409]);
+  await room.worker.once();
+  const fenced = await massAdmission(db).status(event, createBudget());
+  expect(fenced).toEqual({ mode: 'PREPARING', generation: '1', open: true });
+  expect(
+    (await reserveAt(event, [quoteLine(general)]).expect(409)).body.code,
+  ).toBe('MASS_FLOW_REQUIRED');
+  await queueJoinAt(room, event, client).expect(409);
+  await confirmAt(held.id, randomUUID(), pay()).expect(201);
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'MASS',
+  );
+  const accepted = two.find(({ status }) => status === 202).body.operation_id;
+  expect(
+    (
+      await auth(
+        room.proxy.api.get(
+          pathFor(modeResult, event, { operationId: accepted }),
+        ),
+        admin,
+      ).expect(200)
+    ).body.status,
+  ).toBe('COMPLETED');
+}, 35_000);
+
+it('III serializa capacidad, confirma FIFO tras pérdida de acuse y reanuda sobre la misma base', async () => {
+  let room = await roomFor();
+  const first = await sellable(),
+    second = await sellable();
+  const buyerB = await register('waiting-b', false);
+  const buyerC = await register('waiting-c', false);
+  const activate = (id, capacity) =>
+    startMode(room, id, {
+      operation_id: randomUUID(),
+      expected_generation: '0',
+      enabled: true,
+      capacity,
+    }).expect(202);
+  await activate(first, 2);
+  await activate(second, 2);
+  await settleRoom(
+    room,
+    async () =>
+      (await stateOf(room, first)).mode === 'MASS' &&
+      (await stateOf(room, second)).mode === 'MASS',
+  );
+  const [sameA, sameB] = await Promise.all([
+    queueJoinAt(room, first, client),
+    queueJoinAt(room, first, client),
+  ]);
+  expect([sameA.status, sameB.status].sort()).toEqual([200, 201]);
+  expect(sameA.body.id).toBe(sameB.body.id);
+  const b = await queueJoinAt(room, first, buyerB).expect(201);
+  expect(b.body.arrival_seq).toBe('2');
+  const full = await queueJoinAt(room, first, buyerC).expect(429);
+  expect(full.headers['retry-after']).toBe('3');
+  expect(full.body.code).toBe('QUEUE_FULL');
+  await queueJoinAt(room, first, buyerB).expect(200);
+  await queueReadAt(room, first, buyerC).expect(404);
+  await queueJoinAt(room, second, buyerC).expect(201);
+  await startMode(room, first, {
+    operation_id: randomUUID(),
+    expected_generation: '1',
+    enabled: true,
+    capacity: 1,
+  }).expect(409);
+
+  let lost = false;
+  const send = createInternalClient(room.config.ticketing);
+  const unreliable = waitingReconciler(room.store, async (op, options) => {
+    const ack = await send(op, options);
+    if (!lost && op === permitWrite && options.path.includes(first)) {
+      lost = true;
+      throw new Error('Se perdió el acuse de instalación después del commit.');
+    }
+    return ack;
+  });
+  await settleRoom(room, () => lost, unreliable);
+  const offering = (await queueReadAt(room, first, client).expect(200)).body;
+  expect(offering).toMatchObject({ state: 'OFFERING', turn_id: null });
+  expect((await queueReadAt(room, first, buyerB).expect(200)).body.state).toBe(
+    'WAITING',
+  );
+  const [installed] = await read(
+    'SELECT turn_id,valid_until FROM app.mass_permit WHERE event_id=$1',
+    [first],
+  );
+  expect(installed).toBeTruthy();
+  const relay = await ticketAt();
+  const priorRoom = room;
+  handles.delete(priorRoom.listener.server);
+  await new Promise((resolve) => priorRoom.listener.server.close(resolve));
+  room = await roomFor(relay);
+  const concurrent = waitingReconciler(
+    room.store,
+    createInternalClient(room.config.ticketing),
+  );
+  await settleRoom(
+    room,
+    async () => {
+      const response = await queueReadAt(room, first, buyerB).expect(200);
+      return response.body.state === 'TURNED';
+    },
+    { once: () => Promise.all([room.worker.once(), concurrent.once()]) },
+  );
+  const afterA = (await queueReadAt(room, first, client).expect(200)).body;
+  const afterB = (await queueReadAt(room, first, buyerB).expect(200)).body;
+  expect(afterA).toMatchObject({
+    state: 'TURNED',
+    turn_id: installed.turn_id,
+    valid_until: installed.valid_until.toISOString(),
+  });
+  expect(Date.parse(afterA.valid_until)).toBeLessThanOrEqual(
+    Date.parse(afterB.valid_until),
+  );
+  expect((await queueReadAt(room, second, buyerC).expect(200)).body.state).toBe(
+    'TURNED',
+  );
+  const started = Date.now();
+  await queueLeaveAt(room, first, client).expect(202);
+  await settleRoom(
+    room,
+    async () =>
+      (await queueReadAt(room, first, client).expect(200)).body.state ===
+      'ABANDONED',
+  );
+  expect((await queueLeaveAt(room, first, client).expect(202)).body.state).toBe(
+    'ABANDONED',
+  );
+  const c = await queueJoinAt(room, first, buyerC).expect(201);
+  expect(c.body.arrival_seq).toBe('3');
+  const cancelledBeforeGrant = await queueLeaveAt(room, first, buyerC).expect(
+    202,
+  );
+  expect(cancelledBeforeGrant.body).toMatchObject({
+    state: 'ABANDONED',
+    turn_id: null,
+  });
+  expect(
+    (await queueJoinAt(room, first, buyerC).expect(201)).body.arrival_seq,
+  ).toBe('4');
+  stdout.write(
+    JSON.stringify({ waitingRevokeObservedMs: Date.now() - started }) + '\n',
+  );
+}, 55_000);
+
+it('III cerca concesiones tardías y comprueba vínculos y consumo dentro de Ticketing', async () => {
+  const room = await roomFor();
+  const event = await sellable([zone('A', 6)]);
+  const [general] = (await snapshot(event)).zones;
+  await startMode(room, event, {
+    operation_id: randomUUID(),
+    expected_generation: '0',
+    enabled: true,
+  }).expect(202);
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'MASS',
+  );
+  const permit = {
+    turn_id: randomUUID(),
+    customer_id: client.id,
+    generation: '1',
+    arrival_seq: '50000',
+  };
+  const ask = (kind) =>
+    internal(ticketing.api.put(pathFor(permitWrite, event)), wt).send({
+      ...permit,
+      kind,
+      digest: permitDigest(event, { ...permit, kind }),
+    });
+  await internal(ticketing.api.post(pathFor(permitRead, event)), gt)
+    .send({ turn_ids: [] })
+    .expect(403);
+  expect((await ask('REVOKE').expect(200)).body.state).toBe('REVOKED');
+  expect((await ask('GRANT').expect(200)).body.state).toBe('REVOKED');
+  await queueJoinAt(room, event, client).expect(201);
+  await settleRoom(
+    room,
+    async () =>
+      (await queueReadAt(room, event, client).expect(200)).body.state ===
+      'TURNED',
+  );
+  const issued = (await queueReadAt(room, event, client).expect(200)).body;
+  const canonical = {
+    id: event,
+    state: 'PUBLISHED',
+    revision: '2',
+    pending: false,
+  };
+  const bookings = reservations(db, { ttlSeconds: 600 });
+  const payload = { lines: [quoteLine(general)] };
+  await expect(
+    bookings.create(
+      canonical,
+      other.id,
+      payload,
+      createBudget(),
+      undefined,
+      issued.turn_id,
+    ),
+  ).rejects.toMatchObject({ code: 'TURN_UNAVAILABLE' });
+  await expect(
+    bookings.create(
+      canonical,
+      client.id,
+      payload,
+      createBudget(),
+      undefined,
+      permit.turn_id,
+    ),
+  ).rejects.toMatchObject({ code: 'TURN_UNAVAILABLE' });
+  await reserveAt(event, payload.lines).expect(409);
+  const records = await Promise.all(
+    [1, 2].map(() =>
+      bookings.create(
+        canonical,
+        client.id,
+        payload,
+        createBudget(),
+        undefined,
+        issued.turn_id,
+      ),
+    ),
+  );
+  expect(records[0].id).toBe(records[1].id);
+  expect(Date.parse(records[0].expires_at)).toBe(
+    Date.parse(issued.valid_until),
+  );
+  const payment = pay(),
+    key = randomUUID();
+  await confirmAt(records[0].id, key, payment).expect(409);
+  const trace = { correlationId: randomUUID(), requestId: randomUUID() };
+  const confirmed = await purchases(db).confirm({
+    id: records[0].id,
+    eventId: event,
+    actor: client.id,
+    authority: canonical,
+    key,
+    input: payment,
+    budget: createBudget(),
+    trace,
+    turn: issued.turn_id,
+  });
+  expect(confirmed.status).toBe(201);
+  const [outcome] = await read(
+    'SELECT state FROM app.mass_permit WHERE turn_id=$1',
+    [issued.turn_id],
+  );
+  expect(outcome.state).toBe('CONSUMED');
+  await settleRoom(
+    room,
+    async () =>
+      (await queueReadAt(room, event, client).expect(200)).body.state ===
+      'COMPLETED',
+  );
+  const again = await queueJoinAt(room, event, client).expect(201);
+  expect(again.body.arrival_seq).toBe('2');
+  await settleRoom(
+    room,
+    async () =>
+      (await queueReadAt(room, event, client).expect(200)).body.state ===
+      'TURNED',
+  );
+  const expiration = (await queueReadAt(room, event, client).expect(200)).body;
+  await read(
+    'UPDATE app.mass_permit SET valid_until=clock_timestamp() WHERE turn_id=$1',
+    [expiration.turn_id],
+  );
+  const started = Date.now();
+  await expect(
+    bookings.create(
+      canonical,
+      client.id,
+      payload,
+      createBudget(),
+      undefined,
+      expiration.turn_id,
+    ),
+  ).rejects.toMatchObject({ code: 'TURN_UNAVAILABLE' });
+  await settleRoom(
+    room,
+    async () =>
+      (await queueReadAt(room, event, client).expect(200)).body.state ===
+      'EXPIRED',
+  );
+  stdout.write(
+    JSON.stringify({ waitingExpiryObservedMs: Date.now() - started }) + '\n',
+  );
+  const close = randomUUID();
+  await operate(event, close, 'TEMPORARY_CLOSE', '2').expect(202);
+  await drain();
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'CONVENTIONAL',
+  );
+  expect(
+    (await massAdmission(db).status(event, createBudget())).generation,
+  ).toBe('2');
+  const repeated = await purchases(db).confirm({
+    id: records[0].id,
+    eventId: event,
+    actor: client.id,
+    authority: canonical,
+    key,
+    input: payment,
+    budget: createBudget(),
+    trace,
+    turn: issued.turn_id,
+  });
+  expect(repeated).toEqual(confirmed);
+  const ownerMode = await createInternalClient(room.config.ticketing)(
+    massRead,
+    {
+      path: pathFor(massRead, event),
+      correlationId: randomUUID(),
+      budget: createBudget(),
+    },
+  );
+  expect(ownerMode.open).toBe(false);
+  await waitingRuntime.query(
+    "UPDATE app.entry SET terminal_at=clock_timestamp()-interval '31 days' WHERE event_id=$1 AND terminal_at IS NOT NULL",
+    { bind: [event] },
+  );
+  await read(
+    "UPDATE app.mass_permit SET terminal_at=clock_timestamp()-interval '31 days' WHERE event_id=$1 AND terminal_at IS NOT NULL",
+    [event],
+  );
+  expect(await room.store.prune()).toBe(2);
+  expect(await massAdmission(db).prune()).toBe(2);
+  await ask('GRANT').expect(409);
+  expect(
+    await read('SELECT turn_id FROM app.mass_permit WHERE event_id=$1', [
+      event,
+    ]),
+  ).toEqual([{ turn_id: issued.turn_id }]);
+
+  await operate(event, randomUUID(), 'REOPEN', '2').expect(202);
+  await drain();
+  await startMode(room, event, {
+    operation_id: randomUUID(),
+    expected_generation: '2',
+    enabled: true,
+  }).expect(202);
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'MASS',
+  );
+  const fresh = await queueJoinAt(room, event, client).expect(201);
+  expect(fresh.body).toMatchObject({ generation: '3', arrival_seq: '1' });
+}, 55_000);
+
+it('III repara todos los acuses de modo perdidos y conserva el cerco de fecha', async () => {
+  const room = await roomFor();
+  const event = await sellable();
+  const [gate] = await read('SELECT * FROM app.event_sale WHERE event_id=$1', [
+    event,
+  ]);
+  const date = {
+    operation_id: randomUUID(),
+    phase: 'FENCE',
+    owner_id: owner.id,
+    generation: gate.generation,
+    old_revision: '2',
+    new_revision: '3',
+    old_starts_at: '2027-01-01T18:00:00.000Z',
+    starts_at: '2027-01-02T18:00:00.000Z',
+  };
+  if (gate.refund_starts_at)
+    date.old_starts_at = gate.refund_starts_at.toISOString();
+  const fence = (body) =>
+    internal(ticketing.api.put(pathFor(refundDateFence, event)), ct).send(body);
+  await fence(date).expect(200);
+  const enable = {
+    operation_id: randomUUID(),
+    expected_generation: '0',
+    enabled: true,
+  };
+  await startMode(room, event, enable).expect(202);
+  await room.worker.once();
+  expect(await massAdmission(db).status(event, createBudget())).toMatchObject({
+    mode: 'CONVENTIONAL',
+  });
+  expect((await stateOf(room, event)).mode).toBe('PREPARING');
+  await fence({ ...date, phase: 'ABORT' }).expect(200);
+  const lost = new Set();
+  const contact = createInternalClient(room.config.ticketing);
+  const repaired = waitingReconciler(room.store, async (op, options) => {
+    const ack = await contact(op, options);
+    const kind = options.body?.kind;
+    if (
+      op === massWrite &&
+      options.path.includes(event) &&
+      ack.applied &&
+      !lost.has(kind)
+    ) {
+      lost.add(kind);
+      throw new Error('Pérdida del acuse después del commit de Ticketing.');
+    }
+    return ack;
+  });
+  await settleRoom(room, () => lost.has('OPEN'), repaired, 22);
+  expect((await stateOf(room, event)).mode).toBe('PREPARING');
+  await queueJoinAt(room, event, client).expect(409);
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'MASS',
+    repaired,
+  );
+  const disable = {
+    operation_id: randomUUID(),
+    expected_generation: '1',
+    enabled: false,
+  };
+  await startMode(room, event, disable).expect(202);
+  await settleRoom(room, () => lost.has('STOP'), repaired, 22);
+  expect((await stateOf(room, event)).mode).toBe('DRAINING');
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'CONVENTIONAL',
+    repaired,
+  );
+  expect(lost).toEqual(new Set(['PREPARE', 'OPEN', 'DRAIN', 'STOP']));
+  expect(
+    (await startMode(room, event, disable).expect(202)).body,
+  ).toMatchObject({ mode: 'CONVENTIONAL', generation: '2' });
+  const [receipt] = await read(
+    'SELECT count(*)::int AS total FROM app.mass_mode_receipt WHERE event_id=$1',
+    [event],
+  );
+  expect(receipt.total).toBe(4);
+  await waitingRuntime.query(
+    `UPDATE app.coordination_quota SET admitted_at=array_fill(clock_timestamp(),ARRAY[20]) WHERE singleton`,
+  );
+  const restarted = queueStore(waitingRuntime);
+  expect(await Promise.all([room.store.quota(), restarted.quota()])).toEqual([
+    false,
+    false,
+  ]);
+  await delay(1050);
+  expect(await restarted.quota()).toBe(true);
+}, 55_000);
 
 const refundPath = (ticket) => '/api/v1/tickets/' + ticket + '/refunds';
 const requestRefund = (

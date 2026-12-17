@@ -7,6 +7,13 @@ import {
 } from '@ticketera/contracts/inventory';
 import { inInventoryUnit } from './unit.js';
 import { saleIsOpen } from './inventory-reads.js';
+import { digestTuple } from '@ticketera/contracts/publication';
+import {
+  lockMassPermit,
+  requireActivePermit,
+  requireConventional,
+  ticketingMode,
+} from './mass-admission.js';
 
 const conflict = () => new HttpError('CONFLICT');
 export const money = { currency: 'ARS', scale: 2 };
@@ -130,9 +137,28 @@ export function ensureHeld(lines, { zones, seats, occupants }) {
 
 export function reservations(connection, { ttlSeconds = 600 } = {}) {
   return {
-    create(authority, actor, input, budget, onCommit) {
+    create(authority, actor, input, budget, onCommit, turn) {
       return inInventoryUnit(connection, budget, onCommit, async (query) => {
         const gate = await eventGate(query, authority.id);
+        const mode = await ticketingMode(query, authority.id);
+        let permit, digest;
+        if (turn) {
+          permit = await lockMassPermit(query, authority.id, actor, turn);
+          digest = digestTuple(['mass-reservation', 1, input.lines]);
+          if (permit.reservation_id) {
+            if (permit.reservation_digest !== digest) throw conflict();
+            const existing = await ownedReservation(
+              query,
+              permit.reservation_id,
+              actor,
+            );
+            return reservationView(
+              existing,
+              await reservationLines(query, existing.id),
+            );
+          }
+          requireActivePermit(mode, permit, 'INSTALLED');
+        } else requireConventional(mode, true);
         if (!saleIsOpen(gate, authority)) throw new HttpError('SALE_DISABLED');
         const { zones, seats, occupants } = await lockInventory(
           query,
@@ -171,9 +197,21 @@ export function reservations(connection, { ttlSeconds = 600 } = {}) {
         });
         sumMinor(lines);
         const [row] = await query(
-          "WITH instant AS (SELECT clock_timestamp() AS effective) INSERT INTO app.reservation(id,event_id,customer_id,state,created_at,expires_at) SELECT $1,$2,$3,'HELD',effective,effective+$4::integer*interval '1 second' FROM instant RETURNING *",
-          [randomUUID(), authority.id, actor, ttlSeconds],
+          "WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS effective) INSERT INTO app.reservation(id,event_id,customer_id,state,created_at,expires_at) SELECT $1,$2,$3,'HELD',effective,least(effective+$4::integer*interval '1 second',$5::timestamptz) FROM instant WHERE $5::timestamptz IS NULL OR effective<$5 RETURNING *",
+          [
+            randomUUID(),
+            authority.id,
+            actor,
+            ttlSeconds,
+            permit?.valid_until ?? null,
+          ],
         );
+        if (!row) throw new HttpError('TURN_UNAVAILABLE');
+        if (permit)
+          await query(
+            "UPDATE app.mass_permit SET state='BOUND',revision=revision+1,reservation_id=$2,reservation_digest=$3 WHERE turn_id=$1",
+            [turn, row.id, digest],
+          );
         for (const line of lines) {
           await query(
             'INSERT INTO app.reservation_line(id,reservation_id,event_id,zone_id,mode,quantity,seat_id,price_revision,unit_minor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',

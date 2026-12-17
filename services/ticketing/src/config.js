@@ -1,5 +1,6 @@
 import { env } from 'node:process';
 import { z } from 'zod';
+import { ticketingMassRoutes } from '@ticketera/contracts/mass-sale';
 import {
   refundDateFence,
   refundDateGate,
@@ -26,6 +27,7 @@ const integerSetting = (value, fallback, maximum) =>
     .pipe(z.int().min(1).max(maximum))
     .parse(value ?? fallback);
 export const ticketingPermissions = [
+  ...ticketingMassRoutes.map(({ permission }) => permission),
   ...[refundDateFence, refundDateGate, ...refundRoutes].map(
     ({ permission }) => permission,
   ),

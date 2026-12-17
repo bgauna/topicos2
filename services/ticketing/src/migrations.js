@@ -48,5 +48,9 @@ export function migrateTicketing(connection) {
       '008-refunds.sql',
       new URL('../business-migrations/008-refunds.sql', import.meta.url),
     ],
+    [
+      '009-mass-admission.sql',
+      new URL('../business-migrations/009-mass-admission.sql', import.meta.url),
+    ],
   ]);
 }
