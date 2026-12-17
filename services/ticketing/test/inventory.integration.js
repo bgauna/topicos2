@@ -2640,10 +2640,19 @@ it('G15 consulta recursos persistidos y bloquea a Cliente, Owner y escrituras de
     },
     sales,
   );
-  expect(
-    (await fetch(adminEvents.path + '?owner_id=' + owner.id).expect(200)).body
-      .items,
-  ).toEqual(
+  const ownedEvents = [];
+  let cursor;
+  do {
+    const page = await fetch(adminEvents.path)
+      .query({ owner_id: owner.id, ...(cursor ? { cursor } : {}) })
+      .expect(200);
+    expect(page.body.items.every((event) => event.owner_id === owner.id)).toBe(
+      true,
+    );
+    ownedEvents.push(...page.body.items);
+    cursor = page.body.next_cursor;
+  } while (cursor && !ownedEvents.some((event) => event.id === id));
+  expect(ownedEvents).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ id, owner_id: owner.id }),
     ]),
