@@ -1217,6 +1217,19 @@ it('REV-II-011 conserva recibos y suspende admisiones tras un reinicio real de P
     );
     const fence = String.fromCharCode(96).repeat(3);
     const recovery = handbook.split(fence + 'sql')[1].split(fence)[0];
+    await expect
+      .poll(
+        async () => {
+          const {
+            rows: [sample],
+          } =
+            await operator.query(`SELECT clock_timestamp() >= last_granted_at + interval '1 second' AS ready
+        FROM app.ranking_admission_clock WHERE singleton`);
+          return sample.ready;
+        },
+        { timeout: 3000 },
+      )
+      .toBe(true);
     await operator.query('BEGIN');
     try {
       const rejected = await operator.query(recovery, [
