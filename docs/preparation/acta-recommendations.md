@@ -3,7 +3,7 @@
 - **Responsables** Briant + Fernando.
 - **Fecha de preparación** 17 de diciembre de 2026 (ART).
 - **Change** `recommendations-cache`.
-- **Estado** Incremento funcional integrado. Archivado y evidencia preparados para revisión humana del PR documental.
+- **Estado** Incremento funcional y archivado integrados en `stage/recommendations-cache`. Conformidad académica registrada en I-028.
 
 ## Alcance y conformidad
 
@@ -24,6 +24,12 @@ Briant + Fernando aprobaron el HEAD `08fa979d768d115551ad4ab5cdaa400c7c378f11`. 
 
 El [guion de demostración](recommendations-closure.md#instalación-verificación-y-demostración) cubre selección inicial, perfiles distintos, persistencia, detalle del evento y degradación. [OBS-007](../architecture/review-controls.md#obs-007) tiene evidencia de instantáneas, corte, replay y recuperación. [OBS-008](../architecture/review-controls.md#obs-008) tiene evidencia de guardas, invalidación, reconexión, bypass y autoridad del inventario. Los resultados de capacidad y Redis se conservan con hashes en el repositorio.
 
+## Conformidad del archivado y publicación académica
+
+Briant + Fernando aprobaron el archivado sobre `04dd76d1b78c879ffd20135d065a096d705e84c5` el 17 de diciembre de 2026 a las 03:19:00 ART (`06:19:00Z`). El PR #24 se integró en `fd9e3f34ae5b87c64233f3b702f02b0d63608e1e`. Sus padres son `eda9b6f8764c06986f691e037ccf15b46e55f95e` y el HEAD aprobado. El árbol `cd575645f85c8275f1ac0c9cb203a05b92f55ccf` coincide con el del candidato y el archivo histórico del Core conserva su árbol. [Conformidad registrada](https://github.com/bgauna/topicos2/pull/24#issuecomment-7797166063) · [CI del candidato](https://github.com/bgauna/topicos2/actions/runs/49988963328) · [CI del merge](https://github.com/bgauna/topicos2/actions/runs/49990930441).
+
+Los responsables autorizaron consolidar este asiento y publicar la Etapa II en `main` tras validar cada integración. La [bitácora I-028](../bitacora/I-028.md) detalla la autorización y las verificaciones exigidas. Las referencias posteriores se registran mediante enlaces permanentes a GitHub.
+
 ## Límites de la conformidad
 
-Los 503/504 observados localmente se conservan como incidencias de causa indeterminada. Las verificaciones remotas correspondientes aprobaron. Antes de producción quedan pendientes la política de retención de backups y la prueba de conmutación real entre réplicas PostgreSQL con aislamiento del primario anterior. La conformidad final del archivado y la publicación de la referencia académica quedan sujetas a revisión humana separada.
+Los 503/504 observados localmente se conservan como incidencias de causa indeterminada. Las verificaciones remotas correspondientes aprobaron. Antes de producción quedan pendientes la política de retención de backups y la prueba de conmutación real entre réplicas PostgreSQL con aislamiento del primario anterior.
