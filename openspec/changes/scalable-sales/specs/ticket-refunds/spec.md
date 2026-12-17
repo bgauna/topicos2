@@ -62,3 +62,11 @@ Criterios — CA-RF-017-01, RN-001, RN-002.
 - **THEN** un aborto confirmado no deja efectos parciales, y una devolución confirmada deja un resultado durable, una reposición y un hecho estable incluso si se reentrega.
 
 Criterios — CA-RF-017-02, CA-RNF-022-01.
+
+#### Scenario: Ticket heredado, fecha en transición y proyección aislada
+
+- **GIVEN** un ticket heredado, una fecha comercial en conciliación y compras confirmadas proyectadas en Recommendations.
+- **WHEN** se intenta solicitar durante la discrepancia, luego se concilia fecha y unidad histórica, se confirma una devolución autorizada y se reconstruye la proyección.
+- **THEN** la solicitud se bloquea mientras falta evidencia. La devolución conciliada conserva el importe y la unidad original, y la proyección reconstruida mantiene señal, secuencia e invalidaciones de compras existentes.
+
+Criterios — CA-RF-015-01, CA-RF-017-01, CA-RNF-022-02, REV-III-003, OBS-012.

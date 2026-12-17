@@ -63,3 +63,11 @@ Criterios — CA-RF-021-02, OBS-010.
 
 - **WHEN** compiten dos usos del mismo turno o una revocación compite con una escritura válida.
 - **THEN** el orden de la guarda permite un solo vínculo durable. Una repetición propia compatible recupera el resultado aunque el turno haya vencido o sido revocado después.
+
+#### Scenario: Revocación adelantada y acuse tardío
+
+- **GIVEN** una concesión en tránsito o una generación retirada y un permiso revocado o consumido registrado duraderamente.
+- **WHEN** se reordenan los comandos, se pierde el acuse y reinician ambos propietarios.
+- **THEN** la concesión tardía no instala ni reactiva el permiso y Waiting Room libera la capacidad como máximo una vez a partir de la evidencia terminal.
+
+Criterios — CA-RF-020-04, CA-RF-021-02, REV-III-002, OBS-010.

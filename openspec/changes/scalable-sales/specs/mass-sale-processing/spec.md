@@ -52,3 +52,11 @@ Trazabilidad — RN-001 a RN-004, RNF-006, RNF-022, OBS-009.
 - **THEN** otro consumidor recupera la misma posición, conserva el orden, y no duplica compra, ticket, inventario ni outbox.
 
 Criterios — CA-RNF-006-04, CA-RF-021-03.
+
+#### Scenario: Reconciliación de brecha, expiración y cursor
+
+- **GIVEN** una cabecera sin evidencia completa, otra posición elegible de la misma fase y un evento independiente.
+- **WHEN** se pierde una página o un acuse, vence la cabecera y otro consumidor recupera el cursor durable después de un reinicio.
+- **THEN** ningún cursor avanza sin resultado terminal comprobado de la posición previa, y el evento independiente puede continuar. En régimen sano se verifica la cota de detección y resolución acordada desde la expiración efectiva.
+
+Criterios — CA-RF-021-03, CA-RNF-011-01, REV-III-001, OBS-009.

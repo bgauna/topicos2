@@ -61,3 +61,14 @@ El detalle normativo de los criterios mantiene la [fuente consolidada](../../../
 | RF-029 y RNF-023: CA-RF-029-01/02/03 y CA-RNF-023-01 | [Vistas](specs/core-web-journeys/spec.md), D-III-06 | 5.3–5.5. Chromium contra APIs reales, recorridos y errores por rol. |
 | RNF-012 y RNF-019: CA-RNF-012-01 y CA-RNF-019-01 | [Verificación](specs/scalable-sales-verification/spec.md), D-III-07 | 6.1–6.3. Infraestructura y umbrales previos, estrés separado y datos repetibles. |
 | RNF-006/022 y regresión I–II: CA-RNF-006-04 y CA-RNF-022-01/02 | D-III-01/04/05 | 1.3–1.4, 4.3–4.4, 6.4–6.5. Corte, resultado desconocido, reentrega, historial, proyección y garantías del Core. |
+
+## Revisión I-030
+
+| Observación | Tareas existentes y verificación prevista |
+| --- | --- |
+| REV-III-001 · OBS-009 | 3.4, 4.1–4.4, 6.3. Entregar B y C antes de A, vencer y reconciliar la cabecera, repetir con varios consumidores e interrupción a ambos lados del commit. Comprobar cotas, ausencia de adelantamiento y avance simultáneo de otro evento. |
+| REV-III-002 · OBS-010 | 3.2–3.5, 4.3–4.4. Perder cada respuesta de coordinación, reiniciar ambos propietarios, invertir concesión y revocación y repetir tras retiro de generación. Cotejar recibos, fences, marcadores y liberación única bajo el reloj del propietario. |
+| REV-III-003 · OBS-012 | 1.1–1.4, 3.2, 4.3–4.4, 6.4. Conciliar ordinales históricos y anomalías antes de devolver. Probar carreras con la matriz de guardas, migración solapada de fecha y pérdida de respuesta. Publicar y repetir el hecho en el stream aislado y usar un control negativo en el stream del Core para comprobar la regresión de II. |
+| REV-III-004 · OBS-011 | 5.1–5.3, 6.2–6.3. Observar posición en oferta, alta concurrente a un cambio, pérdida de aviso y reconexión con terminal. Medir cuotas y consultas en dos réplicas, recuperación de leases, memoria y cierre por sesión revocada o cliente lento. |
+| REV-III-005 | 3.3–3.4, 4.4, 6.1–6.3. Cotejar ocupación y throughput con el modelo por evento. Separar la meseta estable de expiración, reportar saturación y comparar selección, pago y tiempos de guardas. |
+| REV-III-006 | 6.1–6.5. Acreditar infraestructura, fixture y calibración antes de medir. Ejecutar perfiles y variantes, conservar tres repeticiones, censura y deuda, y cotejar cero violaciones con los registros propietarios. |

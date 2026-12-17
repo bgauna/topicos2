@@ -43,3 +43,11 @@ Criterios — CA-RNF-013-01, OBS-011.
 
 - **WHEN** una conexión queda inactiva, un lector se atrasa o se exceden las conexiones autorizadas.
 - **THEN** el sistema mantiene el heartbeat previsto, limita memoria y conexiones, y permite recuperar el estado actual después de volver a conectar.
+
+#### Scenario: Cabecera en oferta y cambio durante suscripción
+
+- **GIVEN** una cabecera `OFFERING` pendiente de acuse y entradas `WAITING` posteriores.
+- **WHEN** una suscripción coincide con la instalación del permiso, se omite un aviso y después se reconecta con un lease anterior.
+- **THEN** la cabecera cuenta como espera hasta la publicación confirmada del turno. La revisión durable recupera posición o terminal vigente y el lease viejo no restablece un canal ni eleva la cuota.
+
+Criterios — CA-RF-022-01/02, REV-III-004, OBS-011.

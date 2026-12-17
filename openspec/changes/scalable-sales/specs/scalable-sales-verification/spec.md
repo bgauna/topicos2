@@ -31,3 +31,11 @@ Trazabilidad — RN-001 a RN-005, RNF-006, RNF-011, RNF-012, RNF-019.
 - **THEN** se documentan la recuperación, el orden, la ausencia de sobreventa y la conservación de resultados durables.
 
 Criterios — CA-RNF-006-04, CA-RNF-012-01, CA-RNF-011-01.
+
+#### Scenario: Medición estable, expiraciones y corrida inconclusa
+
+- **GIVEN** perfiles ratificados con mezcla, permisos, vigencia, cupo y criterio de censura definidos antes de la serie.
+- **WHEN** se miden por separado estabilidad y expiraciones, y el generador pierde la carga en una repetición.
+- **THEN** cada perfil se evalúa con su umbral propio. Se preserva la corrida inconclusa, se verifica la integridad y se requieren las tres repeticiones válidas y satisfactorias previstas.
+
+Criterios — CA-RNF-012-01, CA-RNF-019-01, REV-III-005, REV-III-006.
