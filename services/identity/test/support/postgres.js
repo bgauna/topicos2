@@ -13,7 +13,7 @@ const files = [
   ['services/ticketing/migrations/', '/opt/g02/migrations/ticketing'],
 ];
 
-export async function startPostgres() {
+export async function startPostgres({ queryStats = false } = {}) {
   const name = 'ticketera-i009-' + randomUUID().slice(0, 12);
   const secret = () => randomBytes(24).toString('hex');
   const variables = {
@@ -65,6 +65,9 @@ export async function startPostgres() {
     ...Object.keys(variables).flatMap((key) => ['-e', key]),
     ...mounts,
     image,
+    ...(queryStats
+      ? ['-c', 'shared_preload_libraries=pg_stat_statements']
+      : []),
   ]);
   let running = true;
   const close = () => {

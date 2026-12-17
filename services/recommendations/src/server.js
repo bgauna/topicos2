@@ -4,13 +4,19 @@ import { createApp } from './app.js';
 import { recommendationsSettings } from './config.js';
 import { openRecommendationsDatabase } from './database.js';
 import { preferencesStore } from './preferences.js';
+import { openRankingPool, rankingAdmission } from './ranking-admission.js';
+import { connectRankingCache } from './ranking-cache.js';
+import { rankingMetrics } from './ranking-metrics.js';
 import { rankingStore } from './ranking-store.js';
 import { projectionStore } from './projection-store.js';
 import { startProjection } from './projection-worker.js';
 
-let connection, stopProjection;
+let connection, rankPool, stopProjection, cache, metrics;
 async function fail() {
   await stopProjection?.();
+  await cache?.stop();
+  await rankPool?.end();
+  metrics?.stop();
   await connection?.close();
   process.stderr.write(
     'Recommendations no pudo iniciar. Compruebe su configuración.\n',
@@ -21,10 +27,23 @@ try {
   const config = recommendationsSettings();
   connection = openRecommendationsDatabase(config.database);
   const store = projectionStore(connection);
+  rankPool = openRankingPool(config.rankDatabase);
+  metrics = rankingMetrics((record) =>
+    process.stdout.write(
+      JSON.stringify({ service: 'recommendations', ...record }) + '\n',
+    ),
+  );
+  if (config.redis)
+    cache = connectRankingCache(config.redis, connection, metrics.observe);
   const app = createApp({
     config,
     preferences: preferencesStore(connection),
-    ranking: rankingStore(connection),
+    ranking: rankingStore(
+      rankingAdmission(rankPool, metrics.observe),
+      cache,
+      config.ttls,
+      metrics.observe,
+    ),
     categoryDirectory: store,
   });
   if (config.projection) {
@@ -46,6 +65,9 @@ try {
     .once('error', fail)
     .once('close', async () => {
       await stopProjection?.();
+      await cache?.stop();
+      await rankPool.end();
+      metrics.stop();
       await connection.close();
     });
 } catch {

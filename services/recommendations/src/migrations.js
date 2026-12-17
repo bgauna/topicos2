@@ -18,5 +18,13 @@ export function migrateRecommendations(connection) {
         import.meta.url,
       ),
     ],
+    [
+      '004-ranking-admission.sql',
+      new URL('../migrations/004-ranking-admission.sql', import.meta.url),
+    ],
+    [
+      '005-cache-invalidations.sql',
+      new URL('../migrations/005-cache-invalidations.sql', import.meta.url),
+    ],
   ]);
 }

@@ -25,6 +25,7 @@ import { openRecommendationsDatabase } from '../src/database.js';
 import { provisionRecommendations } from '../src/provision.js';
 import { migrateRecommendations } from '../src/migrations.js';
 import { projectionStore } from '../src/projection-store.js';
+import { openRankingPool, rankingAdmission } from '../src/ranking-admission.js';
 import { rankingStore } from '../src/ranking-store.js';
 import { createBudget } from '@ticketera/contracts/budget';
 import {
@@ -66,7 +67,8 @@ let pgStack,
   clients,
   catalogServer,
   rec,
-  ticketingServer;
+  ticketingServer,
+  rankPool;
 
 const credentials = (request, actor = authorized) =>
   request
@@ -167,7 +169,7 @@ beforeAll(async () => {
   ticketing = databaseAt(openTicketingDatabase, pgStack.ticketingMigrator);
   await migrateCatalog(catalog);
   await migrateTicketing(ticketing);
-  const secrets = [secret(), secret()];
+  const secrets = [secret(), secret(), secret()];
   await provisionRecommendations(pgStack.admin, secrets);
   await migrateRecommendations(
     databaseAt(openRecommendationsDatabase, {
@@ -182,6 +184,11 @@ beforeAll(async () => {
     password: secrets[1],
   });
   projections = projectionStore(rec);
+  rankPool = openRankingPool({
+    ...pgStack.admin,
+    user: 'recommendations_rank',
+    password: secrets[2],
+  });
   const exportPasswords = { catalog: secret(), ticketing: secret() };
   for (const name of Object.keys(exportPasswords))
     await provisionSnapshot(pgStack.admin, name, exportPasswords[name]);
@@ -269,6 +276,7 @@ afterAll(async () => {
     await Promise.all(
       sockets.map((server) => new Promise((resolve) => server.close(resolve))),
     );
+    await rankPool?.end();
     await Promise.all(database.map((db) => db.close()));
   } finally {
     try {
@@ -525,7 +533,14 @@ it('2.2 y 2.3 recuperan con JetStream real, reentrega, corte, revisión y proyec
   );
   expect(generation).toBeTruthy();
   expect(await projections.containsAll(['teatro'])).toBe(true);
-  const fromProjection = await rankingStore(rec).read(
+  const stateAfterJetStream = await projections.control();
+  expect(
+    await rows(
+      rec,
+      "SELECT revision::text FROM app.cache_invalidation WHERE scope='global'",
+    ),
+  ).toEqual([{ revision: stateAfterJetStream.epoch }]);
+  const fromProjection = await rankingStore(rankingAdmission(rankPool)).read(
     oldPurchase.customer_id,
     createBudget(),
   );

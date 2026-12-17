@@ -28,10 +28,10 @@ Depende de los bloques 1 y 2.
 
 Depende de los bloques 2 y 3.
 
-- [ ] 4.1 Incorporar Redis Cache-Aside, expiraciones por tipo, claves privadas y cabeceras de caché. Cotejar la matriz de ubicaciones y verificar el cambio de minuto con datos base reutilizables, el mínimo de vencimientos, la cobertura del histograma y el inicio de un evento antes del fin de minuto. CA-RNF-010-01/02/04, REV-II-001.
-- [ ] 4.2 Implementar invalidación durable y barrera de época. Probar TTL, hechos NATS, repoblación concurrente, eventos reordenados, reinicio, dos identidades y cambio atómico de generación con Redis real. CA-RNF-010-01/02, OBS-008, REV-II-005.
-- [ ] 4.3 Implementar bypass, registro durable de admisión y permisos vinculados a sesión. Probar cuotas móviles con varias instancias, admisión perdida, sesión bloqueada, reinicios, sustitución solapada y Redis fuera de servicio. Conciliar los contadores de Redis, recomposición, guarda, admisión y sentencias por clase con el servidor. CA-RNF-010-03, OBS-008, REV-II-002, REV-II-003.
-- [ ] 4.4 Sembrar vistas obsoletas en Redis y probar con PostgreSQL real tanto el asiento ya vendido como la confirmación de reserva vencida. CA-RNF-018-01/02, OBS-008.
+- [x] 4.1 Incorporar Redis Cache-Aside, expiraciones por tipo, claves privadas y cabeceras de caché. Cotejar la matriz de ubicaciones y verificar el cambio de minuto con datos base reutilizables, el mínimo de vencimientos, la cobertura del histograma y el inicio de un evento antes del fin de minuto. CA-RNF-010-01/02/04, REV-II-001.
+- [x] 4.2 Implementar invalidación durable y barrera de época. Probar TTL, hechos NATS, repoblación concurrente, eventos reordenados, reinicio, dos identidades y cambio atómico de generación con Redis real. CA-RNF-010-01/02, OBS-008, REV-II-005.
+- [x] 4.3 Implementar bypass, registro durable de admisión y permisos vinculados a sesión. Probar cuotas móviles con varias instancias, admisión perdida, sesión bloqueada, reinicios, sustitución solapada y Redis fuera de servicio. Conciliar los contadores de Redis, recomposición, guarda, admisión y sentencias por clase con el servidor. CA-RNF-010-03, OBS-008, REV-II-002, REV-II-003.
+- [x] 4.4 Sembrar vistas obsoletas en Redis y probar con PostgreSQL real tanto el asiento ya vendido como la confirmación de reserva vencida. CA-RNF-018-01/02, OBS-008.
 
 ## 5. Web y regresión del incremento
 

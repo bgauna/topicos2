@@ -1,7 +1,7 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { env } from 'node:process';
+import process, { env } from 'node:process';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import supertest from 'supertest';
 import pg from 'pg';
@@ -25,6 +25,10 @@ import {
 import { createApp } from '../src/app.js';
 import { openRecommendationsDatabase } from '../src/database.js';
 import { migrateRecommendations } from '../src/migrations.js';
+import { openRankingPool, rankingAdmission } from '../src/ranking-admission.js';
+import { createBudget } from '@ticketera/contracts/budget';
+import { connectRankingCache } from '../src/ranking-cache.js';
+import { startRedis } from './support/redis.js';
 import { rankingStore } from '../src/ranking-store.js';
 import { projectionStore } from '../src/projection-store.js';
 import { preferencesStore } from '../src/preferences.js';
@@ -80,7 +84,9 @@ let stack,
   direct,
   withoutDirectory,
   withProjection,
-  rankingApi;
+  rankingApi,
+  rankPool,
+  rankSettings;
 let first, second;
 
 async function listen(app) {
@@ -107,10 +113,10 @@ beforeAll(async () => {
       password: env.I020_EPHEMERAL_PG_PASSWORD,
     };
   } else {
-    stack = await startPostgres();
+    stack = await startPostgres({ queryStats: true });
     admin = stack.admin;
   }
-  const passwords = [secret(), secret()];
+  const passwords = [secret(), secret(), secret()];
   await provisionRecommendations(admin, passwords);
   await provisionRecommendations(admin, passwords);
   migratorConfig = {
@@ -127,6 +133,12 @@ beforeAll(async () => {
   first = await migrateRecommendations(migrator);
   second = await migrateRecommendations(migrator);
   runtime = connect(runtimeConfig);
+  rankSettings = {
+    ...admin,
+    user: 'recommendations_rank',
+    password: passwords[2],
+  };
+  rankPool = openRankingPool(rankSettings);
 
   const identity = await listen(
     createIdentity({
@@ -156,7 +168,7 @@ beforeAll(async () => {
     createApp({
       config,
       preferences,
-      ranking: rankingStore(runtime),
+      ranking: rankingStore(rankingAdmission(rankPool)),
       destination: sink,
       categoryDirectory: {
         containsAll: (selected) =>
@@ -171,7 +183,7 @@ beforeAll(async () => {
       preferences,
       destination: sink,
       categoryDirectory: projectionStore(runtime),
-      ranking: rankingStore(runtime),
+      ranking: rankingStore(rankingAdmission(rankPool)),
     }),
   );
   withProjection = supertest(liveService);
@@ -207,6 +219,7 @@ afterAll(async () => {
           }),
       ),
     );
+    await rankPool?.end();
     await Promise.all(databases.map((db) => db.close()));
   } finally {
     stack?.close();
@@ -218,6 +231,8 @@ it('1.1 provisiona, migra una vez, aísla bases, restringe permisos y conserva d
     { name: '001-preferences.sql', applied: true },
     { name: '002-projection.sql', applied: true },
     { name: '003-projection-stream-identity.sql', applied: true },
+    { name: '004-ranking-admission.sql', applied: true },
+    { name: '005-cache-invalidations.sql', applied: true },
   ]);
   expect(second).toEqual(first.map((entry) => ({ ...entry, applied: false })));
   for (const settings of [migratorConfig, runtimeConfig]) {
@@ -602,3 +617,356 @@ it('3.1 y 3.2 sirven ranking propio desde PostgreSQL con ventanas, reclasificaci
   await store.health(false);
   await read(coldToken).expect(503);
 }, 15_000);
+
+it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexión con Redis real', async () => {
+  const redis = await startRedis();
+  const counters = [];
+  const observe = (metric, labels) => counters.push([metric, labels]);
+  const statistics = connect(admin);
+  await statistics.query('CREATE EXTENSION IF NOT EXISTS pg_stat_statements');
+  async function observedSql() {
+    const [rows] = await statistics.query(`SELECT CASE
+      WHEN regexp_replace(query,'^[[:space:]]+','') LIKE 'WITH sample AS MATERIALIZED%' THEN 'data'
+      WHEN regexp_replace(query,'^[[:space:]]+','') LIKE 'SELECT active, epoch%' THEN 'guard'
+      ELSE 'control' END AS class,sum(calls)::int AS n
+      FROM public.pg_stat_statements WHERE userid=(SELECT oid FROM pg_roles WHERE rolname='recommendations_rank')
+      AND dbid=(SELECT oid FROM pg_database WHERE datname=current_database()) GROUP BY class`);
+    return Object.fromEntries(rows.map(({ class: clase, n }) => [clase, n]));
+  }
+  const previousSql = await observedSql();
+
+  const cache = connectRankingCache(redis, runtime, observe);
+  const rank = rankingStore(
+    rankingAdmission(rankPool, observe),
+    cache,
+    undefined,
+    observe,
+  );
+  const store = projectionStore(runtime);
+  const subject = randomUUID(),
+    distinct = randomUUID(),
+    eventId = randomUUID();
+  const generation = await store.begin();
+  await store.load(generation, 'catalog', [
+    {
+      id: eventId,
+      revision: '1',
+      category: 'teatro',
+      state: 'PUBLISHED',
+      title: 'Teatro',
+      starts_at: new Date(Date.now() + 86_400_000).toISOString(),
+    },
+  ]);
+  expect(
+    await store.promote(generation, (await store.control()).stream_seq, true),
+  ).toBe(true);
+  const preferences = preferencesStore(runtime);
+  await preferences.replace(subject, ['teatro'], createBudget());
+  const state = await store.control();
+  const scope = { subject, epoch: state.epoch, revision: '1' };
+  const expiry = () => Date.now() + 60_000;
+  const usable = async () =>
+    cache.fill(
+      scope,
+      'probe',
+      { expiresAt: expiry(), payload: 'ready' },
+      Date.now,
+    );
+  const readFresh = async (user) => rank.read(user, createBudget());
+  try {
+    expect(redis.cli('GET', 'outside')).toMatch(/NOPERM/);
+    expect(redis.cli('CONFIG', 'GET', 'maxmemory')).toMatch(/NOPERM/);
+    await expect.poll(usable, { timeout: 8000 }).toBe(true);
+    const space = redis.cli('GET', 'rc:space');
+    expect(
+      await cache.fill(
+        scope,
+        'short',
+        { expiresAt: Date.now() + 30, payload: 1 },
+        Date.now,
+      ),
+    ).toBe(true);
+    await delay(60);
+    expect(await cache.read(scope, 'ranking', 'short', Date.now)).toBeNull();
+    const result = await readFresh(subject);
+    expect(result.mode).toBe('PERSONALIZED');
+    expect(await readFresh(subject)).toEqual(result);
+    expect((await readFresh(distinct)).mode).toBe('COLD_START');
+    expect(counters).toContainEqual([
+      'redis_lookups_total',
+      { tipo: 'ranking', resultado: 'hit' },
+    ]);
+    expect(counters).toContainEqual([
+      'redis_lookups_total',
+      { tipo: 'candidates', resultado: 'hit' },
+    ]);
+    expect(counters).toContainEqual([
+      'redis_lookups_total',
+      { tipo: 'popularity', resultado: 'hit' },
+    ]);
+    const revision = await preferences.replace(subject, [], createBudget());
+    expect(revision.revision).toBe('2');
+    expect((await readFresh(subject)).mode).toBe('COLD_START');
+    await expect
+      .poll(
+        async () => {
+          await cache.tick();
+          return cache.fill(
+            scope,
+            'old-flight',
+            { expiresAt: expiry(), payload: 1 },
+            Date.now,
+          );
+        },
+        { timeout: 4000 },
+      )
+      .toBe(false);
+    const next = { ...scope, revision: '2' };
+    const fixture = connect(migratorConfig);
+    await fixture.query(
+      'UPDATE app.cache_invalidation SET revision=1,applied_space=NULL WHERE scope=$subject',
+      { bind: { subject } },
+    );
+    await cache.tick();
+    expect(
+      await cache.fill(
+        scope,
+        'old-flight',
+        { expiresAt: expiry(), payload: 1 },
+        Date.now,
+      ),
+    ).toBe(false);
+    expect(
+      await cache.fill(
+        next,
+        'new-flight',
+        { expiresAt: expiry(), payload: 2 },
+        Date.now,
+      ),
+    ).toBe(true);
+    const changed = await store.control();
+    const firstSequence = BigInt(changed.stream_seq) + 1n;
+    await store.capture(firstSequence, {
+      id: randomUUID(),
+      kind: 'catalog',
+      data: {
+        id: eventId,
+        revision: '2',
+        category: 'música',
+        state: 'PUBLISHED',
+        title: 'Nuevo título',
+        starts_at: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    });
+    await store.capture(firstSequence + 1n, {
+      id: randomUUID(),
+      kind: 'purchase',
+      data: {
+        purchase_id: randomUUID(),
+        customer_id: subject,
+        event_id: eventId,
+        confirmed_at: new Date(Date.now() - 60_000).toISOString(),
+      },
+    });
+    expect((await readFresh(subject)).items[0]).toMatchObject({
+      title: 'Nuevo título',
+      factors: { history: 10000, popularity: 500 },
+    });
+    await expect
+      .poll(
+        async () => {
+          await cache.tick();
+          return cache.fill(
+            next,
+            'before-events',
+            { expiresAt: expiry(), payload: 1 },
+            Date.now,
+          );
+        },
+        { timeout: 4000 },
+      )
+      .toBe(false);
+    const newGeneration = await store.begin();
+    await store.load(newGeneration, 'catalog', [
+      {
+        id: eventId,
+        revision: '2',
+        category: 'música',
+        state: 'PUBLISHED',
+        title: 'Desde la nueva generación',
+        starts_at: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    ]);
+    expect(await store.promote(newGeneration, firstSequence + 1n, true)).toBe(
+      true,
+    );
+    expect((await readFresh(subject)).items[0].title).toBe(
+      'Desde la nueva generación',
+    );
+    const afterPromotion = { ...next, epoch: (await store.control()).epoch };
+    redis.stop();
+    expect((await readFresh(subject)).items[0].id).toBe(eventId);
+    redis.restart();
+    await expect
+      .poll(
+        async () => {
+          await cache.tick();
+          const selected = redis.cli('GET', 'rc:space');
+          return (
+            !!selected &&
+            selected !== space &&
+            (await cache.fill(
+              afterPromotion,
+              'restored',
+              { expiresAt: expiry(), payload: 3 },
+              Date.now,
+            ))
+          );
+        },
+        { timeout: 12_000 },
+      )
+      .toBe(true);
+    const actual = await observedSql();
+    const expected = Object.fromEntries(
+      ['control', 'guard', 'data'].map((clase) => [
+        clase,
+        counters.filter(
+          ([name, labels]) =>
+            name === 'projection_sql_statements_total' &&
+            labels.clase === clase,
+        ).length,
+      ]),
+    );
+    for (const clase of Object.keys(expected))
+      expect((actual[clase] ?? 0) - (previousSql[clase] ?? 0)).toBe(
+        expected[clase],
+      );
+    expect(expected.guard).toBeGreaterThan(expected.data);
+    process.stdout.write(
+      JSON.stringify({
+        cacheHits: counters.filter(
+          ([key, labels]) =>
+            key === 'redis_lookups_total' && labels.resultado === 'hit',
+        ).length,
+        recompositions: counters.filter(
+          ([key]) => key === 'rank_recompositions_total',
+        ).length,
+        sql: expected,
+      }) + '\n',
+    );
+    const [[clock]] = await runtime.query('SELECT clock_timestamp() AS now');
+    const timeUntilMinute = 60_000 - (clock.now.getTime() % 60_000);
+    if (timeUntilMinute < 2600) await delay(timeUntilMinute + 50);
+    const nearest = await store.begin();
+    const startsAt = new Date(Date.now() + 1400).toISOString();
+    await store.load(nearest, 'catalog', [
+      {
+        id: eventId,
+        revision: '3',
+        category: 'música',
+        state: 'PUBLISHED',
+        title: 'Por comenzar',
+        starts_at: startsAt,
+      },
+    ]);
+    expect(await store.promote(nearest, firstSequence + 1n, true)).toBe(true);
+    expect((await readFresh(subject)).items[0].starts_at).toBe(startsAt);
+    await delay(Math.max(0, Date.parse(startsAt) - Date.now() + 30));
+    await expect(readFresh(subject)).rejects.toMatchObject({
+      code: 'DEPENDENCY_UNAVAILABLE',
+    });
+  } finally {
+    await cache.stop();
+    redis.close();
+  }
+}, 40_000);
+
+it('4.3 concilia cuotas móviles y permisos físicos con dos pools reales y recibos sin reintento', async () => {
+  await delay(1100);
+  await rankPool.end();
+  rankPool = openRankingPool(rankSettings);
+  const second = openRankingPool(rankSettings);
+  const clients = [];
+  const open = (pool) =>
+    pool.connect().then((client) => {
+      clients.push(client);
+      return client;
+    });
+  const receipt = randomUUID();
+  const admit = async (client, id = randomUUID()) =>
+    (await client.query('SELECT app.admit_ranking($1) AS slot', [id])).rows[0]
+      .slot;
+  const release = (client, slot) =>
+    client.query('SELECT pg_advisory_unlock(710024004,$1)', [slot]);
+  try {
+    const primary = await open(rankPool),
+      replacement = await open(second);
+    const slot = await admit(primary, receipt);
+    expect(slot).toBeTypeOf('number');
+    expect(await admit(replacement, receipt)).toBeNull();
+    const overlaps = await Promise.all(
+      Array.from(Array(6).keys(), (n) => open(n % 2 ? rankPool : second)),
+    );
+    const held = [
+      slot,
+      ...(await Promise.all(
+        [replacement, ...overlaps].map((client) => admit(client)),
+      )),
+    ];
+    expect(new Set(held).size).toBe(8);
+    await expect(second.connect()).rejects.toThrow();
+    primary.release(true);
+    clients.shift();
+    const standby = await open(second);
+    let reused = await admit(standby);
+    if (reused === null) {
+      await delay(100);
+      reused = await admit(standby);
+    }
+    expect(reused).toBe(slot);
+    for (const [index, client] of [
+      replacement,
+      ...overlaps,
+      standby,
+    ].entries()) {
+      await release(client, index < 7 ? held[index + 1] : reused);
+    }
+    for (const client of clients.splice(0)) client.release();
+
+    await delay(1100);
+    const contenders = [await open(rankPool), await open(second)];
+    const grants = [];
+    for (let index = 0; index < 41; index++) {
+      const client = contenders[index % 2];
+      const granted = await admit(client);
+      grants.push(granted);
+      if (granted !== null) await release(client, granted);
+    }
+    expect(grants.slice(0, 40).every((value) => value !== null)).toBe(true);
+    expect(grants[40]).toBeNull();
+    const fixture = connect(migratorConfig);
+    const [lanes] =
+      await fixture.query(`SELECT slot/2 AS lane,count(*)::int AS count
+      FROM app.ranking_admission WHERE admitted_at > (SELECT max(admitted_at)-interval '1 second' FROM app.ranking_admission)
+      GROUP BY lane ORDER BY lane`);
+    expect(lanes.map(({ count }) => count)).toEqual([10, 10, 10, 10]);
+    process.stdout.write(
+      JSON.stringify({
+        rankingAdmitted: 40,
+        rankingDenied: 1,
+        lanes: lanes.map(({ count }) => count),
+        permits: held.length,
+      }) + '\n',
+    );
+    await delay(1100);
+    await expect(
+      rankingAdmission(rankPool)(createBudget(), async (read) => {
+        await read('guard', 'SELECT pg_sleep(.18)');
+        await read('data', 'SELECT pg_sleep(.16)');
+      }),
+    ).rejects.toThrow();
+  } finally {
+    for (const client of clients) client.release(true);
+    await second.end();
+  }
+}, 20_000);
