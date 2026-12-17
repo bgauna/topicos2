@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
 import { URL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import process, { env } from 'node:process';
@@ -624,7 +625,11 @@ it('3.1 y 3.2 sirven ranking propio desde PostgreSQL con ventanas, reclasificaci
 it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexión con Redis real', async () => {
   const redis = await startRedis();
   const counters = [];
-  const observe = (metric, labels) => counters.push([metric, labels]);
+  let measurement;
+  const observe = (metric, labels, duration) => {
+    counters.push([metric, labels]);
+    measurement?.push({ metric, labels, duration });
+  };
   const statistics = connect(admin);
   await statistics.query('CREATE EXTENSION IF NOT EXISTS pg_stat_statements');
   async function observedSql() {
@@ -676,6 +681,48 @@ it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexió
       Date.now,
     );
   const readFresh = async (user) => rank.read(user, createBudget());
+  async function scenario(read) {
+    const before = await observedSql();
+    const samples = [];
+    const data = [];
+    measurement = [];
+    for (let i = 0; i < 8; i++) {
+      const started = performance.now();
+      data.push(await read());
+      samples.push(performance.now() - started);
+    }
+    const observed = measurement;
+    measurement = undefined;
+    const after = await observedSql();
+    const counts = {};
+    let controlMs = 0;
+    for (const { metric, labels, duration } of observed) {
+      const key = [metric, ...Object.values(labels)].join('/');
+      counts[key] = (counts[key] ?? 0) + 1;
+      if (
+        metric === 'projection_sql_statements_total' &&
+        labels.clase === 'control'
+      )
+        controlMs += duration;
+    }
+    samples.sort((a, b) => a - b);
+    return {
+      data,
+      report: {
+        requests: data.length,
+        p50_ms: samples[3],
+        p95_ms: samples[7],
+        control_ms_total: controlMs,
+        counts,
+        sql: Object.fromEntries(
+          ['data', 'guard', 'control'].map((type) => [
+            type,
+            (after[type] ?? 0) - (before[type] ?? 0),
+          ]),
+        ),
+      },
+    };
+  }
   try {
     expect(redis.cli('GET', 'outside')).toMatch(/NOPERM/);
     expect(redis.cli('CONFIG', 'GET', 'maxmemory')).toMatch(/NOPERM/);
@@ -709,6 +756,31 @@ it('4.1 y 4.2 contrastan aciertos, TTL, barreras, cambios de perfil y reconexió
       'redis_lookups_total',
       { tipo: 'popularity', resultado: 'hit' },
     ]);
+    const minuteRemaining = 60_000 - (Date.now() % 60_000);
+    if (minuteRemaining < 4_000) await delay(minuteRemaining + 100);
+    await readFresh(subject);
+    const withoutCache = rankingStore(
+      rankingAdmission(rankPool, observe),
+      undefined,
+      undefined,
+      observe,
+    );
+    const redisWarm = await scenario(() => readFresh(subject));
+    const noRedis = await scenario(() =>
+      withoutCache.read(subject, createBudget()),
+    );
+    expect(redisWarm.data).toEqual(noRedis.data);
+    expect(redisWarm.report.sql).toEqual({ data: 0, guard: 8, control: 32 });
+    expect(noRedis.report.sql).toEqual({ data: 8, guard: 8, control: 48 });
+    const comparison = {
+      redis_warm: redisWarm.report,
+      redis_disabled: noRedis.report,
+    };
+    await mkdir('reports/recommendations', { recursive: true });
+    await writeFile(
+      'reports/recommendations/cache-comparison.json',
+      JSON.stringify(comparison, null, 2) + '\n',
+    );
     const revision = await preferences.replace(subject, [], createBudget());
     expect(revision.revision).toBe('2');
     expect((await readFresh(subject)).mode).toBe('COLD_START');
