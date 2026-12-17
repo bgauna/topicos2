@@ -191,10 +191,10 @@ export async function reconcileProjection(store, owners, broker, signal) {
           loadSnapshot(store, generation, owner, client, signal),
         ),
       );
-      if (results.some(({ status }) => status === 'rejected'))
-        throw unavailable();
       const cut = await broker.info();
       if (!(await store.stream(cut)) || cut.created !== before.created)
+        throw unavailable();
+      if (results.some(({ status }) => status === 'rejected'))
         throw unavailable();
       const deadline = Date.now() + 120_000;
       for (;;) {

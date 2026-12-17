@@ -15,7 +15,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 | [OBS-005](#obs-005) | JWT y vigencia de privilegios | I | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md) | Aprobado | Pendiente | Pendiente |
 | [OBS-006](#obs-006) | Cancelación de eventos | I | [ADR-001](adr/ADR-001.md), [ADR-004](adr/ADR-004.md), [ADR-007](adr/ADR-007.md) | Aprobado | Pendiente | Pendiente |
 | [OBS-007](#obs-007) | Inicialización y recuperación de proyecciones | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | D-II-03 y REV-II-004 a REV-II-006 | Bloque 2 | [I-021](../bitacora/I-021.md) y [revisión I-022](../bitacora/I-022.md#observaciones-de-revisión) |
-| [OBS-008](#obs-008) | Carreras de invalidación de caché | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Diferido a II | Pendiente | Pendiente |
+| [OBS-008](#obs-008) | Carreras de invalidación de caché | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | D-II-04 | Bloque 4 | [I-024](../bitacora/I-024.md) |
 | [OBS-009](#obs-009) | Procesamiento asíncrono de solicitudes | III | [ADR-005](adr/ADR-005.md), [ADR-007](adr/ADR-007.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Diferido a III | Pendiente | Pendiente |
 | [OBS-010](#obs-010) | Alcance y vigencia del turno | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-007](adr/ADR-007.md) | Diferido a III | Pendiente | Pendiente |
 | [OBS-011](#obs-011) | Autenticación y reconexión SSE | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md), [ADR-012](adr/ADR-012.md) | Diferido a III | Pendiente | Pendiente |
@@ -133,9 +133,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Definir cómo impedir o acotar la repoblación obsoleta. Cubrir escrituras concurrentes, invalidaciones fuera de orden y degradación ante caída de Redis. PostgreSQL conserva la autoridad para reservar y confirmar.
 - **Evidencia esperada.** Pruebas con actualización entre lectura y repoblación, invalidaciones reordenadas, Redis caído y compra con caché desactualizada. Comprobar los límites acordados. Referencias: CA-RNF-010-01, CA-RNF-010-03, CA-RNF-018-01 y CA-RNF-018-02.
-- **Estado del diseño.** Diferido a II.
-- **Implementación.** Pendiente.
-- **Evidencia operativa.** Pendiente.
+- **Estado del diseño.** Especificado en D-II-04, REV-II-001 a REV-II-003.
+- **Implementación.** Caché, barrera de invalidación y admisión de Bloque 4. La rotación de espacios entre réplicas se coordina en Redis y cada repoblación queda vinculada al espacio de origen.
+- **Evidencia operativa.** [Pruebas de I-024](../bitacora/I-024.md#decisiones-y-verificación-del-bloque-4) y [reconexión concurrente y recuperación en I-025](../bitacora/I-025.md#revisión-del-bloque-4).
 
 ## Etapa III
 

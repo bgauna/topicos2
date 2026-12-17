@@ -29,6 +29,7 @@ import { expiration } from '../src/expiration.js';
 import { interruptCommit } from './commit-link.js';
 import { ticketingOutbox } from '../src/outbox.js';
 import { jetstream } from '@ticketera/messaging/jetstream';
+import { startRedis } from '../../recommendations/test/support/redis.js';
 import { startJetStream } from '../../catalog/test/support/jetstream.js';
 import { provisionRecommendations } from '../../recommendations/src/provision.js';
 import { openRecommendationsDatabase } from '../../recommendations/src/database.js';
@@ -2505,7 +2506,7 @@ it('G12 recupera intentos, confirma una sola compra, conserva precio e historial
       ]),
     ).toEqual([{ id: purchase.id }]);
 
-    const passwords = Array.from({ length: 2 }, () =>
+    const passwords = Array.from({ length: 3 }, () =>
       randomBytes(32).toString('hex'),
     );
     await provisionRecommendations(stack.admin, passwords);
@@ -2882,6 +2883,74 @@ it('G12 deniega intentos nuevos en estados comerciales excluidos o reserva venci
     ]),
   ).toEqual([]);
 }, 35000);
+it('4.4 rechaza disponibilidad obsoleta de Redis y confirma sobre PostgreSQL durante su caída', async () => {
+  const id = await sellable([numbered('A'), zone('B', 3)]);
+  const inventory = await snapshot(id);
+  const ordered = inventory.zones.find(({ mode }) => mode === 'NUMBERED');
+  const general = inventory.zones.find(({ mode }) => mode === 'GENERAL');
+  const [sold, expiring] = inventory.seats;
+  const first = (await reserveAt(id, [quoteLine(ordered, 1, sold)]).expect(201))
+    .body;
+  await confirmAt(first.id, randomUUID(), pay()).expect(201);
+  const held = (
+    await reserveAt(id, [quoteLine(ordered, 1, expiring)]).expect(201)
+  ).body;
+  await read(
+    "UPDATE app.reservation SET created_at=clock_timestamp()-interval '20 minutes',expires_at=clock_timestamp() WHERE id=$1",
+    [held.id],
+  );
+  const redis = await startRedis();
+  try {
+    const key = 'rc:fixture:inventory:' + id;
+    const fixture = JSON.stringify({ free: [sold.id], valid: [held.id] });
+    expect(redis.cli('SET', key, fixture, 'EX', '60')).toBe('OK');
+    expect(redis.cli('GET', key)).toBe(fixture);
+    const before = await snapshot(id);
+    const tickets = () =>
+      read(
+        'SELECT t.id FROM app.ticket t JOIN app.purchase_line l ON l.id=t.purchase_line_id JOIN app.purchase p ON p.id=l.purchase_id WHERE p.event_id=$1 ORDER BY t.id',
+        [id],
+      );
+    const issued = await tickets();
+    expect(issued).toHaveLength(1);
+    const reject = async () => {
+      await reserveAt(id, [quoteLine(ordered, 1, sold)]).expect(409);
+      expect(
+        (await confirmAt(held.id, randomUUID(), pay()).expect(409)).body.code,
+      ).toBe('RESERVATION_EXPIRED');
+      expect(await snapshot(id)).toEqual(before);
+      expect(await tickets()).toEqual(issued);
+      expect(
+        await read('SELECT id FROM app.purchase WHERE reservation_id=$1', [
+          held.id,
+        ]),
+      ).toEqual([]);
+    };
+    await reject();
+    redis.stop();
+    await reject();
+    const available = (await reserveAt(id, [quoteLine(general)]).expect(201))
+      .body;
+    const idempotency = randomUUID();
+    const payment = pay();
+    const confirmed = (
+      await confirmAt(available.id, idempotency, payment).expect(201)
+    ).body;
+    expect(
+      (await confirmAt(available.id, idempotency, payment).expect(201)).body.id,
+    ).toBe(confirmed.id);
+    expect(await tickets()).toHaveLength(2);
+    expect(
+      await read(
+        'SELECT reservation_id FROM app.purchase WHERE event_id=$1 ORDER BY reservation_id',
+        [id],
+      ),
+    ).toHaveLength(2);
+  } finally {
+    redis.close();
+  }
+}, 40_000);
+
 function newWorker(target = ticketing.origin) {
   return publicationWorkflow(
     publicationStore(catalogRuntime),

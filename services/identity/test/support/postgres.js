@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID, randomBytes } from 'node:crypto';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
 import { env } from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import { setTimeout } from 'node:timers/promises';
@@ -13,7 +15,19 @@ const files = [
   ['services/ticketing/migrations/', '/opt/g02/migrations/ticketing'],
 ];
 
-export async function startPostgres() {
+export async function startPostgres({
+  queryStats = false,
+  restartable = false,
+} = {}) {
+  let hostPort = '';
+  if (restartable) {
+    const reservation = createServer().listen(0, '127.0.0.1');
+    await once(reservation, 'listening');
+    hostPort = String(reservation.address().port);
+    await new Promise((resolve, reject) =>
+      reservation.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
   const name = 'ticketera-i009-' + randomUUID().slice(0, 12);
   const secret = () => randomBytes(24).toString('hex');
   const variables = {
@@ -57,19 +71,22 @@ export async function startPostgres() {
   docker([
     'run',
     '-d',
-    '--rm',
+    ...(!restartable ? ['--rm'] : []),
     '--name',
     name,
     '-p',
-    '127.0.0.1::5432',
+    '127.0.0.1:' + hostPort + ':5432',
     ...Object.keys(variables).flatMap((key) => ['-e', key]),
     ...mounts,
     image,
+    ...(queryStats
+      ? ['-c', 'shared_preload_libraries=pg_stat_statements']
+      : []),
   ]);
   let running = true;
   const close = () => {
     if (running) {
-      docker(['stop', name]);
+      docker(restartable ? ['rm', '-f', '-v', name] : ['stop', name]);
       running = false;
     }
   };
@@ -83,7 +100,7 @@ export async function startPostgres() {
       ...args,
     ]);
   }
-  try {
+  async function ready() {
     const deadline = Date.now() + 60_000;
     for (;;) {
       try {
@@ -102,6 +119,9 @@ export async function startPostgres() {
         await setTimeout(250);
       }
     }
+  }
+  try {
+    await ready();
     run('bootstrap');
     run('migrate');
     const host = '127.0.0.1';
@@ -113,6 +133,14 @@ export async function startPostgres() {
     return {
       name,
       close,
+      ...(restartable
+        ? {
+            async restart() {
+              docker(['restart', name]);
+              await ready();
+            },
+          }
+        : {}),
       admin: config(variables.POSTGRES_USER, variables.POSTGRES_PASSWORD),
       migrator: config(
         'identity_migrator',

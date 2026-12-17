@@ -287,6 +287,12 @@ export function projectionStore(connection) {
         await read(`UPDATE app.projection_generation SET state='ABANDONED',changed_at=clock_timestamp()
           WHERE state='BUILDING' AND (changed_at < clock_timestamp()-interval '30 minutes'
             OR created_at < clock_timestamp()-interval '2 hours')`);
+        await read(`DELETE FROM app.ranking_admission WHERE receipt IN (
+          SELECT receipt FROM app.ranking_admission WHERE admitted_at < clock_timestamp()-interval '2 minutes' LIMIT ${BATCH})`);
+        await read(`DELETE FROM app.cache_invalidation
+          WHERE applied_space IS NOT NULL AND changed_at < clock_timestamp()-interval '10 minutes' AND scope IN (
+          SELECT scope FROM app.cache_invalidation WHERE applied_space IS NOT NULL
+            AND changed_at < clock_timestamp()-interval '10 minutes' LIMIT ${BATCH})`);
         for (const table of ['projected_catalog', 'projected_purchase']) {
           const expired =
             table === 'projected_purchase'

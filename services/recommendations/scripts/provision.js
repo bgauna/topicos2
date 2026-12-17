@@ -14,7 +14,11 @@ try {
       user: process.env.POSTGRES_USER ?? 'core_admin',
       password,
     },
-    [migrator.password, runtime.password],
+    [
+      migrator.password,
+      runtime.password,
+      process.env.RECOMMENDATIONS_RANK_PASSWORD,
+    ],
   );
   process.stdout.write('Base propietaria de Recommendations disponible.\n');
 } catch {

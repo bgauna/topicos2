@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { rankCandidates, minuteMs } from '../src/ranking.js';
-import { stillCurrent } from '../src/ranking-store.js';
+import { stillCurrent, countCurrentPopularity } from '../src/ranking-store.js';
 
 const day = 1440 * minuteMs;
 const evaluatedAt = '2026-12-15T12:00:00.000Z';
@@ -159,4 +159,19 @@ it('3.1 redondea una mitad exacta hacia arriba y limita el contrato de transport
   expect(
     new globalThis.TextEncoder().encode(JSON.stringify(many)).byteLength,
   ).toBeLessThan(32 * 1024);
+});
+
+it('4.1 recompone ventanas de popularidad desde tramos con minuto de cierre', () => {
+  const date = (difference) => new Date(instant + difference).toISOString();
+  const event_id = id(1);
+  const rows = [
+    { event_id, minute: date(-30 * day), purchases: 100 },
+    { event_id, minute: date(-30 * day + minuteMs), purchases: 4 },
+    { event_id, minute: date(0), purchases: 2 },
+    { event_id, minute: date(minuteMs), purchases: 8 },
+  ];
+  expect(countCurrentPopularity(rows, instant).get(event_id)).toBe(6);
+  expect(countCurrentPopularity(rows, instant + minuteMs).get(event_id)).toBe(
+    10,
+  );
 });

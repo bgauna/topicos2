@@ -1,4 +1,5 @@
 import { env } from 'node:process';
+import { URL } from 'node:url';
 import { z } from 'zod';
 import { internalOrigin } from '@ticketera/contracts/transport';
 import {
@@ -96,9 +97,47 @@ export function recommendationsSettings(variables = env) {
       ]).size !== 3
     )
       throw new Error('Credenciales repetidas.');
+    const ttl = (name, fallback, maximum) =>
+      z
+        .string()
+        .regex(/^\d+$/)
+        .transform(Number)
+        .pipe(z.int().min(1).max(maximum))
+        .parse(variables[name] ?? String(fallback));
+    const redis =
+      variables.RECOMMENDATIONS_REDIS_URL !== undefined ||
+      variables.RECOMMENDATIONS_REDIS_PASSWORD !== undefined
+        ? {
+            url: z
+              .url({ protocol: /^rediss?$/ })
+              .refine((value) => {
+                const url = new URL(value);
+                return (
+                  !url.username &&
+                  !url.password &&
+                  !url.search &&
+                  !url.hash &&
+                  ['', '/'].includes(url.pathname)
+                );
+              })
+              .parse(variables.RECOMMENDATIONS_REDIS_URL),
+            password: required
+              .min(32)
+              .max(256)
+              .regex(/^[A-Za-z0-9_-]+$/)
+              .parse(variables.RECOMMENDATIONS_REDIS_PASSWORD),
+          }
+        : undefined;
     return {
       port: port.parse(variables.PORT ?? '3004'),
       database: databaseSettings(true, variables),
+      rankDatabase: {
+        ...databaseSettings(true, variables),
+        user: 'recommendations_rank',
+        password: required
+          .min(32)
+          .parse(variables.RECOMMENDATIONS_RANK_PASSWORD),
+      },
       jwt: {
         issuer: required.max(256).parse(variables.RECOMMENDATIONS_JWT_ISSUER),
         audience: required
@@ -121,6 +160,12 @@ export function recommendationsSettings(variables = env) {
         .length(1)
         .parse(JSON.parse(variables.RECOMMENDATIONS_INTERNAL_CLIENTS)),
       projection,
+      redis,
+      ttls: {
+        ranking: ttl('RECOMMENDATIONS_RANK_TTL', 60, 60),
+        candidates: ttl('RECOMMENDATIONS_CANDIDATES_TTL', 120, 300),
+        popularity: ttl('RECOMMENDATIONS_POPULARITY_TTL', 300, 300),
+      },
     };
   } catch {
     throw new Error('Configuración de Recommendations inválida.');

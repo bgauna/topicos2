@@ -1,4 +1,13 @@
 services:
+  recommendations-redis:
+    image: redis:8.4.0-alpine@sha256:e9a8794f6d9d48751f76eeff9b8402405e208d043b35602a33ea415e7cff347c
+    user: redis
+    entrypoint: [sh, /etc/redis/recommendations.sh]
+    environment:
+      RECOMMENDATIONS_REDIS_PASSWORD: ${RECOMMENDATIONS_REDIS_PASSWORD:?falta credencial Redis de Recommendations}
+    volumes:
+      - ./redis/recommendations.sh:/etc/redis/recommendations.sh:ro
+    networks: [core]
   nats:
     environment:
       RECOMMENDATIONS_NATS_PASSWORD: ${RECOMMENDATIONS_NATS_PASSWORD:?falta la clave NATS de Recommendations}
@@ -21,6 +30,7 @@ services:
       CORE_TLS_CERT: ${RECOMMENDATIONS_TLS_CERT:?falta certificado de Recommendations}
       CORE_TLS_KEY: ${RECOMMENDATIONS_TLS_KEY:?falta clave TLS de Recommendations}
       RECOMMENDATIONS_DB_HOST: postgres
+      RECOMMENDATIONS_RANK_PASSWORD: ${RECOMMENDATIONS_RANK_PASSWORD:?falta clave PostgreSQL del ranking}
       RECOMMENDATIONS_RUNTIME_PASSWORD: ${RECOMMENDATIONS_RUNTIME_PASSWORD:?falta clave PostgreSQL de Recommendations}
       RECOMMENDATIONS_JWT_ISSUER: ${CORE_JWT_ISSUER}
       RECOMMENDATIONS_JWT_AUDIENCE: ${CORE_JWT_AUDIENCE}
@@ -28,6 +38,8 @@ services:
       RECOMMENDATIONS_IDENTITY_ORIGIN: https://identity:3001
       RECOMMENDATIONS_IDENTITY_SERVICE_TOKEN: ${RECOMMENDATIONS_IDENTITY_SERVICE_TOKEN:?falta credencial de Identity}
       RECOMMENDATIONS_INTERNAL_CLIENTS: ${RECOMMENDATIONS_INTERNAL_CLIENTS:?faltan clientes internos}
+      RECOMMENDATIONS_REDIS_URL: redis://recommendations-redis:6379
+      RECOMMENDATIONS_REDIS_PASSWORD: ${RECOMMENDATIONS_REDIS_PASSWORD:?falta credencial Redis de Recommendations}
       RECOMMENDATIONS_NATS_URL: nats://nats:4222
       RECOMMENDATIONS_NATS_PASSWORD: ${RECOMMENDATIONS_NATS_PASSWORD}
       RECOMMENDATIONS_CATALOG_ORIGIN: https://catalog:3002
