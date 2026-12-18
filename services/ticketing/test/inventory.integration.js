@@ -1637,9 +1637,11 @@ async function roomFor(receiver = ticketing) {
     const migrate = open(openWaitingDatabase, stack.waitingMigrator);
     expect(await migrateWaitingRoom(migrate)).toEqual([
       { name: '001-queue.sql', applied: true },
+      { name: '002-coordination-schedule.sql', applied: true },
     ]);
     expect(await migrateWaitingRoom(migrate)).toEqual([
       { name: '001-queue.sql', applied: false },
+      { name: '002-coordination-schedule.sql', applied: false },
     ]);
     waitingRuntime = open(openWaitingDatabase, stack.waitingRuntime);
   }
@@ -1692,6 +1694,256 @@ async function settleRoom(room, check, worker = room.worker, max = 14) {
   }
   throw new Error('La coordinación no alcanzó el estado durable esperado.');
 }
+
+it('REV-III-009 despacha FIFO en dos eventos y prioriza terminales de REV-III-010', async () => {
+  const room = await roomFor();
+  const events = [await sellable(), await sellable()];
+  const secondStore = queueStore(
+    open(openWaitingDatabase, stack.waitingRuntime),
+  );
+  const call = createInternalClient(room.config.ticketing);
+  for (const id of events)
+    await startMode(room, id, {
+      operation_id: randomUUID(),
+      expected_generation: '0',
+      enabled: true,
+    }).expect(202);
+  await settleRoom(room, async () =>
+    (await Promise.all(events.map((id) => stateOf(room, id)))).every(
+      (s) => s.mode === 'MASS',
+    ),
+  );
+  const authority = { mode: 'MASS', generation: '1', open: true };
+  for (const id of events)
+    for (let pos = 0; pos < 12; pos++)
+      await room.store.join(
+        id,
+        pos === 0 ? client.id : randomUUID(),
+        authority,
+        createBudget(),
+      );
+  const calls = [];
+  const observed = [];
+  const tracked = (op, options) => {
+    calls.push({
+      at: Date.now(),
+      route: options.path,
+      kind: options.body?.kind ?? op.method,
+    });
+    return call(op, options);
+  };
+  const workers = [
+    waitingReconciler(room.store, tracked, (record) => observed.push(record)),
+    waitingReconciler(secondStore, tracked, (record) => observed.push(record)),
+  ];
+  const counts = async () =>
+    (
+      await waitingRuntime.query(
+        `SELECT event_id,count(*)::int AS total FROM app.entry WHERE event_id=ANY($1::uuid[]) AND state='TURNED' GROUP BY event_id`,
+        { bind: [events] },
+      )
+    )[0];
+  const started = Date.now();
+  const stops = workers.map((w) => w.start());
+  try {
+    await expect
+      .poll(async () => (await counts()).reduce((n, row) => n + row.total, 0), {
+        timeout: 4363,
+        interval: 50,
+      })
+      .toBe(24);
+    const elapsed = Date.now() - started;
+    expect(elapsed).toBeLessThanOrEqual(4363);
+    expect((await counts()).map((row) => row.total).sort()).toEqual([12, 12]);
+    const installed = await read(
+      'SELECT event_id,arrival_seq,valid_until FROM app.mass_permit WHERE event_id=ANY($1::uuid[]) ORDER BY event_id,arrival_seq',
+      [events],
+    );
+    for (const event of events) {
+      const rows = installed.filter((row) => row.event_id === event);
+      expect(rows.map((row) => Number(row.arrival_seq))).toEqual(
+        [...Array(12).keys()].map((i) => i + 1),
+      );
+      expect(rows.map((row) => row.valid_until.getTime())).toEqual(
+        rows.map((row) => row.valid_until.getTime()).sort((a, b) => a - b),
+      );
+    }
+    stdout.write(
+      JSON.stringify({
+        waitingDispatch: {
+          assigned: 24,
+          elapsedMs: elapsed,
+          calls: calls.length,
+          assignmentsPerSecond: 24000 / elapsed,
+          occupied: [12, 12],
+        },
+      }) + '\n',
+    );
+  } finally {
+    await Promise.all(stops.map((stop) => stop()));
+  }
+  const [first] = events;
+  const [[issued]] = await waitingRuntime.query(
+    'SELECT turn_id FROM app.entry WHERE event_id=$1 AND customer_id=$2',
+    { bind: [first, client.id] },
+  );
+  const [[expiring]] = await waitingRuntime.query(
+    'SELECT turn_id FROM app.entry WHERE event_id=$1 AND arrival_seq=2',
+    { bind: [first] },
+  );
+  const [general] = (await snapshot(first)).zones;
+  const commercial = {
+    id: first,
+    state: 'PUBLISHED',
+    revision: '2',
+    pending: false,
+  };
+  const booking = await reservations(db).create(
+    commercial,
+    client.id,
+    { lines: [quoteLine(general)] },
+    createBudget(),
+    undefined,
+    issued.turn_id,
+  );
+  await purchases(db).confirm({
+    id: booking.id,
+    eventId: first,
+    actor: client.id,
+    authority: commercial,
+    key: randomUUID(),
+    input: pay(),
+    trace: { requestId: randomUUID(), correlationId: randomUUID() },
+    budget: createBudget(),
+    turn: issued.turn_id,
+  });
+  await read(
+    'UPDATE app.mass_permit SET valid_until=clock_timestamp() WHERE turn_id=$1',
+    [expiring.turn_id],
+  );
+  for (const event of events)
+    await room.store.join(event, randomUUID(), authority, createBudget());
+  await waitingRuntime.query(
+    "UPDATE app.queue SET inspect_at=clock_timestamp()-interval '6 seconds',dispatch_at=clock_timestamp() WHERE event_id=$1",
+    { bind: [first] },
+  );
+  expect((await room.store.debt()).overdue).toBeGreaterThanOrEqual(1);
+  await expect(
+    room.store.join(first, randomUUID(), authority, createBudget()),
+  ).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+  calls.length = 0;
+  await settleRoom(
+    room,
+    async () => {
+      const [rows] = await waitingRuntime.query(
+        'SELECT state FROM app.entry WHERE event_id=$1 AND arrival_seq IN (1,2) ORDER BY arrival_seq',
+        { bind: [first] },
+      );
+      return rows.map((row) => row.state).join(',') === 'COMPLETED,EXPIRED';
+    },
+    workers[0],
+  );
+  await settleRoom(
+    room,
+    async () =>
+      (await counts()).some(
+        (row) => row.event_id === first && row.total === 11,
+      ),
+    workers[0],
+  );
+  const firstCalls = calls.filter((c) => c.route.includes(first));
+  expect(
+    firstCalls.findIndex((c) => c.route.includes('/inspect')),
+  ).toBeGreaterThanOrEqual(0);
+  const grant = firstCalls.findIndex((c) => c.kind === 'GRANT');
+  expect(grant).toBeGreaterThan(
+    firstCalls.findIndex((c) => c.route.includes('/inspect')),
+  );
+  await settleRoom(
+    room,
+    async () =>
+      (await counts()).some(
+        (row) => row.event_id === events[1] && row.total === 13,
+      ),
+    workers[1],
+  );
+  const [occupancies] = await waitingRuntime.query(
+    'SELECT event_id,occupied FROM app.queue WHERE event_id=ANY($1::uuid[])',
+    { bind: [events] },
+  );
+  expect(occupancies.find((row) => row.event_id === first).occupied).toBe(11);
+  // El fence expirado no puede planificar ni reasignar una posición.
+  await waitingRuntime.query(
+    'UPDATE app.queue SET dispatch_at=clock_timestamp(),next_check_at=clock_timestamp() WHERE event_id=$1',
+    { bind: [first] },
+  );
+  const originalClaims = await room.store.claim();
+  const original = originalClaims.find((claim) => claim.event_id === first);
+  for (const claim of originalClaims.filter(
+    (claim) => claim.event_id !== first,
+  ))
+    await room.store.release(claim.event_id, claim.fence, 0);
+  expect(original).toBeTruthy();
+  await waitingRuntime.query(
+    "UPDATE app.queue SET lease_until=clock_timestamp()-interval '1 second' WHERE event_id=$1",
+    { bind: [first] },
+  );
+  const renewedClaims = await secondStore.claim();
+  const renewed = renewedClaims.find((claim) => claim.event_id === first);
+  expect(renewed.fence).not.toBe(original.fence);
+  expect(await room.store.plan(first, original.fence)).toBeNull();
+  for (const claim of renewedClaims)
+    await secondStore.release(claim.event_id, claim.fence, 0);
+  // Fixtures exclusivamente del planificador: 48 cabeceras adicionales sin venta.
+  const debtEvents = Array.from({ length: 48 }, () => randomUUID());
+  await waitingRuntime.query(
+    `INSERT INTO app.queue(event_id,generation,mode,authority_ready,next_check_at,dispatch_at)
+    SELECT id,1,'MASS',true,clock_timestamp()-interval '6 seconds',clock_timestamp() FROM unnest($1::uuid[]) id`,
+    { bind: [debtEvents] },
+  );
+  try {
+    const debt = await room.store.debt();
+    expect(debt.overdue).toBeGreaterThanOrEqual(48);
+    await expect(
+      secondStore.join(events[1], randomUUID(), authority, createBudget()),
+    ).rejects.toMatchObject({ code: 'DEPENDENCY_UNAVAILABLE' });
+    const rounds = await Promise.all([room.store.claim(), secondStore.claim()]);
+    const claimed = rounds.flat();
+    expect(claimed).toHaveLength(4);
+    expect(new Set(claimed.map((c) => c.event_id)).size).toBe(4);
+    expect(claimed.every((c) => debtEvents.includes(c.event_id))).toBe(true);
+    expect(await secondStore.claim()).toEqual([]);
+    stdout.write(
+      JSON.stringify({
+        waitingRepairDebt: debt,
+        activeLeases: claimed.length,
+      }) + '\n',
+    );
+    await Promise.all(
+      claimed.map((c) => room.store.release(c.event_id, c.fence, 0)),
+    );
+  } finally {
+    await waitingRuntime.query(
+      "UPDATE app.queue SET mode='CONVENTIONAL',authority_ready=false,lease_until=NULL,fence=NULL WHERE event_id=ANY($1::uuid[])",
+      { bind: [debtEvents] },
+    );
+  }
+  for (const event of events)
+    await startMode(room, event, {
+      operation_id: randomUUID(),
+      expected_generation: '1',
+      enabled: false,
+    }).expect(202);
+  await settleRoom(
+    room,
+    async () =>
+      (await Promise.all(events.map((id) => stateOf(room, id)))).every(
+        (s) => s.mode === 'CONVENTIONAL',
+      ),
+    room.worker,
+    35,
+  );
+}, 70_000);
 
 it('III Waiting Room se aprovisiona con privilegios propietarios y cerca el drenaje convencional', async () => {
   expect(() => waitingRoomSettings({})).toThrow(

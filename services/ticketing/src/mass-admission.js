@@ -284,19 +284,24 @@ export function massAdmission(connection) {
             'SELECT * FROM app.mass_permit WHERE event_id=$1 AND turn_id=ANY($2::uuid[]) ORDER BY turn_id FOR UPDATE',
             [id, turns],
           );
-          const outcomes = [];
-          for (const row of permits)
-            outcomes.push(
-              proof(
-                await reconcilePermit(
-                  query,
-                  row,
-                  current,
-                  gate?.gate === 'OPEN',
-                ),
-              ),
-            );
-          return outcomes;
+          // Ya adquirimos las guardas de todo el lote en orden de UUID.
+          // El reloj y las transiciones se resuelven juntos, sin N lecturas de tiempo.
+          const terminal = await query(
+            `WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS at)
+            UPDATE app.mass_permit p SET state=CASE WHEN NOT $3::boolean OR generation<>$4::bigint THEN 'REVOKED' ELSE 'EXPIRED' END,
+              revision=revision+1,terminal_at=instant.at FROM instant
+            WHERE event_id=$1 AND turn_id=ANY($2::uuid[]) AND state IN ('INSTALLED','BOUND')
+              AND (NOT $3::boolean OR generation<>$4::bigint OR valid_until<=instant.at)
+            RETURNING p.*`,
+            [
+              id,
+              turns,
+              gate?.gate === 'OPEN' && current.mode === 'MASS',
+              current.generation,
+            ],
+          );
+          const updated = new Map(terminal.map((row) => [row.turn_id, row]));
+          return permits.map((row) => proof(updated.get(row.turn_id) ?? row));
         },
         onCommit,
       );

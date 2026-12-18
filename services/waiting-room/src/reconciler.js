@@ -15,50 +15,58 @@ export function waitingReconciler(store, call, observe = () => {}) {
   let stopped = false,
     timer,
     run;
-  async function contact(id, correlationId, op, body) {
+  async function contact(id, correlationId, round, op, body) {
     if (!(await store.quota())) return undefined;
     return call(op, {
       path: routePath(op, { id }),
       body,
       correlationId,
-      budget: createBudget(undefined, undefined, 750),
+      budget: createBudget(undefined, undefined, round.require(750)),
       retry: false,
     });
   }
   async function event({ event_id: id, fence }) {
     const correlationId = randomUUID();
+    const round = createBudget(undefined, undefined, 2000);
     let delay = 500;
     try {
-      const remote = await contact(id, correlationId, massRead);
-      if (!remote) return;
-      const plan = await store.plan(id, fence, remote);
-      if (!plan) return;
-      if (plan.type === 'mode') {
-        const ack = await contact(id, correlationId, massWrite, {
-          ...plan.body,
-          digest: modeDigest(id, plan.body),
+      for (let step = 0; step < 4 && round.remaining() > 250; step++) {
+        let plan = await store.plan(id, fence);
+        if (plan?.type === 'probe') {
+          const remote = await contact(id, correlationId, round, massRead);
+          if (!remote) return;
+          plan = await store.plan(id, fence, remote);
+        }
+        if (!plan) return;
+        if (plan.type === 'mode') {
+          const ack = await contact(id, correlationId, round, massWrite, {
+            ...plan.body,
+            digest: modeDigest(id, plan.body),
+          });
+          if (!ack) return;
+          await store.applyMode(id, fence, plan.body, ack);
+        } else if (plan.type === 'permit') {
+          const ack = await contact(id, correlationId, round, permitWrite, {
+            ...plan.body,
+            digest: permitDigest(id, plan.body),
+          });
+          if (!ack) return;
+          await store.applyPermits(id, fence, [ack]);
+        } else {
+          const outcomes = await contact(id, correlationId, round, permitRead, {
+            turn_ids: plan.turns,
+          });
+          if (!outcomes) return;
+          await store.applyPermits(id, fence, outcomes, plan.turns);
+        }
+        observe({
+          operation: 'waiting-reconcile',
+          phase: plan.type,
+          result: 'ACK_CHECKED',
         });
-        if (!ack) return;
-        await store.applyMode(id, fence, plan.body, ack);
-      } else if (plan.type === 'permit') {
-        const ack = await contact(id, correlationId, permitWrite, {
-          ...plan.body,
-          digest: permitDigest(id, plan.body),
-        });
-        if (!ack) return;
-        await store.applyPermits(id, fence, [ack]);
-      } else {
-        const outcomes = await contact(id, correlationId, permitRead, {
-          turn_ids: plan.turns,
-        });
-        if (!outcomes) return;
-        await store.applyPermits(id, fence, outcomes);
+        // Cada nuevo paso revalida el fence y vuelve a priorizar la reparación.
+        if (plan.type === 'mode') return;
       }
-      observe({
-        operation: 'waiting-reconcile',
-        phase: plan.type,
-        result: 'ACK_CHECKED',
-      });
     } catch (error) {
       delay = 1_000;
       observe({
@@ -78,6 +86,8 @@ export function waitingReconciler(store, call, observe = () => {}) {
           operation: 'waiting-reconcile',
           result: 'DEPENDENCY_UNAVAILABLE',
         });
+    const debt = await store.debt();
+    if (debt.due) observe({ operation: 'waiting-repair-debt', ...debt });
     return claims.length;
   }
   function start() {

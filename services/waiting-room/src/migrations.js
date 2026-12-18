@@ -7,4 +7,11 @@ export const migrateWaitingRoom = (connection) =>
       '001-queue.sql',
       new URL('../business-migrations/001-queue.sql', import.meta.url),
     ],
+    [
+      '002-coordination-schedule.sql',
+      new URL(
+        '../business-migrations/002-coordination-schedule.sql',
+        import.meta.url,
+      ),
+    ],
   ]);
