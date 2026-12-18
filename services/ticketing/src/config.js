@@ -1,6 +1,7 @@
 import { env } from 'node:process';
 import { z } from 'zod';
 import { ticketingMassRoutes } from '@ticketera/contracts/mass-sale';
+import { massWorkRoutes } from '@ticketera/contracts/mass-work';
 import {
   refundDateFence,
   refundDateGate,
@@ -28,6 +29,7 @@ const integerSetting = (value, fallback, maximum) =>
     .parse(value ?? fallback);
 export const ticketingPermissions = [
   ...ticketingMassRoutes.map(({ permission }) => permission),
+  ...massWorkRoutes.map(({ permission }) => permission),
   ...[refundDateFence, refundDateGate, ...refundRoutes].map(
     ({ permission }) => permission,
   ),
@@ -98,6 +100,34 @@ export function ticketingSettings(vars = env) {
       vars.TICKETING_NATS_URL,
       vars.TICKETING_NATS_PASSWORD,
     ),
+    workPublisher:
+      vars.MASS_WORK_PUBLISHER_PASSWORD === undefined
+        ? undefined
+        : publisherSettings(
+            'mass_work_publisher',
+            vars.TICKETING_NATS_URL,
+            vars.MASS_WORK_PUBLISHER_PASSWORD,
+          ),
+    workConsumer:
+      vars.MASS_WORK_CONSUMER_PASSWORD === undefined
+        ? undefined
+        : publisherSettings(
+            'mass_work_consumer',
+            vars.TICKETING_NATS_URL,
+            vars.MASS_WORK_CONSUMER_PASSWORD,
+          ),
+    waitingRoom:
+      vars.TICKETING_WAITING_ROOM_ORIGIN === undefined
+        ? undefined
+        : {
+            origin: internalOrigin(vars.TICKETING_WAITING_ROOM_ORIGIN).origin,
+            credential: {
+              id: 'ticketing',
+              token: serviceTokenSchema.parse(
+                vars.TICKETING_WAITING_ROOM_SERVICE_TOKEN,
+              ),
+            },
+          },
     identity: {
       origin: internalOrigin(vars.TICKETING_IDENTITY_ORIGIN).origin,
       credential: {

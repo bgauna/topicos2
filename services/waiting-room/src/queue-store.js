@@ -117,6 +117,30 @@ export function queueStore(connection) {
       return work(query, row);
     });
   return {
+    positions(id, { generation, from_seq }, budget) {
+      return waitingUnit(
+        connection,
+        budget,
+        async (query) => {
+          const items = await query(
+            `SELECT arrival_seq,customer_id,turn_id,state,valid_until FROM app.entry
+          WHERE event_id=$1 AND generation=$2 AND arrival_seq>=$3 ORDER BY arrival_seq LIMIT 50`,
+            [id, generation, from_seq],
+          );
+          return {
+            event_id: id,
+            generation,
+            from_seq,
+            items: items.map((row) => ({
+              ...row,
+              valid_until: row.valid_until?.toISOString() ?? null,
+            })),
+          };
+        },
+        undefined,
+        true,
+      );
+    },
     replay(id, actor, command, budget) {
       return unit(budget, async (query) => {
         const prior = await operation(query, command.operation_id);

@@ -16,6 +16,11 @@ import { ticketingOutbox, ticketingRefundOutbox } from './outbox.js';
 import { refundOperations } from './refunds.js';
 import { ticketingRefundDates } from './refund-date.js';
 import { massAdmission } from './mass-admission.js';
+import { massWorkStore } from './mass-work-store.js';
+import { massWorkWorker } from './mass-work-worker.js';
+import { massWorkPublisher, massWorkConsumer } from './mass-work-broker.js';
+import { createInternalClient } from '@ticketera/contracts/transport';
+import { createFreshAuthorization } from '@ticketera/contracts/authorization';
 
 let connection, snapshots, stopOutbox;
 async function fail() {
@@ -39,7 +44,18 @@ try {
   const purchasing = purchases(connection);
   const admission = massAdmission(connection);
   const refunds = refundOperations(connection);
+  const workEnabled = [
+    config.waitingRoom,
+    config.workPublisher,
+    config.workConsumer,
+  ];
+  if (workEnabled.some(Boolean) && !workEnabled.every(Boolean))
+    throw new Error('Configuración incompleta de trabajo masivo.');
+  const massWork = workEnabled.every(Boolean)
+    ? massWorkStore(connection, config)
+    : undefined;
   const app = createApp({
+    massWork,
     config,
     snapshot: snapshots?.store,
     refunds,
@@ -57,6 +73,31 @@ try {
   const server = listenService(app, config.port).once('error', fail);
   if (snapshots) server.once('close', snapshots.stop);
   server.once('listening', () => {
+    if (massWork) {
+      const observe = (record) =>
+        process.stdout.write(
+          JSON.stringify({ service: 'ticketing', ...record }) + '\n',
+        );
+      const worker = massWorkWorker(massWork, {
+        fresh: createFreshAuthorization(createInternalClient(config.identity)),
+        catalog: createInternalClient(config.catalog),
+        waiting: createInternalClient(config.waitingRoom),
+        observe,
+      });
+      const stops = [
+        worker.start(),
+        massWorkPublisher(massWork, config.workPublisher, { observe }).start(),
+        ...Array.from({ length: 2 }, () =>
+          massWorkConsumer(
+            massWork,
+            worker,
+            config.workConsumer,
+            observe,
+          ).start(),
+        ),
+      ];
+      server.once('close', () => Promise.all(stops.map((stop) => stop())));
+    }
     if (config.outbox) {
       const stops = [
         ticketingOutbox(connection, config.outbox).start(),

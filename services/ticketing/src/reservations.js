@@ -135,112 +135,118 @@ export function ensureHeld(lines, { zones, seats, occupants }) {
   }
 }
 
+export async function reserveInUnit(
+  query,
+  authority,
+  actor,
+  input,
+  turn,
+  ttlSeconds = 600,
+) {
+  const gate = await eventGate(query, authority.id);
+  const mode = await ticketingMode(query, authority.id);
+  let permit, digest;
+  if (turn) {
+    permit = await lockMassPermit(query, authority.id, actor, turn);
+    digest = digestTuple(['mass-reservation', 1, input.lines]);
+    if (permit.reservation_id) {
+      if (permit.reservation_digest !== digest) throw conflict();
+      const existing = await ownedReservation(
+        query,
+        permit.reservation_id,
+        actor,
+      );
+      return reservationView(
+        existing,
+        await reservationLines(query, existing.id),
+      );
+    }
+    requireActivePermit(mode, permit, 'INSTALLED');
+  } else requireConventional(mode, true);
+  if (!saleIsOpen(gate, authority)) throw new HttpError('SALE_DISABLED');
+  const { zones, seats, occupants } = await lockInventory(
+    query,
+    authority.id,
+    input.lines,
+  );
+  const lines = input.lines.map((line) => {
+    const zone = zones.get(line.zone_id);
+    if (zone.mode !== line.mode) throw conflict();
+    if (
+      zone.price_revision !== line.price_revision ||
+      BigInt(zone.price_minor) !== minorUnits(line.price)
+    )
+      throw new HttpError('PRICE_QUOTE_STALE');
+    if (line.mode === 'NUMBERED') {
+      const seat = seats.get(line.seat_id);
+      if (seat?.zone_id !== zone.id || !seat.enabled || occupants.has(seat.id))
+        throw conflict();
+    }
+    if (
+      line.mode === 'GENERAL' &&
+      zone.capacity - zone.reserved_count - zone.sold_count < line.quantity
+    )
+      throw conflict();
+    return {
+      ...line,
+      id: randomUUID(),
+      seat_id: line.seat_id ?? null,
+      unit_minor: zone.price_minor,
+    };
+  });
+  sumMinor(lines);
+  const [row] = await query(
+    "WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS effective) INSERT INTO app.reservation(id,event_id,customer_id,state,created_at,expires_at) SELECT $1,$2,$3,'HELD',effective,least(effective+$4::integer*interval '1 second',$5::timestamptz) FROM instant WHERE $5::timestamptz IS NULL OR effective<$5 RETURNING *",
+    [
+      randomUUID(),
+      authority.id,
+      actor,
+      ttlSeconds,
+      permit?.valid_until ?? null,
+    ],
+  );
+  if (!row) throw new HttpError('TURN_UNAVAILABLE');
+  if (permit)
+    await query(
+      "UPDATE app.mass_permit SET state='BOUND',revision=revision+1,reservation_id=$2,reservation_digest=$3 WHERE turn_id=$1",
+      [turn, row.id, digest],
+    );
+  for (const line of lines) {
+    await query(
+      'INSERT INTO app.reservation_line(id,reservation_id,event_id,zone_id,mode,quantity,seat_id,price_revision,unit_minor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [
+        line.id,
+        row.id,
+        authority.id,
+        line.zone_id,
+        line.mode,
+        line.quantity,
+        line.seat_id,
+        line.price_revision,
+        line.unit_minor,
+      ],
+    );
+    const changed =
+      line.mode === 'GENERAL'
+        ? await query(
+            'UPDATE app.zone SET reserved_count=reserved_count+$2 WHERE id=$1 AND capacity::bigint-reserved_count-sold_count >= $2 RETURNING id',
+            [line.zone_id, line.quantity],
+          )
+        : await query(
+            "INSERT INTO app.seat_occupancy(seat_id,reservation_line_id,state) VALUES($1,$2,'HELD') RETURNING seat_id",
+            [line.seat_id, line.id],
+          );
+    if (changed.length !== 1) throw conflict();
+  }
+  return reservationView(row, lines);
+}
+
 export function reservations(connection, { ttlSeconds = 600 } = {}) {
   return {
     create(authority, actor, input, budget, onCommit, turn) {
-      return inInventoryUnit(connection, budget, onCommit, async (query) => {
-        const gate = await eventGate(query, authority.id);
-        const mode = await ticketingMode(query, authority.id);
-        let permit, digest;
-        if (turn) {
-          permit = await lockMassPermit(query, authority.id, actor, turn);
-          digest = digestTuple(['mass-reservation', 1, input.lines]);
-          if (permit.reservation_id) {
-            if (permit.reservation_digest !== digest) throw conflict();
-            const existing = await ownedReservation(
-              query,
-              permit.reservation_id,
-              actor,
-            );
-            return reservationView(
-              existing,
-              await reservationLines(query, existing.id),
-            );
-          }
-          requireActivePermit(mode, permit, 'INSTALLED');
-        } else requireConventional(mode, true);
-        if (!saleIsOpen(gate, authority)) throw new HttpError('SALE_DISABLED');
-        const { zones, seats, occupants } = await lockInventory(
-          query,
-          authority.id,
-          input.lines,
-        );
-        const lines = input.lines.map((line) => {
-          const zone = zones.get(line.zone_id);
-          if (zone.mode !== line.mode) throw conflict();
-          if (
-            zone.price_revision !== line.price_revision ||
-            BigInt(zone.price_minor) !== minorUnits(line.price)
-          )
-            throw new HttpError('PRICE_QUOTE_STALE');
-          if (line.mode === 'NUMBERED') {
-            const seat = seats.get(line.seat_id);
-            if (
-              seat?.zone_id !== zone.id ||
-              !seat.enabled ||
-              occupants.has(seat.id)
-            )
-              throw conflict();
-          }
-          if (
-            line.mode === 'GENERAL' &&
-            zone.capacity - zone.reserved_count - zone.sold_count <
-              line.quantity
-          )
-            throw conflict();
-          return {
-            ...line,
-            id: randomUUID(),
-            seat_id: line.seat_id ?? null,
-            unit_minor: zone.price_minor,
-          };
-        });
-        sumMinor(lines);
-        const [row] = await query(
-          "WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS effective) INSERT INTO app.reservation(id,event_id,customer_id,state,created_at,expires_at) SELECT $1,$2,$3,'HELD',effective,least(effective+$4::integer*interval '1 second',$5::timestamptz) FROM instant WHERE $5::timestamptz IS NULL OR effective<$5 RETURNING *",
-          [
-            randomUUID(),
-            authority.id,
-            actor,
-            ttlSeconds,
-            permit?.valid_until ?? null,
-          ],
-        );
-        if (!row) throw new HttpError('TURN_UNAVAILABLE');
-        if (permit)
-          await query(
-            "UPDATE app.mass_permit SET state='BOUND',revision=revision+1,reservation_id=$2,reservation_digest=$3 WHERE turn_id=$1",
-            [turn, row.id, digest],
-          );
-        for (const line of lines) {
-          await query(
-            'INSERT INTO app.reservation_line(id,reservation_id,event_id,zone_id,mode,quantity,seat_id,price_revision,unit_minor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-            [
-              line.id,
-              row.id,
-              authority.id,
-              line.zone_id,
-              line.mode,
-              line.quantity,
-              line.seat_id,
-              line.price_revision,
-              line.unit_minor,
-            ],
-          );
-          const changed =
-            line.mode === 'GENERAL'
-              ? await query(
-                  'UPDATE app.zone SET reserved_count=reserved_count+$2 WHERE id=$1 AND capacity::bigint-reserved_count-sold_count >= $2 RETURNING id',
-                  [line.zone_id, line.quantity],
-                )
-              : await query(
-                  "INSERT INTO app.seat_occupancy(seat_id,reservation_line_id,state) VALUES($1,$2,'HELD') RETURNING seat_id",
-                  [line.seat_id, line.id],
-                );
-          if (changed.length !== 1) throw conflict();
-        }
-        return reservationView(row, lines);
-      });
+      return inInventoryUnit(connection, budget, onCommit, (query) =>
+        reserveInUnit(query, authority, actor, input, turn, ttlSeconds),
+      );
     },
     confirmationContext(id, actor, attemptRef, budget) {
       return inInventoryUnit(connection, budget, undefined, async (query) => {

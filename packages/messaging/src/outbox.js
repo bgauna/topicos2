@@ -22,7 +22,12 @@ export function publisherSettings(user, server, password) {
   return { servers: url.href, user, pass: password };
 }
 
-export function natsPublisher(config, subject, stream = 'CORE_EVENTS') {
+export function natsPublisher(
+  config,
+  subject,
+  stream = 'CORE_EVENTS',
+  identity = (fact) => fact.event_id,
+) {
   let connection;
   let closed = false;
   return {
@@ -44,7 +49,7 @@ export function natsPublisher(config, subject, stream = 'CORE_EVENTS') {
         subject,
         Buffer.from(JSON.stringify(fact)),
         {
-          msgID: fact.event_id,
+          msgID: identity(fact),
           expect: { streamName: stream },
           timeout: 2_000,
         },

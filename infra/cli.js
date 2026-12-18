@@ -25,6 +25,8 @@ const fields = [
   'NATS_INFRA_PASSWORD',
   'CATALOG_NATS_PASSWORD',
   'TICKETING_NATS_PASSWORD',
+  'MASS_WORK_PUBLISHER_PASSWORD',
+  'MASS_WORK_CONSUMER_PASSWORD',
   'CORE_INTEGRATION_NATS_PASSWORD',
 ];
 
@@ -202,6 +204,7 @@ function main() {
       for (const [name, file] of [
         ['CORE_EVENTS', 'core-events.json'],
         ['REFUND_EVENTS', 'refund-events.json'],
+        ['MASS_SALE_WORK', 'mass-sale-work.json'],
       ]) {
         if (!streams.some((entry) => (entry.config?.name ?? entry) === name))
           nats(['stream', 'add', '--config', '/opt/core/nats/' + file]);
@@ -220,9 +223,31 @@ function main() {
           '/opt/core/nats/core-integration.json',
         ]);
       }
+      const workConsumers =
+        JSON.parse(
+          nats(['consumer', 'ls', 'MASS_SALE_WORK', '--json']).stdout,
+        ) ?? [];
+      if (
+        !workConsumers.some(
+          (entry) => (entry.name ?? entry) === 'MASS_SALE_WORKERS',
+        )
+      )
+        nats([
+          'consumer',
+          'add',
+          'MASS_SALE_WORK',
+          '--config',
+          '/opt/core/nats/mass-sale-workers.json',
+        ]);
       for (const [resource, name, file] of [
         ['stream', ['CORE_EVENTS'], 'core-events.json'],
         ['stream', ['REFUND_EVENTS'], 'refund-events.json'],
+        ['stream', ['MASS_SALE_WORK'], 'mass-sale-work.json'],
+        [
+          'consumer',
+          ['MASS_SALE_WORK', 'MASS_SALE_WORKERS'],
+          'mass-sale-workers.json',
+        ],
         [
           'consumer',
           ['CORE_EVENTS', 'CORE_INTEGRATION'],

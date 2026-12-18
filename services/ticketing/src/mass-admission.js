@@ -168,6 +168,13 @@ export function massAdmission(connection) {
             );
             if (active.held) return { ...current, open, applied: false };
           }
+          if (command.kind === 'STOP') {
+            const [pending] = await query(
+              'SELECT EXISTS(SELECT 1 FROM app.mass_work WHERE event_id=$1 AND terminal_at IS NULL) AS pending',
+              [id],
+            );
+            if (pending.pending) return { ...current, open, applied: false };
+          }
           const result = {
             mode: effective,
             generation: command.generation,
@@ -189,6 +196,12 @@ export function massAdmission(connection) {
               JSON.stringify(result),
             ],
           );
+          if (command.kind === 'OPEN')
+            await query(
+              `INSERT INTO app.mass_cursor(event_id,generation,phase)
+            SELECT $1,$2,phase FROM (VALUES('RESERVATION'),('CONFIRMATION')) phases(phase) ON CONFLICT DO NOTHING`,
+              [id, command.generation],
+            );
           return result;
         },
         onCommit,

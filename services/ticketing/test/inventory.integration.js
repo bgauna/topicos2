@@ -31,6 +31,24 @@ import { ticketingOutbox } from '../src/outbox.js';
 import { ticketingRefundOutbox } from '../src/outbox.js';
 import { refundOperations } from '../src/refunds.js';
 import { massAdmission } from '../src/mass-admission.js';
+import { massWorkStore } from '../src/mass-work-store.js';
+import { massWorkWorker } from '../src/mass-work-worker.js';
+import {
+  massWorkPublisher,
+  massWorkConsumer,
+} from '../src/mass-work-broker.js';
+import {
+  massWorkRoutes,
+  massReserve,
+  massPurchase,
+  massWorkRead,
+  waitingPositions,
+  workSubject,
+  workStream,
+  workConsumer,
+} from '@ticketera/contracts/mass-work';
+import { createFreshAuthorization } from '@ticketera/contracts/authorization';
+import { decodeJwt } from 'jose';
 import {
   massRead,
   massWrite,
@@ -142,7 +160,8 @@ const ci = credential('catalog'),
   ct = credential('catalog');
 const gw = credential('api-gateway'),
   wi = credential('waiting-room'),
-  wt = credential('waiting-room');
+  wt = credential('waiting-room'),
+  tw = credential('ticketing');
 const denied = credential('unused'),
   password = randomBytes(24).toString('hex');
 const bootstrap = { email: 'g07-admin@example.invalid', password };
@@ -261,6 +280,7 @@ const ticketAt = (
       refunds: refundOperations(connection, { effectiveTime }),
       refundDates: ticketingRefundDates(connection),
       massAdmission: massAdmission(connection),
+      massWork: massWorkStore(connection, config),
       sales: {
         reservations: reservations(connection, config),
         purchases: purchases(connection),
@@ -448,6 +468,7 @@ beforeAll(async () => {
         permissions: [
           inventoryOperation.permission,
           ...customerSales.map(({ permission }) => permission),
+          ...massWorkRoutes.map(({ permission }) => permission),
           ...refundRoutes.map(({ permission }) => permission),
           'ticketing:inventory:read',
           'ticketing:inventory:public',
@@ -1655,6 +1676,7 @@ async function roomFor(receiver = ticketing) {
         ...gw,
         permissions: waitingRoomPublic.map(({ permission }) => permission),
       },
+      { ...tw, permissions: [waitingPositions.permission] },
     ],
   };
   const store = queueStore(waitingRuntime);
@@ -1685,6 +1707,767 @@ const queueReadAt = (room, id, user) =>
   auth(room.proxy.api.get(pathFor(queueRead, id)), user.jwt);
 const queueLeaveAt = (room, id, user) =>
   auth(room.proxy.api.delete(pathFor(queueLeave, id)), user.jwt);
+
+it('III registra trabajos durables y resuelve prefijos de reserva y confirmación con JetStream real', async () => {
+  const room = await roomFor();
+  const event = await sellable([zone('A', 5)]);
+  const control = await sellable([zone('A', 2)]);
+  const users = [
+    client,
+    await register('work-b', false),
+    await register('work-c', false),
+  ];
+  for (const id of [event, control]) {
+    await startMode(room, id, {
+      operation_id: randomUUID(),
+      expected_generation: '0',
+      enabled: true,
+    }).expect(202);
+  }
+  await settleRoom(room, async () =>
+    (await Promise.all([event, control].map((id) => stateOf(room, id)))).every(
+      (state) => state.mode === 'MASS',
+    ),
+  );
+  for (const user of users) await queueJoinAt(room, event, user).expect(201);
+  await queueJoinAt(room, control, client).expect(201);
+  await settleRoom(room, async () =>
+    (
+      await Promise.all([
+        ...users.map((user) => queueReadAt(room, event, user).expect(200)),
+        queueReadAt(room, control, client).expect(200),
+      ])
+    ).every((response) => response.body.state === 'TURNED'),
+  );
+  const turns = await Promise.all(
+    users.map(
+      async (user) =>
+        (await queueReadAt(room, event, user).expect(200)).body.turn_id,
+    ),
+  );
+  const controlTurn = (await queueReadAt(room, control, client).expect(200))
+    .body.turn_id;
+  const [general] = (await snapshot(event)).zones;
+  const [otherZone] = (await snapshot(control)).zones;
+  const submit = (id, user, key, body) =>
+    auth(room.proxy.api.post(pathFor(massReserve, id)), user.jwt)
+      .set('Idempotency-Key', key)
+      .send(body);
+  const bodies = turns.map((turn_id) => ({
+    turn_id,
+    lines: [quoteLine(general)],
+  }));
+  const keys = turns.map(() => randomUUID());
+  const b = await submit(event, users[1], keys[1], bodies[1]).expect(202);
+  expect(
+    (await submit(event, client, randomUUID(), bodies[1]).expect(409)).body
+      .code,
+  ).toBe('TURN_UNAVAILABLE');
+  const lostResponse = await gatewayAt(await ticketAt(ticketConfig, 202));
+  await auth(lostResponse.api.post(pathFor(massReserve, event)), users[2].jwt)
+    .set('Idempotency-Key', keys[2])
+    .send(bodies[2])
+    .expect(504);
+  const c = await submit(event, users[2], keys[2], bodies[2]).expect(202);
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: '/api/v1/events/{id}/mass-sale/reservation-requests',
+      method: 'POST',
+      security: [{ UserJwt: [] }],
+      status: 202,
+      schema: massReserve.output,
+    },
+    b,
+  );
+  await auth(ticketing.api.post(pathFor(massReserve, event)), users[1].jwt)
+    .set('Idempotency-Key', keys[1])
+    .send(bodies[1])
+    .expect(401);
+  expect(b.headers.location).toBe(
+    '/api/v1/mass-sale/requests/' + b.body.work_id,
+  );
+  expect(
+    (await submit(event, users[1], keys[1], bodies[1]).expect(202)).body,
+  ).toEqual(b.body);
+  expect(
+    (await submit(event, users[1], randomUUID(), bodies[1]).expect(202)).body
+      .work_id,
+  ).toBe(b.body.work_id);
+  await submit(event, users[1], keys[1], {
+    ...bodies[1],
+    turn_id: turns[0],
+  }).expect(409);
+  await auth(room.proxy.api.get(b.headers.location), client.jwt).expect(404);
+  await reserveAt(event, bodies[0].lines).expect(409);
+  const independent = await submit(control, client, randomUUID(), {
+    turn_id: controlTurn,
+    lines: [quoteLine(otherZone)],
+  }).expect(202);
+  const store = massWorkStore(db, ticketConfig);
+  const worker = massWorkWorker(store, {
+    fresh: createFreshAuthorization(
+      createInternalClient(ticketConfig.identity),
+    ),
+    catalog: createInternalClient(ticketConfig.catalog),
+    waiting: createInternalClient({
+      origin: room.listener.origin,
+      credential: tw,
+    }),
+  });
+  const message = async (id) =>
+    (
+      await read(
+        'SELECT o.payload FROM app.mass_work_outbox o JOIN app.mass_work w USING(message_id) WHERE w.id=$1',
+        [id],
+      )
+    )[0].payload;
+  expect(await worker.once('WORK', await message(b.body.work_id))).toBe(false);
+  expect(
+    await worker.once('WORK', await message(independent.body.work_id)),
+  ).toBe(true);
+  const a = await submit(event, client, keys[0], bodies[0]).expect(202);
+  const first = await store.claim('WORK', await message(a.body.work_id));
+  expect(first).not.toBeNull();
+  await read(
+    "UPDATE app.mass_cursor SET lease_until=clock_timestamp()-interval '1 second' WHERE event_id=$1 AND phase='RESERVATION'",
+    [event],
+  );
+  const second = await store.claim('WORK', await message(a.body.work_id));
+  expect(second.fence).not.toBe(first.fence);
+  expect(await store.execute(first, null, null)).toBeNull();
+  await store.release(second, { delay: 0 });
+  const broker = await startJetStream();
+  const pub = massWorkPublisher(store, broker.settings('mass_work_publisher'));
+  const consumers = [1, 2].map(() =>
+    massWorkConsumer(
+      store,
+      worker,
+      broker.settings('mass_work_consumer'),
+      (record) => stdout.write(JSON.stringify(record) + '\n'),
+    ),
+  );
+  try {
+    await pub.poll();
+    expect(
+      await read(
+        'SELECT count(*)::int AS total FROM app.mass_work_outbox o JOIN app.mass_work w USING(message_id) WHERE w.event_id=$1 AND sent_at IS NOT NULL',
+        [event],
+      ),
+    ).toEqual([{ total: 3 }]);
+    // Dos consumidores reales, incluso cuando la primera entrega resulte posterior al prefijo.
+    for (let i = 0; i < 8; i++) {
+      const outcomes = await Promise.all(
+        consumers.map((consumer) => consumer.poll()),
+      );
+      stdout.write(
+        JSON.stringify({
+          massWorkDelivery: outcomes,
+          states: await read(
+            'SELECT seq,state,attempts FROM app.mass_work WHERE event_id=$1 ORDER BY seq',
+            [event],
+          ),
+        }) + '\n',
+      );
+      if (await store.messageResolved(await message(c.body.work_id))) break;
+      await delay(500);
+    }
+    expect(await store.messageResolved(await message(a.body.work_id))).toBe(
+      true,
+    );
+    // MaxDeliver puede agotarse en una cabecera posterior antes de recibir A.
+    // El sondeo propietario recupera esos trabajos aunque el broker ya no los entregue.
+    for (const request of [b, c]) {
+      const reference = await message(request.body.work_id);
+      if (!(await store.messageResolved(reference)))
+        expect(await worker.once('WORK', reference)).toBe(true);
+    }
+    expect(await store.messageResolved(await message(c.body.work_id))).toBe(
+      true,
+    );
+    const reservationsByUser = await Promise.all(
+      [a, b, c].map(
+        async (request, index) =>
+          (
+            await auth(
+              room.proxy.api.get(
+                routePath(massWorkRead, { workId: request.body.work_id }),
+              ),
+              users[index].jwt,
+            ).expect(200)
+          ).body,
+      ),
+    );
+    expect(reservationsByUser.map((row) => row.state)).toEqual([
+      'SUCCEEDED',
+      'SUCCEEDED',
+      'SUCCEEDED',
+    ]);
+    const confirmations = [];
+    for (const index of [1, 0, 2]) {
+      const record = reservationsByUser[index];
+      const response = await auth(
+        room.proxy.api.post(pathFor(massPurchase, record.result.id)),
+        users[index].jwt,
+      )
+        .set('Idempotency-Key', randomUUID())
+        .send({ ...pay(), turn_id: turns[index] })
+        .expect(202);
+      confirmations.push(response.body);
+    }
+    expect(confirmations.map((row) => row.seq)).toEqual(['1', '2', '3']);
+    broker.stop();
+    const authority = {
+      id: event,
+      state: 'PUBLISHED',
+      revision: '2',
+      pending: false,
+    };
+    for (const after of [false, true]) {
+      const request = confirmations[after ? 1 : 0];
+      const claim = await store.claim('WORK', await message(request.work_id));
+      expect(claim).not.toBeNull();
+      const link = await interruptCommit(stack.ticketingRuntime, after);
+      const interrupted = open(openTicketingDatabase, link.connection);
+      try {
+        const actor = await createFreshAuthorization(
+          createInternalClient(ticketConfig.identity),
+        )(
+          { sub: claim.work.actor_id, auth_version: claim.work.auth_version },
+          { trace: { correlationId: randomUUID() }, budget: createBudget() },
+        );
+        await expect(
+          massWorkStore(interrupted, ticketConfig).execute(
+            claim,
+            actor,
+            authority,
+          ),
+        ).rejects.toMatchObject({ code: 'RESULT_UNKNOWN' });
+        expect(link.observed()).toBe(
+          after ? 'COMMAND_COMPLETE' : 'BEFORE_FORWARD',
+        );
+      } finally {
+        await interrupted.close();
+        await link.close();
+      }
+      expect(await store.messageResolved(await message(request.work_id))).toBe(
+        after,
+      );
+      await store.release(claim, { delay: 0 });
+      if (!after)
+        expect(await worker.once('WORK', await message(request.work_id))).toBe(
+          true,
+        );
+    }
+    expect(
+      await worker.once('WORK', await message(confirmations[2].work_id)),
+    ).toBe(true);
+    const journal = await read(
+      'SELECT phase,seq,customer_id,outcome FROM app.mass_work_journal WHERE event_id=$1 ORDER BY phase,seq',
+      [event],
+    );
+    expect(journal.map((row) => row.customer_id)).toEqual([
+      users[1].id,
+      users[0].id,
+      users[2].id,
+      ...users.map((user) => user.id),
+    ]);
+    expect(journal.every((row) => row.outcome === 'SUCCEEDED')).toBe(true);
+    stdout.write(
+      JSON.stringify({
+        massCommercial: await read(
+          'SELECT phase,count(*)::int AS resolved,extract(epoch FROM max(resolved_at)-min(started_at))*1000 AS elapsed_ms FROM app.mass_work_journal WHERE event_id=$1 GROUP BY phase ORDER BY phase',
+          [event],
+        ),
+      }) + '\n',
+    );
+    expect(
+      await read(
+        'SELECT count(*)::int AS count FROM app.purchase WHERE event_id=$1',
+        [event],
+      ),
+    ).toEqual([{ count: 3 }]);
+    broker.restart();
+    const readiness = await broker.connectAs('infra');
+    await readiness.close();
+    const restartedPublisher = massWorkPublisher(
+      store,
+      broker.settings('mass_work_publisher'),
+    );
+    const restartedConsumer = massWorkConsumer(
+      store,
+      worker,
+      broker.settings('mass_work_consumer'),
+    );
+    const replayPublisher = natsPublisher(
+      broker.settings('mass_work_publisher'),
+      workSubject,
+      workStream,
+      (message) => message.messageId,
+    );
+    try {
+      await restartedPublisher.poll();
+      for (let index = 0; index < 4; index++) await restartedConsumer.poll();
+      const replay = await message(b.body.work_id);
+      const ack = await replayPublisher.publish(replay);
+      expect(ack.duplicate).toBe(false);
+      const before = await read(
+        'SELECT count(*)::int AS total FROM app.mass_work_journal WHERE event_id=$1',
+        [event],
+      );
+      const unavailableConsumer = await broker.connectAs('mass_work_consumer');
+      try {
+        const durable = await jetstream(unavailableConsumer).consumers.get(
+          workStream,
+          workConsumer,
+        );
+        const frame = await durable.next({ expires: 1000 });
+        expect(frame?.json()).toEqual(replay);
+        // La conexión termina sin ACK aunque la resolución comercial ya exista.
+      } finally {
+        await unavailableConsumer.close();
+      }
+      await expect
+        .poll(() => restartedConsumer.poll(), {
+          timeout: 13000,
+          interval: 1000,
+        })
+        .toBe(true);
+      expect(
+        await read(
+          'SELECT count(*)::int AS total FROM app.mass_work_journal WHERE event_id=$1',
+          [event],
+        ),
+      ).toEqual(before);
+    } finally {
+      await restartedConsumer.close();
+      await restartedPublisher.close();
+      await replayPublisher.close();
+    }
+  } finally {
+    await pub.close();
+    await Promise.all(consumers.map((consumer) => consumer.close()));
+    broker.close();
+  }
+  // Cerrar los dos eventos del ensayo mediante el flujo real para aislar las
+  // mediciones posteriores del asignador global.
+  const controlReservation = (
+    await store.read(independent.body.work_id, client.id, createBudget())
+  ).result.id;
+  await read(
+    "UPDATE app.reservation SET created_at=clock_timestamp()-interval '2 seconds',expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+    [controlReservation],
+  );
+  expect(
+    await expiration(db).expire({ id: controlReservation, event_id: control }),
+  ).toBe(true);
+  for (const id of [event, control])
+    await operate(id, randomUUID(), 'TEMPORARY_CLOSE', '2').expect(202);
+  await drain();
+  await settleRoom(room, async () =>
+    (await Promise.all([event, control].map((id) => stateOf(room, id)))).every(
+      (state) => state.mode === 'CONVENTIONAL',
+    ),
+  );
+}, 90000);
+
+it('III preserva el último asiento y cupo, devoluciones concurrentes y cierre de trabajos admitidos', async () => {
+  const room = await roomFor();
+  const event = await sellable([
+    { ...numbered('N'), seats: [{ seat_code: '01', enabled: true }] },
+    zone('G', 1),
+  ]);
+  const users = [
+    client,
+    await register('work-last-b', false),
+    await register('work-last-c', false),
+  ];
+  await startMode(room, event, {
+    operation_id: randomUUID(),
+    expected_generation: '0',
+    enabled: true,
+  }).expect(202);
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'MASS',
+  );
+  for (const user of users) await queueJoinAt(room, event, user).expect(201);
+  await settleRoom(room, async () =>
+    (
+      await Promise.all(
+        users.map((user) => queueReadAt(room, event, user).expect(200)),
+      )
+    ).every((response) => response.body.state === 'TURNED'),
+  );
+  const turns = await Promise.all(
+    users.map(
+      async (user) =>
+        (await queueReadAt(room, event, user).expect(200)).body.turn_id,
+    ),
+  );
+  const image = await snapshot(event);
+  const general = image.zones.find((item) => item.mode === 'GENERAL');
+  const seatZone = image.zones.find((item) => item.mode === 'NUMBERED');
+  const seat = image.seats.find((item) => item.zone_id === seatZone.id);
+  const submit = async (index, lines) =>
+    (
+      await auth(
+        room.proxy.api.post(pathFor(massReserve, event)),
+        users[index].jwt,
+      )
+        .set('Idempotency-Key', randomUUID())
+        .send({ turn_id: turns[index], lines })
+        .expect(202)
+    ).body;
+  const b = await submit(1, [quoteLine(general), quoteLine(seatZone, 1, seat)]);
+  const a = await submit(0, [quoteLine(general), quoteLine(seatZone, 1, seat)]);
+  const store = massWorkStore(db, ticketConfig);
+  const worker = massWorkWorker(store, {
+    fresh: createFreshAuthorization(
+      createInternalClient(ticketConfig.identity),
+    ),
+    catalog: createInternalClient(ticketConfig.catalog),
+    waiting: createInternalClient({
+      origin: room.listener.origin,
+      credential: tw,
+    }),
+  });
+  const ref = async (id) =>
+    (
+      await read(
+        'SELECT o.payload FROM app.mass_work_outbox o JOIN app.mass_work w USING(message_id) WHERE w.id=$1',
+        [id],
+      )
+    )[0].payload;
+  const execute = async (record) =>
+    worker.once('WORK', await ref(record.work_id));
+  expect(await execute(b)).toBe(false);
+  expect(await execute(a)).toBe(true);
+  expect(await execute(b)).toBe(true);
+  const rejected = await store.read(b.work_id, users[1].id, createBudget());
+  expect(rejected.state).toBe('REJECTED');
+  const booking = await store.read(a.work_id, client.id, createBudget());
+  const payment = (
+    await auth(
+      room.proxy.api.post(pathFor(massPurchase, booking.result.id)),
+      client.jwt,
+    )
+      .set('Idempotency-Key', randomUUID())
+      .send({ ...pay(), turn_id: turns[0] })
+      .expect(202)
+  ).body;
+  expect(await execute(payment)).toBe(true);
+  const purchased = (
+    await store.read(payment.work_id, client.id, createBudget())
+  ).result;
+  expect(purchased.ticket_count).toBe('2');
+  const tickets = await read(
+    'SELECT t.id FROM app.ticket t JOIN app.purchase_line p ON p.id=t.purchase_line_id WHERE p.purchase_id=$1',
+    [purchased.id],
+  );
+  expect(tickets).toHaveLength(2);
+  const refunds = await Promise.all(
+    tickets.map((ticket) => requestRefund(ticket.id).expect(201)),
+  );
+  await Promise.all(
+    refunds.flatMap((refund) => [
+      decideRefund(refund.body.id).expect(200),
+      decideRefund(refund.body.id).expect(200),
+    ]),
+  );
+  expect(
+    await read('SELECT sold_count,reserved_count FROM app.zone WHERE id=$1', [
+      general.id,
+    ]),
+  ).toEqual([{ sold_count: 0, reserved_count: 0 }]);
+  expect(
+    await read('SELECT seat_id FROM app.seat_occupancy WHERE seat_id=$1', [
+      seat.id,
+    ]),
+  ).toEqual([]);
+  const c = await submit(2, [quoteLine(general)]);
+  await operate(event, randomUUID(), 'TEMPORARY_CLOSE', '2').expect(202);
+  await drain();
+  expect(await execute(c)).toBe(true);
+  expect((await store.read(c.work_id, users[2].id, createBudget())).state).toBe(
+    'CANCELLED',
+  );
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'CONVENTIONAL',
+  );
+  expect(
+    await read(
+      'SELECT count(*)::int AS count FROM app.purchase WHERE event_id=$1',
+      [event],
+    ),
+  ).toEqual([{ count: 1 }]);
+  // El evento convencional conserva su flujo y capacidad propios.
+  const conventional = await sellable([zone('A', 1)]);
+  const [zoneOfControl] = (await snapshot(conventional)).zones;
+  const base = (
+    await reserveAt(conventional, [quoteLine(zoneOfControl)]).expect(201)
+  ).body;
+  await confirmAt(base.id, randomUUID(), pay()).expect(201);
+}, 90000);
+
+it('III repara 51 marcadores previos al turno, espera una cabecera vigente y limita 256 solicitudes', async () => {
+  const room = await roomFor();
+  const event = await sellable([zone('A', 1)]);
+  const b = await register('work-after-head', false);
+  await startMode(room, event, {
+    operation_id: randomUUID(),
+    expected_generation: '0',
+    enabled: true,
+  }).expect(202);
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'MASS',
+  );
+  for (let index = 0; index < 51; index++) {
+    const id = randomUUID();
+    await room.store.join(
+      event,
+      id,
+      { mode: 'MASS', generation: '1', open: true },
+      createBudget(),
+    );
+    await room.store.leave(event, id, createBudget());
+  }
+  await queueJoinAt(room, event, client).expect(201);
+  await queueJoinAt(room, event, b).expect(201);
+  await settleRoom(room, async () =>
+    (
+      await Promise.all(
+        [client, b].map((user) => queueReadAt(room, event, user).expect(200)),
+      )
+    ).every((response) => response.body.state === 'TURNED'),
+  );
+  const head = (await queueReadAt(room, event, client).expect(200)).body;
+  const next = (await queueReadAt(room, event, b).expect(200)).body;
+  const waiting = createInternalClient({
+    origin: room.listener.origin,
+    credential: tw,
+  });
+  const positions = (from_seq) =>
+    waiting(waitingPositions, {
+      path: routePath(waitingPositions, { id: event }),
+      query: { generation: '1', from_seq },
+      correlationId: randomUUID(),
+      budget: createBudget(),
+    });
+  const page = await positions('1');
+  expect(page.items).toHaveLength(50);
+  expect(
+    page.items.every(
+      (item) => item.state === 'ABANDONED' && item.turn_id === null,
+    ),
+  ).toBe(true);
+  expect((await positions('51')).items.map((item) => item.arrival_seq)).toEqual(
+    ['51', '52', '53'],
+  );
+  await internal(
+    room.listener.api
+      .get(routePath(waitingPositions, { id: event }))
+      .query({ generation: '1', from_seq: '1' }),
+    gw,
+  ).expect(403);
+  const [general] = (await snapshot(event)).zones;
+  const submitted = await auth(
+    room.proxy.api.post(pathFor(massReserve, event)),
+    b.jwt,
+  )
+    .set('Idempotency-Key', randomUUID())
+    .send({ turn_id: next.turn_id, lines: [quoteLine(general)] })
+    .expect(202);
+  const store = massWorkStore(db, ticketConfig);
+  const submittedMessage = (
+    await read(
+      'SELECT o.payload FROM app.mass_work_outbox o JOIN app.mass_work w USING(message_id) WHERE w.id=$1',
+      [submitted.body.work_id],
+    )
+  )[0].payload;
+  const worker = massWorkWorker(store, {
+    fresh: createFreshAuthorization(
+      createInternalClient(ticketConfig.identity),
+    ),
+    catalog: createInternalClient(ticketConfig.catalog),
+    waiting,
+  });
+  const cursor = async () =>
+    (
+      await read(
+        "SELECT next_seq FROM app.mass_cursor WHERE event_id=$1 AND phase='RESERVATION'",
+        [event],
+      )
+    )[0].next_seq;
+  await expect
+    .poll(
+      async () => {
+        await worker.once('REPAIR');
+        return cursor();
+      },
+      { timeout: 5000, interval: 100 },
+    )
+    .toBe('52');
+  expect(await worker.once('WORK', submittedMessage)).toBe(false);
+  expect(await cursor()).toBe('52');
+  const expiry = await read(
+    'UPDATE app.mass_permit SET valid_until=clock_timestamp() WHERE turn_id=$1 RETURNING valid_until',
+    [head.turn_id],
+  );
+  const revoke = {
+    kind: 'REVOKE',
+    generation: '1',
+    turn_id: head.turn_id,
+    arrival_seq: '52',
+    customer_id: client.id,
+  };
+  const [revoked] = await Promise.all([
+    internal(ticketing.api.put(pathFor(permitWrite, event)), wt)
+      .send({ ...revoke, digest: permitDigest(event, revoke) })
+      .expect(200),
+    worker.once('REPAIR'),
+  ]);
+  expect(revoked.body.state).toBe('EXPIRED');
+  await expect
+    .poll(
+      async () => {
+        await worker.once('REPAIR');
+        return cursor();
+      },
+      { timeout: 5000, interval: 100 },
+    )
+    .toBe('53');
+  const [resolved] = await read(
+    "SELECT resolved_at,outcome FROM app.mass_work_journal WHERE event_id=$1 AND phase='RESERVATION' AND seq=52",
+    [event],
+  );
+  expect(resolved.outcome).toBe('EXPIRED');
+  expect(
+    resolved.resolved_at.getTime() - expiry[0].valid_until.getTime(),
+  ).toBeLessThanOrEqual(5000);
+  expect(await worker.once('WORK', submittedMessage)).toBe(true);
+  const booking = await store.read(
+    submitted.body.work_id,
+    b.id,
+    createBudget(),
+  );
+  expect(booking.state).toBe('SUCCEEDED');
+  const claims = decodeJwt(b.jwt);
+  const actor = await createFreshAuthorization(
+    createInternalClient(ticketConfig.identity),
+  )(claims, { trace: { correlationId: randomUUID() }, budget: createBudget() });
+  const authority = await createInternalClient(ticketConfig.catalog)(
+    catalogSale,
+    {
+      path: routePath(catalogSale, { id: event }),
+      correlationId: randomUUID(),
+      budget: createBudget(),
+    },
+  );
+  const request = {
+    actor,
+    authExp: claims.exp,
+    eventId: event,
+    resource: booking.result.id,
+    phase: 'CONFIRMATION',
+    authority,
+  };
+  const first = {
+    ...request,
+    key: randomUUID(),
+    body: { ...pay('DECLINE_PATH'), turn_id: next.turn_id },
+    trace: { requestId: randomUUID(), correlationId: randomUUID() },
+  };
+  const started = Date.now();
+  const saved = await store.receive(first, createBudget());
+  for (let index = 1; index < 256; index++)
+    await store.receive(
+      {
+        ...first,
+        key: randomUUID(),
+        body: { ...pay(), turn_id: next.turn_id },
+      },
+      createBudget(),
+    );
+  const elapsed = Date.now() - started;
+  const over = await auth(
+    room.proxy.api.post(pathFor(massPurchase, booking.result.id)),
+    b.jwt,
+  )
+    .set('Idempotency-Key', randomUUID())
+    .send({ ...pay(), turn_id: next.turn_id })
+    .expect(429);
+  expect(over.body.code).toBe('WORK_BACKPRESSURE');
+  expectOpenApiResponse(
+    openApi('gateway'),
+    {
+      path: '/api/v1/reservations/{id}/mass-sale/purchase-requests',
+      method: 'POST',
+      security: [{ UserJwt: [] }],
+      status: 429,
+      code: 'WORK_BACKPRESSURE',
+      schema: httpErrorSchema,
+    },
+    over,
+  );
+  expect(over.headers['retry-after']).toBe('3');
+  expect((await store.receive(first, createBudget())).work_id).toBe(
+    saved.work_id,
+  );
+  expect(
+    await read(
+      'SELECT count(*)::int AS total FROM app.mass_work WHERE event_id=$1 AND terminal_at IS NULL',
+      [event],
+    ),
+  ).toEqual([{ total: 256 }]);
+  const confirmationMessage = async (seq) =>
+    (
+      await read(
+        "SELECT o.payload FROM app.mass_work_outbox o JOIN app.mass_work w USING(message_id) WHERE w.event_id=$1 AND w.phase='CONFIRMATION' AND w.seq=$2",
+        [event, seq],
+      )
+    )[0].payload;
+  expect(await worker.once('WORK', await confirmationMessage('1'))).toBe(true);
+  expect(
+    (await store.read(saved.work_id, b.id, createBudget())).error_code,
+  ).toBe('PAYMENT_REJECTED');
+  expect(await worker.once('WORK', await confirmationMessage('2'))).toBe(true);
+  expect(
+    await read(
+      'SELECT count(*)::int AS total FROM app.purchase WHERE event_id=$1',
+      [event],
+    ),
+  ).toEqual([{ total: 1 }]);
+  stdout.write(
+    JSON.stringify({
+      massWork: {
+        admitted: 256,
+        admissionElapsedMs: elapsed,
+        receiptsPerSecond: 256000 / elapsed,
+        repairElapsedMs:
+          resolved.resolved_at.getTime() - expiry[0].valid_until.getTime(),
+      },
+    }) + '\n',
+  );
+  // Drenar también los 254 recibos restantes conservando cada resolución.
+  await operate(event, randomUUID(), 'TEMPORARY_CLOSE', '2').expect(202);
+  await drain();
+  const pending = await read(
+    'SELECT o.payload FROM app.mass_work_outbox o JOIN app.mass_work w USING(message_id) WHERE w.event_id=$1 AND w.terminal_at IS NULL ORDER BY w.seq',
+    [event],
+  );
+  expect(pending).toHaveLength(254);
+  for (const row of pending) {
+    const claim = await store.claim('WORK', row.payload);
+    expect((await store.execute(claim, null, null)).state).toBe('CANCELLED');
+  }
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'CONVENTIONAL',
+  );
+}, 90000);
 
 async function settleRoom(room, check, worker = room.worker, max = 14) {
   for (let i = 0; i < max; i++) {
@@ -4102,6 +4885,11 @@ it('G12 recupera intentos, confirma una sola compra, conserva precio e historial
       ])
     )[0],
   ).toEqual(fact);
+  // El broker aislado recibe todos los hechos pendientes de esta suite.
+  // El límite se deriva del conjunto durable, incluidos los nuevos recorridos masivos.
+  const [{ total: pendingFacts }] = await read(
+    "SELECT count(*)::int AS total FROM app.outbox WHERE state<>'SENT'",
+  );
   const delivery = await startJetStream({ recommendations: true });
   let consumerConnection,
     recommendationConnection,
@@ -4120,7 +4908,7 @@ it('G12 recupera intentos, confirma una sola compra, conserva precio e historial
         'CORE_INTEGRATION',
       );
       let received;
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < pendingFacts; i++) {
         const message = await consumer.next({ expires: 2500 });
         expect(message).toBeTruthy();
         const envelope = purchaseConfirmed.parse(message.json());
@@ -4173,7 +4961,7 @@ it('G12 recupera intentos, confirma una sola compra, conserva precio e historial
       'RECOMMENDATIONS',
     );
     let recovered;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < pendingFacts; i++) {
       const message = await consumer.next({ expires: 2500 });
       expect(message).toBeTruthy();
       const parsed = parseProjectionEvent(message);

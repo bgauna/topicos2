@@ -18,6 +18,7 @@ import {
   ticketingMassRoutes,
   waitingRoomPublic,
 } from '@ticketera/contracts/mass-sale';
+import { waitingPositions } from '@ticketera/contracts/mass-work';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const secret = () => randomBytes(32).toString('base64url');
@@ -136,7 +137,8 @@ export function coreProject(
     tc = secret();
   const gw = secret(),
     wi = secret(),
-    wt = secret();
+    wt = secret(),
+    tw = secret();
   const massPermissions = ticketingMassRoutes.map(
     ({ permission }) => permission,
   );
@@ -161,6 +163,7 @@ export function coreProject(
     GATEWAY_WAITING_ROOM_SERVICE_TOKEN: gw,
     WAITING_ROOM_IDENTITY_SERVICE_TOKEN: wi,
     WAITING_ROOM_TICKETING_SERVICE_TOKEN: wt,
+    TICKETING_WAITING_ROOM_SERVICE_TOKEN: tw,
     WAITING_ROOM_MIGRATION_PASSWORD: secret(),
     WAITING_ROOM_RUNTIME_PASSWORD: secret(),
     WAITING_ROOM_INTERNAL_CLIENTS: json([
@@ -169,6 +172,7 @@ export function coreProject(
         gw,
         waitingRoomPublic.map(({ permission }) => permission),
       ),
+      credential('ticketing', tw, [waitingPositions.permission]),
     ]),
     CATALOG_IDENTITY_SERVICE_TOKEN: ci,
     CATALOG_TICKETING_SERVICE_TOKEN: ct,

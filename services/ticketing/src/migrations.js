@@ -52,5 +52,9 @@ export function migrateTicketing(connection) {
       '009-mass-admission.sql',
       new URL('../business-migrations/009-mass-admission.sql', import.meta.url),
     ],
+    [
+      '010-mass-work.sql',
+      new URL('../business-migrations/010-mass-work.sql', import.meta.url),
+    ],
   ]);
 }

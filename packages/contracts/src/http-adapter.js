@@ -312,11 +312,10 @@ export function createHttpApp({
       ) {
         throw new TypeError('Estado de respuesta JSON inválido.');
       }
-      send(
-        request,
-        response,
-        prepare(status, body, state.trace, route.document),
-      );
+      const prepared = prepare(status, body, state.trace, route.document);
+      if (route.locationFor)
+        prepared.headers.location = route.locationFor(body);
+      send(request, response, prepared);
     });
     app[method](route.path, ...middleware);
   }
@@ -341,7 +340,8 @@ export function createHttpApp({
       { code, message, requestId: trace.requestId },
       trace,
     );
-    if (code === 'QUEUE_FULL') prepared.headers['retry-after'] = '3';
+    if (['QUEUE_FULL', 'WORK_BACKPRESSURE'].includes(code))
+      prepared.headers['retry-after'] = '3';
     send(request, response, prepared, classification);
   });
 
