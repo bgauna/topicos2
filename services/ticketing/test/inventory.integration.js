@@ -1984,6 +1984,29 @@ it('III Waiting Room se aprovisiona con privilegios propietarios y cerca el dren
     startMode(room, event, { ...request, operation_id: randomUUID() }),
   ]);
   expect(two.map(({ status }) => status).sort()).toEqual([202, 409]);
+  // Reproducir la ausencia de despacho al agotarse la cuota compartida.
+  // La operación sigue pendiente y no se habilita MASS por ausencia de acuse.
+  await waitingRuntime.query(
+    'UPDATE app.coordination_quota SET admitted_at=array_fill(clock_timestamp(),ARRAY[20]) WHERE singleton',
+  );
+  await room.worker.once();
+  expect(await massAdmission(db).status(event, createBudget())).toEqual({
+    mode: 'CONVENTIONAL',
+    generation: '0',
+    open: true,
+  });
+  expect((await stateOf(room, event)).mode).toBe('PREPARING');
+  await expect
+    .poll(
+      async () => {
+        const [[row]] =
+          await waitingRuntime.query(`SELECT count(*)::int AS live FROM app.coordination_quota q
+      CROSS JOIN LATERAL unnest(q.admitted_at) stamp WHERE stamp>clock_timestamp()-interval '1 second'`);
+        return row.live;
+      },
+      { timeout: 2000, interval: 50 },
+    )
+    .toBe(0);
   await room.worker.once();
   const fenced = await massAdmission(db).status(event, createBudget());
   expect(fenced).toEqual({ mode: 'PREPARING', generation: '1', open: true });
