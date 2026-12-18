@@ -280,6 +280,7 @@ const writes = [
   'CONFLICT',
   'RESULT_UNKNOWN',
   'SALE_DISABLED',
+  'MASS_FLOW_REQUIRED',
 ];
 export const reserve = saleOperation(
   'ticketing.reservation.create',

@@ -84,6 +84,25 @@ afterAll(async () => {
   }
 }, 90_000);
 
+it('III actualiza Waiting Room de forma independiente y conserva la base y los otros servicios', async () => {
+  const previous = core.inspect('waiting-room');
+  const peers = ['identity', 'ticketing', 'gateway'];
+  const snapshots = peers.map((name) => core.inspect(name));
+  const marker = core.sql(
+    'waiting_room_db',
+    'WITH inserted AS (INSERT INTO app.queue(event_id) VALUES(gen_random_uuid()) RETURNING event_id) SELECT event_id FROM inserted',
+  );
+  core.rebuildWaitingRoom('block-3-compatible-b');
+  const current = core.inspect('waiting-room');
+  expect(current.version).toBe('block-3-compatible-b');
+  expect(current.container).not.toBe(previous.container);
+  expect(current.image).not.toBe(previous.image);
+  expect(peers.map((name) => core.inspect(name))).toEqual(snapshots);
+  expect(core.sql('waiting_room_db', 'SELECT event_id FROM app.queue')).toBe(
+    marker,
+  );
+}, 90_000);
+
 it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persistencia', async () => {
   const artist = provisioning('owner');
   const client = provisioning('buyer');

@@ -74,3 +74,13 @@ Antes de actualizarlo, revisar `git status --short`, el diff de trabajo y el ín
 ## Verificación en CI
 
 El job **Infraestructura del Core** ejecuta estos comandos en Linux con un proyecto Compose propio de la corrida y el intento. La etapa final detiene las dependencias aunque falle una comprobación, siempre que se haya generado la configuración local. Si no se crearon contenedores, la CLI lo informa. Un fallo real durante la detención mantiene el código de error. Los archivos locales de credenciales y los volúmenes del runner no se publican como artefactos.
+
+## Waiting Room en el Bloque 3
+
+Waiting Room escucha en el puerto interno 3005 con TLS. Su base `waiting_room_db` tiene un migrator de hasta dos conexiones y un runtime de hasta ocho. Cada instancia runtime abre hasta cuatro conexiones. Configurar conjuntamente `WAITING_ROOM_MIGRATION_PASSWORD` y `WAITING_ROOM_RUNTIME_PASSWORD` para que el bootstrap cree roles y esquema. Ejecutar `node services/waiting-room/scripts/migrate.js` con la credencial de migración antes del arranque del runtime. `coreProject` ejecuta esta secuencia en la prueba de Compose.
+
+Gateway autentica el salto hacia Waiting Room con credencial propia. Waiting Room verifica JWT y consulta privilegios vigentes de Identity con un permiso de solo lectura. Otra credencial autoriza las operaciones de coordinación con Ticketing. La activación de alta demanda inicia deshabilitada. Habilitar `WAITING_ROOM_ALLOW_ACTIVATION=true` solo después del despliegue de la guarda sobre todas las réplicas escritoras de Ticketing. Para volver a un binario anterior, drenar el modo masivo y verificar las generaciones retiradas antes de retirar la guarda.
+
+El reparador consulta Ticketing por HTTPS sin retener transacciones durante la llamada. Usa hasta cuatro leases globales de tres segundos y admite hasta 20 llamadas de reconciliación en una ventana de un segundo. Los terminales de generaciones retiradas se conservan al menos 30 días. Las compras y los permisos vinculados a reservas permanecen en el historial.
+
+La migración 002 de Waiting Room incorpora la planificación persistente de despacho e inspección. El asignador revalida el fence y la cabecera entre concesiones. Las revocaciones y las inspecciones debidas tienen prioridad sobre ofertas nuevas, y se aplaza una oferta nueva si otros eventos necesitan reparación y esperan carril. Los registros operativos `waiting-repair-debt` exponen el número de reparaciones debidas (`due`), las que superan cinco segundos (`overdue`) y la antigüedad máxima (`oldest_ms`). Consultar los tiempos y las condiciones de capacidad en [I-035](../docs/bitacora/I-035.md).

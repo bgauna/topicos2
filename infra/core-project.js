@@ -14,6 +14,10 @@ import { fileURLToPath, URL } from 'node:url';
 import { parseEnv } from 'node:util';
 import { catalogPermissions } from '../services/catalog/src/config.js';
 import { ticketingPermissions } from '../services/ticketing/src/config.js';
+import {
+  ticketingMassRoutes,
+  waitingRoomPublic,
+} from '@ticketera/contracts/mass-sale';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const secret = () => randomBytes(32).toString('base64url');
@@ -54,7 +58,7 @@ function certificates(variables, recommendations) {
       'ca.pem',
     );
     variables.CORE_CA_FILE = join(folder, 'ca.pem');
-    const services = ['identity', 'catalog', 'ticketing'];
+    const services = ['identity', 'catalog', 'ticketing', 'waiting-room'];
     if (recommendations) services.push('recommendations');
     for (const service of services) {
       run(
@@ -92,14 +96,10 @@ function certificates(variables, recommendations) {
         '-out',
         service + '.pem',
       );
-      variables[service.toUpperCase() + '_TLS_KEY'] = readFileSync(
-        join(folder, service + '.key'),
-        'utf8',
-      );
-      variables[service.toUpperCase() + '_TLS_CERT'] = readFileSync(
-        join(folder, service + '.pem'),
-        'utf8',
-      );
+      variables[service.toUpperCase().replaceAll('-', '_') + '_TLS_KEY'] =
+        readFileSync(join(folder, service + '.key'), 'utf8');
+      variables[service.toUpperCase().replaceAll('-', '_') + '_TLS_CERT'] =
+        readFileSync(join(folder, service + '.pem'), 'utf8');
     }
     return folder;
   } catch (error) {
@@ -134,6 +134,12 @@ export function coreProject(
   const ct = secret(),
     ti = secret(),
     tc = secret();
+  const gw = secret(),
+    wi = secret(),
+    wt = secret();
+  const massPermissions = ticketingMassRoutes.map(
+    ({ permission }) => permission,
+  );
   const admin = {
     email: 'admin-' + project + '@example.invalid',
     password: secret(),
@@ -152,6 +158,18 @@ export function coreProject(
     GATEWAY_IDENTITY_SERVICE_TOKEN: gi,
     GATEWAY_CATALOG_SERVICE_TOKEN: gc,
     GATEWAY_TICKETING_SERVICE_TOKEN: gt,
+    GATEWAY_WAITING_ROOM_SERVICE_TOKEN: gw,
+    WAITING_ROOM_IDENTITY_SERVICE_TOKEN: wi,
+    WAITING_ROOM_TICKETING_SERVICE_TOKEN: wt,
+    WAITING_ROOM_MIGRATION_PASSWORD: secret(),
+    WAITING_ROOM_RUNTIME_PASSWORD: secret(),
+    WAITING_ROOM_INTERNAL_CLIENTS: json([
+      credential(
+        'api-gateway',
+        gw,
+        waitingRoomPublic.map(({ permission }) => permission),
+      ),
+    ]),
     CATALOG_IDENTITY_SERVICE_TOKEN: ci,
     CATALOG_TICKETING_SERVICE_TOKEN: ct,
     TICKETING_IDENTITY_SERVICE_TOKEN: ti,
@@ -168,6 +186,7 @@ export function coreProject(
       ]),
       credential('catalog', ci, ['identity:authorization:read']),
       credential('ticketing', ti, ['identity:authorization:read']),
+      credential('waiting-room', wi, ['identity:authorization:read']),
     ]),
     CATALOG_INTERNAL_CLIENTS: json([
       credential(
@@ -201,6 +220,7 @@ export function coreProject(
               'ticketing:sale:read',
               'ticketing:refund-date:gate',
               'ticketing:refund-date:fence',
+              ...massPermissions,
             ].includes(p),
         ),
       ),
@@ -211,6 +231,7 @@ export function coreProject(
         'ticketing:refund-date:gate',
         'ticketing:refund-date:fence',
       ]),
+      credential('waiting-room', wt, massPermissions),
     ]),
     IDENTITY_SEED_EMAIL: admin.email,
     IDENTITY_SEED_PASSWORD: admin.password,
@@ -338,11 +359,18 @@ export function coreProject(
     infra('bootstrap');
     infra('migrate');
     infra('provision-stream');
-    const services = ['identity', 'catalog', 'ticketing', 'gateway', 'web'];
+    const services = [
+      'identity',
+      'catalog',
+      'ticketing',
+      'gateway',
+      'web',
+      'waiting-room',
+    ];
     if (recommendations) services.push('recommendations');
     compose('build', ...services);
-    for (const owner of ['identity', 'catalog', 'ticketing']) {
-      const prefix = owner.toUpperCase();
+    for (const owner of ['identity', 'catalog', 'ticketing', 'waiting-room']) {
+      const prefix = owner.toUpperCase().replaceAll('-', '_');
       const password = prefix + '_MIGRATION_PASSWORD';
       compose(
         'run',
@@ -454,6 +482,11 @@ export function coreProject(
       '-c',
       text,
     );
+  function rebuildService(owner, version) {
+    variables[owner.toUpperCase().replaceAll('-', '_') + '_RELEASE'] = version;
+    compose('build', owner);
+    compose('up', '-d', '--no-deps', '--wait', '--wait-timeout', '60', owner);
+  }
   return {
     project,
     start,
@@ -470,17 +503,10 @@ export function coreProject(
       }
     },
     rebuildCatalog(version) {
-      variables.CATALOG_RELEASE = version;
-      compose('build', 'catalog');
-      compose(
-        'up',
-        '-d',
-        '--no-deps',
-        '--wait',
-        '--wait-timeout',
-        '60',
-        'catalog',
-      );
+      rebuildService('catalog', version);
+    },
+    rebuildWaitingRoom(version) {
+      rebuildService('waiting-room', version);
     },
   };
 }

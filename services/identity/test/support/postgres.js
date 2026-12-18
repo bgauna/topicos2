@@ -18,6 +18,7 @@ const files = [
 export async function startPostgres({
   queryStats = false,
   restartable = false,
+  waitingRoom = false,
 } = {}) {
   let hostPort = '';
   if (restartable) {
@@ -40,6 +41,12 @@ export async function startPostgres({
     CATALOG_RUNTIME_PASSWORD: secret(),
     TICKETING_MIGRATION_PASSWORD: secret(),
     TICKETING_RUNTIME_PASSWORD: secret(),
+    ...(waitingRoom
+      ? {
+          WAITING_ROOM_MIGRATION_PASSWORD: secret(),
+          WAITING_ROOM_RUNTIME_PASSWORD: secret(),
+        }
+      : {}),
   };
   function docker(args, options = {}) {
     const result = spawnSync('docker', args, {
@@ -163,6 +170,18 @@ export async function startPostgres({
         'catalog_runtime',
         variables.CATALOG_RUNTIME_PASSWORD,
       ),
+      ...(waitingRoom
+        ? {
+            waitingMigrator: config(
+              'waiting_room_migrator',
+              variables.WAITING_ROOM_MIGRATION_PASSWORD,
+            ),
+            waitingRuntime: config(
+              'waiting_room_runtime',
+              variables.WAITING_ROOM_RUNTIME_PASSWORD,
+            ),
+          }
+        : {}),
     };
   } catch (error) {
     close();

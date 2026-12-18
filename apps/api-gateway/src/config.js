@@ -69,11 +69,26 @@ export function gatewaySettings(variables = env) {
             },
           }
         : undefined;
+    const waitingRoom =
+      variables.GATEWAY_WAITING_ROOM_ORIGIN !== undefined ||
+      variables.GATEWAY_WAITING_ROOM_SERVICE_TOKEN !== undefined
+        ? {
+            origin: internalOrigin(variables.GATEWAY_WAITING_ROOM_ORIGIN)
+              .origin,
+            credential: {
+              id: 'api-gateway',
+              token: serviceTokenSchema.parse(
+                variables.GATEWAY_WAITING_ROOM_SERVICE_TOKEN,
+              ),
+            },
+          }
+        : undefined;
     const tokens = [
       data.token,
       catalog?.credential.token,
       ticketing?.credential.token,
       recommendations?.credential.token,
+      waitingRoom?.credential.token,
     ].filter(Boolean);
     if (new Set(tokens).size !== tokens.length) throw new Error();
     return {
@@ -84,6 +99,7 @@ export function gatewaySettings(variables = env) {
       ...(catalog ? { catalog } : {}),
       ...(ticketing ? { ticketing } : {}),
       ...(recommendations ? { recommendations } : {}),
+      ...(waitingRoom ? { waitingRoom } : {}),
     };
   } catch {
     throw new Error('Configuración de Gateway inválida.');

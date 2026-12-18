@@ -17,11 +17,11 @@ Todas las tareas requieren revisión humana integral previa de [proposal](propos
 
 ## 3. Admisión y turnos
 
-- [ ] 3.1 Aprovisionar Waiting Room, roles, base, red y contratos internos con Identity, Gateway y Ticketing. Probar arranque limpio, aislamiento y actualización independiente. RNF-004/005/008/014, CA-RNF-004-01, CA-RNF-005-01, CA-RNF-008-01.
-- [ ] 3.2 Coordinar activación, drenaje, desactivación, cierre y reapertura por generación. Probar rol autorizado, cambio concurrente, pausa sin acuse, reapertura y consulta del resultado por operación. RF-020, CA-RF-020-03, RN-011, OBS-010.
-- [ ] 3.3 Implementar admisión y abandono con unicidad activa y capacidad por evento. Probar 429 de nuevas entradas, dos eventos, repetición al saturar, menor cupo que ocupación e ingresos concurrentes. CA-RF-020-01/02/04, CA-RNF-011-01.
-- [ ] 3.4 Asignar y recuperar turnos FIFO con acuses, reloj efectivo del propietario y representación durable de posiciones anuladas. Probar N consumidores, pérdida de acuse, expiración y revocación confirmadas. CA-RF-021-01/02, OBS-009/010.
-- [ ] 3.5 Aplicar la guarda local de Ticketing en API convencional y masiva, vínculo a reserva, consumo, vencimiento y recuperación idempotente tardía. Probar falta de turno, turno ajeno y de generación anterior, permiso revocado y uso concurrente. CA-RF-021-02, RN-013, OBS-010.
+- [x] 3.1 Aprovisionar Waiting Room, roles, base, red y contratos internos con Identity, Gateway y Ticketing. Probar arranque limpio, aislamiento y actualización independiente. RNF-004/005/008/014, CA-RNF-004-01, CA-RNF-005-01, CA-RNF-008-01.
+- [x] 3.2 Coordinar activación, drenaje, desactivación, cierre y reapertura por generación. Probar rol autorizado, cambio concurrente, pausa sin acuse, reapertura y consulta del resultado por operación. RF-020, CA-RF-020-03, RN-011, OBS-010.
+- [x] 3.3 Implementar admisión y abandono con unicidad activa y capacidad por evento. Probar 429 de nuevas entradas, dos eventos, repetición al saturar, menor cupo que ocupación e ingresos concurrentes. CA-RF-020-01/02/04, CA-RNF-011-01.
+- [x] 3.4 Asignar y recuperar turnos FIFO con acuses, reloj efectivo del propietario y representación durable de posiciones anuladas. Probar N consumidores, pérdida de acuse, expiración y revocación confirmadas. CA-RF-021-01/02, OBS-009/010.
+- [x] 3.5 Aplicar la guarda local de Ticketing en API convencional y masiva, vínculo a reserva, consumo, vencimiento y recuperación idempotente tardía. Probar falta de turno, turno ajeno y de generación anterior, permiso revocado y uso concurrente. CA-RF-021-02, RN-013, OBS-010.
 
 ## 4. Procesamiento asíncrono y recuperación
 
@@ -79,3 +79,8 @@ El detalle normativo de los criterios mantiene la [fuente consolidada](../../../
 - **REV-III-008 · 6.2–6.3.** Preparar una zona GENERAL con 3.000 tickets activos vendidos, capacidad remanente documentada y reservas elegibles. Restaurar la misma fixture para cada muestra. Separar dos perfiles: sin competencia y con devoluciones y reservas concurrentes en la misma zona. Conservar una zona de control sin competencia.
 - Capturar `EXPLAIN (ANALYZE, BUFFERS)` de las sentencias reales de guarda de zona y conteo de tickets activos e inconsistentes con los parámetros de la fixture. Ejecutar los planes bajo la guarda y en una transacción descartable. Conservar versión PostgreSQL, cardinalidad, filtros, escaneos, tiempos de planificación y ejecución, buffers leídos y encontrados y bloques temporales.
 - Medir por separado espera de adquisición de la guarda, ejecución del conteo y tiempo de tenencia de la guarda hasta confirmar o revertir. Correlacionar tiempos monotónicos con `wait_event_type`, `wait_event` y `pg_blocking_pids`. Informar muestras, p50/p95/p99, tiempos agotados y resultados por perfil. Verificar sold_count, tickets activos y efectos únicos al cierre de cada muestra. Mantener comprobación de consistencia y presupuestos vigentes.
+
+## Seguimiento de coordinación I-035
+
+- **REV-III-009 · 3.4, OBS-009.** Despacho acotado de posiciones listas y FIFO con una sola oferta pendiente. Medir 5,5 asignaciones/s con dos eventos y cupos disponibles, distinguir la tasa de despacho del rendimiento de trabajos comerciales de 4.4 y 6.3.
+- **REV-III-010 · 3.4–3.5, OBS-009/010.** Priorización durable de revocaciones e inspecciones, comprobación de vigencia propietaria en lote, deuda y suspensión de admisiones. Verificar reintentos, reinicio, fences, cuotas compartidas y avance independiente. Conservar las cotas condicionadas y comprobar el cursor comercial en 4.4 y 6.3. Evidencia en [I-035](../../../docs/bitacora/I-035.md).

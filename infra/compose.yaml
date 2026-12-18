@@ -14,6 +14,8 @@ services:
       CATALOG_RUNTIME_PASSWORD: ${CATALOG_RUNTIME_PASSWORD:?falta la clave de ejecución de Catalog}
       TICKETING_MIGRATION_PASSWORD: ${TICKETING_MIGRATION_PASSWORD:?falta la clave de migración de Ticketing}
       TICKETING_RUNTIME_PASSWORD: ${TICKETING_RUNTIME_PASSWORD:?falta la clave de ejecución de Ticketing}
+      WAITING_ROOM_MIGRATION_PASSWORD: ${WAITING_ROOM_MIGRATION_PASSWORD:-}
+      WAITING_ROOM_RUNTIME_PASSWORD: ${WAITING_ROOM_RUNTIME_PASSWORD:-}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres:/opt/g02/postgres:ro

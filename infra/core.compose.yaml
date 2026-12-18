@@ -104,6 +104,8 @@ services:
       GATEWAY_IDENTITY_ORIGIN: https://identity:3001
       GATEWAY_CATALOG_ORIGIN: https://catalog:3002
       GATEWAY_TICKETING_ORIGIN: https://ticketing:3003
+      GATEWAY_WAITING_ROOM_ORIGIN: https://waiting-room:3005
+      GATEWAY_WAITING_ROOM_SERVICE_TOKEN: ${GATEWAY_WAITING_ROOM_SERVICE_TOKEN}
       GATEWAY_IDENTITY_SERVICE_TOKEN: ${GATEWAY_IDENTITY_SERVICE_TOKEN}
       GATEWAY_CATALOG_SERVICE_TOKEN: ${GATEWAY_CATALOG_SERVICE_TOKEN}
       GATEWAY_TICKETING_SERVICE_TOKEN: ${GATEWAY_TICKETING_SERVICE_TOKEN}
@@ -113,6 +115,34 @@ services:
     healthcheck: *health
     ports: ['127.0.0.1:${CORE_GATEWAY_PORT:-0}:3000']
     networks: [core, edge]
+
+  waiting-room:
+    <<: *runtime
+    build:
+      context: ..
+      dockerfile: infra/Core.Dockerfile
+      target: runtime
+      args:
+        CORE_RELEASE: ${WAITING_ROOM_RELEASE:-core-dev}
+    command: ['node', 'services/waiting-room/src/server.js']
+    environment:
+      <<: *jwt
+      PORT: '3005'
+      CORE_HEALTH_SCHEME: https
+      CORE_TLS_KEY: ${WAITING_ROOM_TLS_KEY}
+      CORE_TLS_CERT: ${WAITING_ROOM_TLS_CERT}
+      WAITING_ROOM_DB_HOST: postgres
+      WAITING_ROOM_ALLOW_ACTIVATION: ${WAITING_ROOM_ALLOW_ACTIVATION:-false}
+      WAITING_ROOM_RUNTIME_PASSWORD: ${WAITING_ROOM_RUNTIME_PASSWORD}
+      WAITING_ROOM_JWT_ISSUER: ${CORE_JWT_ISSUER}
+      WAITING_ROOM_JWT_AUDIENCE: ${CORE_JWT_AUDIENCE}
+      WAITING_ROOM_JWT_PUBLIC_KEYS: ${CORE_JWT_PUBLIC_KEYS}
+      WAITING_ROOM_INTERNAL_CLIENTS: ${WAITING_ROOM_INTERNAL_CLIENTS}
+      WAITING_ROOM_IDENTITY_ORIGIN: https://identity:3001
+      WAITING_ROOM_IDENTITY_SERVICE_TOKEN: ${WAITING_ROOM_IDENTITY_SERVICE_TOKEN}
+      WAITING_ROOM_TICKETING_ORIGIN: https://ticketing:3003
+      WAITING_ROOM_TICKETING_SERVICE_TOKEN: ${WAITING_ROOM_TICKETING_SERVICE_TOKEN}
+    healthcheck: *health
 
   web:
     build:

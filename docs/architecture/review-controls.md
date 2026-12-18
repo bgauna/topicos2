@@ -149,6 +149,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-005](adr/ADR-005.md), [ADR-007](adr/ADR-007.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md).
 - **Aspecto que debe concretarse.** Definir el transporte persistente de solicitudes de trabajo de venta y distinguirlo de los eventos de dominio. Especificar confirmaciones, reintentos, recuperación, backpressure y garantías de orden con varios consumidores. Conservar la distinción entre FIFO de turnos y procesamiento ordenado.
 - **Evidencia esperada.** Contrato de trabajo y pruebas de persistencia, reentrega, caída de consumidor, saturación y secuencias observables con varios consumidores. Referencias: CA-RF-021-01, CA-RF-021-03 y CA-RNF-011-01.
+- **Seguimiento de III.** [REV-III-009/010 e I-035](../bitacora/I-035.md) acreditan el despacho FIFO y la reparación priorizada de permisos bajo cuota. El diario comercial, el cursor de cada fase y la entrega persistente quedan en 4.1–4.4. Las cotas bajo carga se comprobarán en 6.3.
 - **Estado del diseño.** Diferido a III.
 - **Implementación.** Pendiente.
 - **Evidencia operativa.** Pendiente.
@@ -163,6 +164,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-007](adr/ADR-007.md).
 - **Aspecto que debe concretarse.** Definir si un turno autoriza una o varias reservas o compras. Vincularlo con cliente, evento, vigencia y contexto de alta demanda. En diseño, precisar reuso, expiración y comprobación en las APIs propietarias de reserva y confirmación.
 - **Evidencia esperada.** Contrato de turno y pruebas directas de API con turno ausente, ajeno, expirado o fuera de su alcance. Comprobar la concurrencia y la transición de activación. Referencias: CA-RF-020-04 y CA-RF-021-02.
+- **Seguimiento de III.** [I-034](../bitacora/I-034.md) registra las guardas propietarias y los acuses. [REV-III-010](../bitacora/I-035.md) añade señales durables de prioridad y recuperación de terminales sin liberar capacidad por inferencia. La integración del procesamiento comercial y su aceptación final siguen pendientes.
 - **Estado del diseño.** Diferido a III.
 - **Implementación.** Pendiente.
 - **Evidencia operativa.** Pendiente.

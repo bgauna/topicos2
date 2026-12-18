@@ -39,6 +39,11 @@ case "$1" in
       admin -d "${owner}_db" -v migrator="${owner}_migrator" -v runtime="${owner}_runtime" \
         -f /opt/g02/postgres/ownership.sql
     done
+    if [ -n "${WAITING_ROOM_MIGRATION_PASSWORD:-}" ] && [ -n "${WAITING_ROOM_RUNTIME_PASSWORD:-}" ]; then
+      admin -d postgres -f /opt/g02/postgres/waiting-room.sql
+      admin -d waiting_room_db -v migrator=waiting_room_migrator -v runtime=waiting_room_runtime -f /opt/g02/postgres/ownership.sql
+      admin -d waiting_room_db -c 'CREATE TABLE IF NOT EXISTS migration."SequelizeMeta" (name text PRIMARY KEY); ALTER TABLE migration."SequelizeMeta" OWNER TO waiting_room_migrator;'
+    fi
     ;;
   migrate)
     for owner in identity catalog ticketing; do

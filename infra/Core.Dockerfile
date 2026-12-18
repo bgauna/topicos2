@@ -11,6 +11,7 @@ COPY services/identity/package.json services/identity/
 COPY services/catalog/package.json services/catalog/
 COPY services/ticketing/package.json services/ticketing/
 COPY services/recommendations/package.json services/recommendations/
+COPY services/waiting-room/package.json services/waiting-room/
 FROM manifests AS runtime
 ARG CORE_RELEASE=core-dev
 LABEL org.opencontainers.image.version=$CORE_RELEASE

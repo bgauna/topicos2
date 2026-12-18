@@ -13,6 +13,7 @@
     "services/catalog",
     "services/ticketing",
     "services/recommendations",
+    "services/waiting-room",
     "packages/contracts",
     "packages/messaging",
     "packages/owner-snapshot"

@@ -2,6 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { HttpError } from '@ticketera/contracts/http';
 import { decimalPrice } from '@ticketera/contracts/inventory';
 import { digestTuple } from '@ticketera/contracts/publication';
+import {
+  lockMassPermit,
+  requireActivePermit,
+  requireConventional,
+  ticketingMode,
+} from './mass-admission.js';
 import { purchaseConfirmed } from '@ticketera/contracts/sales';
 import { createBudget } from '@ticketera/contracts/budget';
 import { inInventoryUnit } from './unit.js';
@@ -226,6 +232,7 @@ export function purchases(
       onCommit,
       trace,
       operation = confirmationOperation,
+      turn,
     }) {
       const scope = [actor, operation, key];
       const digest = digestTuple([
@@ -237,6 +244,11 @@ export function purchases(
       return inInventoryUnit(connection, budget, onCommit, async (query) => {
         const gate = await eventGate(query, eventId);
         const entry = await claim(query, scope, digest);
+        const permit = turn
+          ? await lockMassPermit(query, eventId, actor, turn)
+          : null;
+        if (permit && permit.reservation_id !== id)
+          throw new HttpError('TURN_UNAVAILABLE');
         const row = await ownedReservation(query, id, actor, true);
         if (row.event_id !== eventId) throw new HttpError('NOT_FOUND');
         if (entry.state === 'COMPLETED')
@@ -267,6 +279,15 @@ export function purchases(
         } else {
           if (previousPurchase)
             throw new HttpError('RESERVATION_ALREADY_PURCHASED');
+          const mode = await ticketingMode(query, eventId);
+          if (permit) requireActivePermit(mode, permit, 'BOUND');
+          else {
+            const [bound] = await query(
+              'SELECT turn_id FROM app.mass_permit WHERE reservation_id=$1',
+              [id],
+            );
+            requireConventional(mode, false, Boolean(bound));
+          }
           if (!authority) throw new HttpError('DEPENDENCY_UNAVAILABLE');
           if (!saleIsOpen(gate, authority))
             throw new HttpError('SALE_DISABLED');
@@ -276,9 +297,10 @@ export function purchases(
           const resources = await lockInventory(query, eventId, lines);
           ensureHeld(lines, resources);
           const [time] = await query(
-            'WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS effective) SELECT effective,effective<expires_at AS eligible FROM instant,app.reservation WHERE id=$1',
-            [id],
+            'WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS effective) SELECT effective,effective<expires_at AS eligible, ($2::timestamptz IS NULL OR effective<$2) AS turn_valid FROM instant,app.reservation WHERE id=$1',
+            [id, permit?.valid_until ?? null],
           );
+          if (!time.turn_valid) throw new HttpError('TURN_UNAVAILABLE');
           if (!time.eligible) throw new HttpError('RESERVATION_EXPIRED');
           const outcome = simulate(input.simulationCase);
           const attempt = randomUUID();
@@ -309,6 +331,11 @@ export function purchases(
                     trace,
                   ),
                 );
+          if (permit && outcome === 'APPROVED')
+            await query(
+              "UPDATE app.mass_permit SET state='CONSUMED',revision=revision+1,terminal_at=$2 WHERE turn_id=$1",
+              [turn, time.effective],
+            );
         }
         await completed(query, scope, result);
         return result;

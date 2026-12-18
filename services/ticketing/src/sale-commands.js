@@ -7,6 +7,7 @@ import {
 } from '@ticketera/contracts/publication';
 import { inInventoryUnit } from './unit.js';
 import { applyInventoryChanges } from './inventory.js';
+import { fenceMassSale } from './mass-admission.js';
 
 const gateQuery =
   'SELECT event_id,owner_id,generation,gate,prepared_revision,authorized_revision,open_evidence,config_revision FROM app.event_sale WHERE event_id=$1';
@@ -236,6 +237,7 @@ export function saleCommands(connection) {
           outcome = 'REJECTED';
           rejection = 'EVENT_HAS_CONFIRMED_SALES';
         } else {
+          await fenceMassSale(query, id);
           [gate] = await query(
             "UPDATE app.event_sale SET generation=$2,gate='CLOSED',prepared_revision=NULL,authorized_revision=NULL,open_evidence=NULL WHERE event_id=$1 RETURNING *",
             [id, command.generation],

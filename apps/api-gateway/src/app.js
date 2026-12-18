@@ -1,4 +1,5 @@
 import { refundRoutes } from '@ticketera/contracts/refunds';
+import { waitingRoomPublic } from '@ticketera/contracts/mass-sale';
 import {
   createLivenessApp,
   livenessRoute,
@@ -51,6 +52,8 @@ export function createApp({ config, destination, clock, now } = {}) {
   });
   const catalog = config.catalog && createInternalClient(config.catalog);
   const ticketing = config.ticketing && createInternalClient(config.ticketing);
+  const waitingRoom =
+    config.waitingRoom && createInternalClient(config.waitingRoom);
   const recommendations =
     config.recommendations && createInternalClient(config.recommendations);
   const define = (operation, target) => ({
@@ -198,6 +201,12 @@ export function createApp({ config, destination, clock, now } = {}) {
       define(inventoryRead, ticketing),
       ...customerSales.map((operation) => define(operation, ticketing)),
       ...refundRoutes.map((operation) => define(operation, ticketing)),
+    );
+  if (waitingRoom)
+    routes.push(
+      ...waitingRoomPublic.map((op) =>
+        define({ ...op, privateResponse: true }, waitingRoom),
+      ),
     );
   return createHttpApp({
     service: 'api-gateway',
