@@ -1,5 +1,6 @@
 import { refundRoutes } from '@ticketera/contracts/refunds';
 import { waitingRoomPublic } from '@ticketera/contracts/mass-sale';
+import { massWorkRoutes } from '@ticketera/contracts/mass-work';
 import {
   createLivenessApp,
   livenessRoute,
@@ -200,6 +201,7 @@ export function createApp({ config, destination, clock, now } = {}) {
       define({ ...inventoryOperation, protected: true }, ticketing),
       define(inventoryRead, ticketing),
       ...customerSales.map((operation) => define(operation, ticketing)),
+      ...massWorkRoutes.map((operation) => define(operation, ticketing)),
       ...refundRoutes.map((operation) => define(operation, ticketing)),
     );
   if (waitingRoom)

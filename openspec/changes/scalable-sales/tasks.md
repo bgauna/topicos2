@@ -25,10 +25,10 @@ Todas las tareas requieren revisión humana integral previa de [proposal](propos
 
 ## 4. Procesamiento asíncrono y recuperación
 
-- [ ] 4.1 Registrar trabajos de reserva y confirmación con identidad, digest, outbox, límites y consulta propia. Verificar `202` durable, `429 WORK_BACKPRESSURE` y repetición compatible. RF-021, CA-RNF-011-01, OBS-009.
-- [ ] 4.2 Implementar prefijos por evento para reservas y confirmaciones, diario de hitos y fence de workers, reutilizando la unidad transaccional de Ticketing. Demostrar A/B/C con tiempos distintos y progreso simultáneo del evento de control. CA-RF-021-03, RN-008, OBS-009.
-- [ ] 4.3 Configurar stream de trabajo y ACL separadas, backoff, ACK después del efecto y reparación de pendientes. Verificar mensaje fuera de orden, pérdida de respuesta, lease obsoleto y recuperación ante pérdida de consumidor y broker. CA-RNF-006-04, CA-RNF-022-01/02, OBS-009.
-- [ ] 4.4 Probar con PostgreSQL y JetStream reales caída antes y después de commit, agotamiento de ambos modos, pausa de cabecera, cierre y expiración concurrentes y ausencia de doble compra o sobreventa. CA-RF-021-01/03, CA-RNF-011-01, RN-001–RN-004.
+- [x] 4.1 Registrar trabajos de reserva y confirmación con identidad, digest, outbox, límites y consulta propia. Verificar `202` durable, `429 WORK_BACKPRESSURE` y repetición compatible. RF-021, CA-RNF-011-01, OBS-009.
+- [x] 4.2 Implementar prefijos por evento para reservas y confirmaciones, diario de hitos y fence de workers, reutilizando la unidad transaccional de Ticketing. Demostrar A/B/C con tiempos distintos y progreso simultáneo del evento de control. CA-RF-021-03, RN-008, OBS-009.
+- [x] 4.3 Configurar stream de trabajo y ACL separadas, backoff, ACK después del efecto y reparación de pendientes. Verificar mensaje fuera de orden, pérdida de respuesta, lease obsoleto y recuperación ante pérdida de consumidor y broker. CA-RNF-006-04, CA-RNF-022-01/02, OBS-009.
+- [x] 4.4 Probar con PostgreSQL y JetStream reales caída antes y después de commit, agotamiento de ambos modos, pausa de cabecera, cierre y expiración concurrentes y ausencia de doble compra o sobreventa. CA-RF-021-01/03, CA-RNF-011-01, RN-001–RN-004.
 
 ## 5. SSE y vistas funcionales
 
@@ -84,3 +84,7 @@ El detalle normativo de los criterios mantiene la [fuente consolidada](../../../
 
 - **REV-III-009 · 3.4, OBS-009.** Despacho acotado de posiciones listas y FIFO con una sola oferta pendiente. Medir 5,5 asignaciones/s con dos eventos y cupos disponibles, distinguir la tasa de despacho del rendimiento de trabajos comerciales de 4.4 y 6.3.
 - **REV-III-010 · 3.4–3.5, OBS-009/010.** Priorización durable de revocaciones e inspecciones, comprobación de vigencia propietaria en lote, deuda y suspensión de admisiones. Verificar reintentos, reinicio, fences, cuotas compartidas y avance independiente. Conservar las cotas condicionadas y comprobar el cursor comercial en 4.4 y 6.3. Evidencia en [I-035](../../../docs/bitacora/I-035.md).
+
+## Seguimiento del procesamiento I-036
+
+- **4.1–4.4 · OBS-009/010, REV-III-001/002/009/010.** [I-036](../../../docs/bitacora/I-036.md) registra recepción durable y presión, diario de reservas por turno y confirmaciones por recepción, recuperación paginada, aislamiento de eventos, leases, JetStream, cortes de COMMIT y garantías de inventario. Las mediciones dirigidas distinguen coordinación, admisión, resolución y compra. Preservar la comprobación bajo carga de 6.3, REV-III-008 en 6.2–6.3 y la ratificación de infraestructura de 6.1.

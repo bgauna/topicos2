@@ -18,6 +18,8 @@ export async function startJetStream({ recommendations = false } = {}) {
     infra: 'NATS_INFRA_PASSWORD',
     catalog_publisher: 'CATALOG_NATS_PASSWORD',
     ticketing_publisher: 'TICKETING_NATS_PASSWORD',
+    mass_work_publisher: 'MASS_WORK_PUBLISHER_PASSWORD',
+    mass_work_consumer: 'MASS_WORK_CONSUMER_PASSWORD',
     core_integration: 'CORE_INTEGRATION_NATS_PASSWORD',
     ...(recommendations
       ? { recommendations: 'RECOMMENDATIONS_NATS_PASSWORD' }
@@ -81,6 +83,14 @@ export async function startJetStream({ recommendations = false } = {}) {
       // A short broker window exercises the same path in an isolated test.
       await manager.streams.add({ ...config, duplicate_window: 500_000_000 });
       await manager.streams.add(await json('refund-events.json'));
+      await manager.streams.add({
+        ...(await json('mass-sale-work.json')),
+        duplicate_window: 500_000_000,
+      });
+      await manager.consumers.add(
+        'MASS_SALE_WORK',
+        await json('mass-sale-workers.json'),
+      );
       await manager.consumers.add(
         config.name,
         await json('core-integration.json'),

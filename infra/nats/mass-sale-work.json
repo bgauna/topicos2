@@ -1,0 +1,11 @@
+{
+  "name": "MASS_SALE_WORK",
+  "subjects": ["work.ticketing.mass-sale.v1"],
+  "retention": "limits",
+  "storage": "file",
+  "discard": "new",
+  "max_age": 86400000000000,
+  "max_bytes": 268435456,
+  "duplicate_window": 120000000000,
+  "num_replicas": 1
+}

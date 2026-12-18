@@ -8,6 +8,7 @@ import {
   userBearer,
 } from '@ticketera/contracts/trust';
 import { routePath } from '@ticketera/contracts/publication';
+import { waitingPositions } from '@ticketera/contracts/mass-work';
 import {
   massRead,
   modeWrite,
@@ -34,6 +35,12 @@ export function waitingRoomApp({ config, store, destination }) {
       },
     ]),
   );
+  acl[waitingPositions.name] = {
+    receiver: 'waiting-room',
+    method: waitingPositions.method,
+    permission: waitingPositions.permission,
+    senders: ['ticketing'],
+  };
   const authenticateService = createServiceAuthentication(
     'waiting-room',
     config.clients,
@@ -103,6 +110,21 @@ export function waitingRoomApp({ config, store, destination }) {
   return createHttpApp({
     service: 'waiting-room',
     destination,
-    routes: [livenessRoute, ...routes],
+    routes: [
+      livenessRoute,
+      ...routes,
+      {
+        ...waitingPositions,
+        budget: true,
+        authenticateService,
+        // eslint-disable-next-line no-unused-vars
+        async handle({ params: { id }, query }, _trace, _principal, budget) {
+          const result = await store.positions(id, query, budget);
+          const page = waitingPositions.output.safeParse(result);
+          if (!page.success) throw new HttpError('DEPENDENCY_UNAVAILABLE');
+          return { status: 200, body: page.data };
+        },
+      },
+    ],
   });
 }

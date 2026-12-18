@@ -216,130 +216,131 @@ const simulation = Object.freeze({
   APPROVAL_PATH: 'APPROVED',
   DECLINE_PATH: 'REJECTED',
 });
+export async function confirmInUnit(
+  query,
+  {
+    id,
+    eventId,
+    actor,
+    authority,
+    key,
+    input,
+    trace,
+    operation = confirmationOperation,
+    turn,
+  },
+  simulate = (scenario) => simulation[scenario],
+) {
+  const scope = [actor, operation, key];
+  const digest = digestTuple([
+    id,
+    input.attemptRef,
+    input.contractVersion,
+    input.simulationCase,
+  ]);
+
+  const gate = await eventGate(query, eventId);
+  const entry = await claim(query, scope, digest);
+  const permit = turn
+    ? await lockMassPermit(query, eventId, actor, turn)
+    : null;
+  if (permit && permit.reservation_id !== id)
+    throw new HttpError('TURN_UNAVAILABLE');
+  const row = await ownedReservation(query, id, actor, true);
+  if (row.event_id !== eventId) throw new HttpError('NOT_FOUND');
+  if (entry.state === 'COMPLETED')
+    return entry.result_code === 422
+      ? rejected()
+      : approved(
+          await findPurchase(query, 'p.id=$1 AND p.customer_id=$2', [
+            entry.result_ref,
+            actor,
+          ]),
+        );
+  const [prior] = await query(
+    'SELECT digest,outcome FROM app.payment_attempt WHERE reservation_id=$1 AND attempt_ref=$2',
+    [id, input.attemptRef],
+  );
+  const previousPurchase = await findPurchase(query, 'p.reservation_id=$1', [
+    id,
+  ]);
+  let result;
+  if (prior) {
+    if (prior.digest !== digest) throw new HttpError('ATTEMPT_CONFLICT');
+    result =
+      prior.outcome === 'REJECTED' ? rejected() : approved(previousPurchase);
+  } else {
+    if (previousPurchase) throw new HttpError('RESERVATION_ALREADY_PURCHASED');
+    const mode = await ticketingMode(query, eventId);
+    if (permit) requireActivePermit(mode, permit, 'BOUND');
+    else {
+      const [bound] = await query(
+        'SELECT turn_id FROM app.mass_permit WHERE reservation_id=$1',
+        [id],
+      );
+      requireConventional(mode, false, Boolean(bound));
+    }
+    if (!authority) throw new HttpError('DEPENDENCY_UNAVAILABLE');
+    if (!saleIsOpen(gate, authority)) throw new HttpError('SALE_DISABLED');
+    if (row.state !== 'HELD') throw new HttpError('RESERVATION_EXPIRED');
+    const lines = await reservationLines(query, id);
+    if (!lines.length) throw new HttpError('CONFLICT');
+    const resources = await lockInventory(query, eventId, lines);
+    ensureHeld(lines, resources);
+    const [time] = await query(
+      'WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS effective) SELECT effective,effective<expires_at AS eligible, ($2::timestamptz IS NULL OR effective<$2) AS turn_valid FROM instant,app.reservation WHERE id=$1',
+      [id, permit?.valid_until ?? null],
+    );
+    if (!time.turn_valid) throw new HttpError('TURN_UNAVAILABLE');
+    if (!time.eligible) throw new HttpError('RESERVATION_EXPIRED');
+    const outcome = simulate(input.simulationCase);
+    const attempt = randomUUID();
+    await query(
+      'INSERT INTO app.payment_attempt(id,reservation_id,attempt_ref,digest,contract_version,simulation_case,outcome,decided_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+      [
+        attempt,
+        id,
+        input.attemptRef,
+        digest,
+        input.contractVersion,
+        input.simulationCase,
+        outcome,
+        time.effective,
+      ],
+    );
+    result =
+      outcome === 'REJECTED'
+        ? rejected()
+        : approved(
+            await purchaseEffects(
+              query,
+              row,
+              attempt,
+              lines,
+              resources,
+              time.effective,
+              trace,
+            ),
+          );
+    if (permit && outcome === 'APPROVED')
+      await query(
+        "UPDATE app.mass_permit SET state='CONSUMED',revision=revision+1,terminal_at=$2 WHERE turn_id=$1",
+        [turn, time.effective],
+      );
+  }
+  await completed(query, scope, result);
+  return result;
+}
+
 export function purchases(
   connection,
   { simulate = (scenario) => simulation[scenario] } = {},
 ) {
   return {
-    confirm({
-      id,
-      eventId,
-      actor,
-      authority,
-      key,
-      input,
-      budget,
-      onCommit,
-      trace,
-      operation = confirmationOperation,
-      turn,
-    }) {
-      const scope = [actor, operation, key];
-      const digest = digestTuple([
-        id,
-        input.attemptRef,
-        input.contractVersion,
-        input.simulationCase,
-      ]);
-      return inInventoryUnit(connection, budget, onCommit, async (query) => {
-        const gate = await eventGate(query, eventId);
-        const entry = await claim(query, scope, digest);
-        const permit = turn
-          ? await lockMassPermit(query, eventId, actor, turn)
-          : null;
-        if (permit && permit.reservation_id !== id)
-          throw new HttpError('TURN_UNAVAILABLE');
-        const row = await ownedReservation(query, id, actor, true);
-        if (row.event_id !== eventId) throw new HttpError('NOT_FOUND');
-        if (entry.state === 'COMPLETED')
-          return entry.result_code === 422
-            ? rejected()
-            : approved(
-                await findPurchase(query, 'p.id=$1 AND p.customer_id=$2', [
-                  entry.result_ref,
-                  actor,
-                ]),
-              );
-        const [prior] = await query(
-          'SELECT digest,outcome FROM app.payment_attempt WHERE reservation_id=$1 AND attempt_ref=$2',
-          [id, input.attemptRef],
-        );
-        const previousPurchase = await findPurchase(
-          query,
-          'p.reservation_id=$1',
-          [id],
-        );
-        let result;
-        if (prior) {
-          if (prior.digest !== digest) throw new HttpError('ATTEMPT_CONFLICT');
-          result =
-            prior.outcome === 'REJECTED'
-              ? rejected()
-              : approved(previousPurchase);
-        } else {
-          if (previousPurchase)
-            throw new HttpError('RESERVATION_ALREADY_PURCHASED');
-          const mode = await ticketingMode(query, eventId);
-          if (permit) requireActivePermit(mode, permit, 'BOUND');
-          else {
-            const [bound] = await query(
-              'SELECT turn_id FROM app.mass_permit WHERE reservation_id=$1',
-              [id],
-            );
-            requireConventional(mode, false, Boolean(bound));
-          }
-          if (!authority) throw new HttpError('DEPENDENCY_UNAVAILABLE');
-          if (!saleIsOpen(gate, authority))
-            throw new HttpError('SALE_DISABLED');
-          if (row.state !== 'HELD') throw new HttpError('RESERVATION_EXPIRED');
-          const lines = await reservationLines(query, id);
-          if (!lines.length) throw new HttpError('CONFLICT');
-          const resources = await lockInventory(query, eventId, lines);
-          ensureHeld(lines, resources);
-          const [time] = await query(
-            'WITH instant AS MATERIALIZED (SELECT clock_timestamp() AS effective) SELECT effective,effective<expires_at AS eligible, ($2::timestamptz IS NULL OR effective<$2) AS turn_valid FROM instant,app.reservation WHERE id=$1',
-            [id, permit?.valid_until ?? null],
-          );
-          if (!time.turn_valid) throw new HttpError('TURN_UNAVAILABLE');
-          if (!time.eligible) throw new HttpError('RESERVATION_EXPIRED');
-          const outcome = simulate(input.simulationCase);
-          const attempt = randomUUID();
-          await query(
-            'INSERT INTO app.payment_attempt(id,reservation_id,attempt_ref,digest,contract_version,simulation_case,outcome,decided_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
-            [
-              attempt,
-              id,
-              input.attemptRef,
-              digest,
-              input.contractVersion,
-              input.simulationCase,
-              outcome,
-              time.effective,
-            ],
-          );
-          result =
-            outcome === 'REJECTED'
-              ? rejected()
-              : approved(
-                  await purchaseEffects(
-                    query,
-                    row,
-                    attempt,
-                    lines,
-                    resources,
-                    time.effective,
-                    trace,
-                  ),
-                );
-          if (permit && outcome === 'APPROVED')
-            await query(
-              "UPDATE app.mass_permit SET state='CONSUMED',revision=revision+1,terminal_at=$2 WHERE turn_id=$1",
-              [turn, time.effective],
-            );
-        }
-        await completed(query, scope, result);
-        return result;
-      });
+    confirm(args) {
+      return inInventoryUnit(connection, args.budget, args.onCommit, (query) =>
+        confirmInUnit(query, args, simulate),
+      );
     },
     prune(limit) {
       return inInventoryUnit(connection, createBudget(), undefined, (query) =>

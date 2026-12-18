@@ -70,6 +70,11 @@ export const errorDefinitions = Object.freeze({
   ],
   TURN_UNAVAILABLE: [409, 'El turno no habilita esta operación.', 'business'],
   QUEUE_FULL: [429, 'La sala de espera alcanzó su capacidad.', 'business'],
+  WORK_BACKPRESSURE: [
+    429,
+    'La cola de trabajo alcanzó su capacidad.',
+    'business',
+  ],
   REFUND_WINDOW_CLOSED: [409, 'El plazo de devolución ha vencido.', 'business'],
   RESERVATION_EXPIRED: [409, 'La reserva ya no está vigente.', 'business'],
   RESERVATION_ALREADY_PURCHASED: [

@@ -1,0 +1,10 @@
+{
+  "durable_name": "MASS_SALE_WORKERS",
+  "ack_policy": "explicit",
+  "deliver_policy": "all",
+  "replay_policy": "instant",
+  "ack_wait": 10000000000,
+  "max_ack_pending": 64,
+  "max_deliver": 5,
+  "filter_subject": "work.ticketing.mass-sale.v1"
+}

@@ -6,6 +6,7 @@ import {
   serviceTokenSchema,
 } from '@ticketera/contracts/trust';
 import { waitingRoomPublic } from '@ticketera/contracts/mass-sale';
+import { waitingPositions } from '@ticketera/contracts/mass-work';
 
 const port = z
   .string()
@@ -48,21 +49,34 @@ export function waitingRoomSettings(vars = env) {
     const clients = z
       .array(
         z.strictObject({
-          id: z.literal('api-gateway'),
+          id: z.enum(['api-gateway', 'ticketing']),
           token: serviceTokenSchema,
           permissions: z.array(
-            z.enum(waitingRoomPublic.map(({ permission }) => permission)),
+            z.enum(
+              [...waitingRoomPublic, waitingPositions].map(
+                ({ permission }) => permission,
+              ),
+            ),
           ),
         }),
       )
-      .length(1)
+      .length(2)
       .parse(JSON.parse(vars.WAITING_ROOM_INTERNAL_CLIENTS));
+    if (
+      new Set(clients.map((c) => c.id)).size !== 2 ||
+      clients.some((c) =>
+        c.id === 'ticketing'
+          ? c.permissions.some((p) => p !== waitingPositions.permission)
+          : c.permissions.includes(waitingPositions.permission),
+      )
+    )
+      throw new Error();
     if (
       new Set([
         identity.credential.token,
         ticketing.credential.token,
-        clients[0].token,
-      ]).size !== 3
+        ...clients.map((c) => c.token),
+      ]).size !== 4
     )
       throw new Error();
     return {

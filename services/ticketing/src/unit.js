@@ -5,7 +5,13 @@ import { ConnectionError, TimeoutError, Transaction } from 'sequelize';
 import { createBudget, limits } from '@ticketera/contracts/budget';
 import { HttpError } from '@ticketera/contracts/http';
 
-export async function inInventoryUnit(connection, request, onCommit, work) {
+export async function inInventoryUnit(
+  connection,
+  request,
+  onCommit,
+  work,
+  { retryAborts = 2, statementLimit = limits.sql } = {},
+) {
   const sql = createBudget(undefined, undefined, request.require(limits.sql));
   for (let attempt = 0; ; attempt++) {
     let commit = false;
@@ -34,7 +40,7 @@ export async function inInventoryUnit(connection, request, onCommit, work) {
                 transaction,
                 bind: [
                   String(Math.min(remaining, limits.lock)),
-                  String(remaining),
+                  String(Math.min(remaining, statementLimit)),
                 ],
               },
             );
@@ -60,13 +66,15 @@ export async function inInventoryUnit(connection, request, onCommit, work) {
       if (['40P01', '40001'].includes(code)) {
         const pause = randomInt(20, 101);
         if (
-          attempt < 2 &&
+          attempt < retryAborts &&
           Math.min(request.remaining(), sql.remaining()) > pause + 1
         ) {
           await delay(pause);
           continue;
         }
-        throw new HttpError('DEPENDENCY_UNAVAILABLE');
+        const failure = new HttpError('DEPENDENCY_UNAVAILABLE');
+        failure.confirmedAbort = true;
+        throw failure;
       }
       // 40003 no confirma el aborto de la transacción.
       const aborted = /^(?:23[0-9A-Z]{3}|4000[02]|P0001)$/.test(code ?? '');

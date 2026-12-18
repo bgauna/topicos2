@@ -22,6 +22,7 @@
     "./sales": "./src/sales-contract.js",
     "./refunds": "./src/refunds.js",
     "./mass-sale": "./src/mass-sale.js",
+    "./mass-work": "./src/mass-work.js",
     "./recommendations": "./src/recommendations.js",
     "./postgres-migrations": "./src/postgres-migrations.js"
   },

@@ -160,6 +160,12 @@ function parseReply(response, operation, trace) {
     ) {
       const result = operation.output.parse(json);
       if (
+        operation.locationFor &&
+        (response.headers.location?.length !== 1 ||
+          response.headers.location[0] !== operation.locationFor(result))
+      )
+        throw new Error();
+      if (
         operation.statusFor &&
         response.status !== operation.statusFor(result)
       )

@@ -45,6 +45,8 @@ import {
 } from '@ticketera/contracts/mass-sale';
 import { catalogSale } from '@ticketera/contracts/sales';
 import { routePath } from '@ticketera/contracts/publication';
+import { massWorkRoutes } from '@ticketera/contracts/mass-work';
+import { massWorkHttpRoutes } from './mass-work-routes.js';
 import {
   adminAcl,
   adminRoute,
@@ -60,6 +62,7 @@ export function createApp({
   refunds,
   refundDates,
   massAdmission,
+  massWork,
   commands,
   snapshot,
   destination,
@@ -71,6 +74,7 @@ export function createApp({
   const tokens = [
     config.identity.credential.token,
     config.catalog.credential.token,
+    ...(config.waitingRoom ? [config.waitingRoom.credential.token] : []),
     ...config.clients.map(({ token }) => token),
   ];
   if (new Set(tokens).size !== tokens.length)
@@ -129,7 +133,12 @@ export function createApp({
         permission: inventoryOperation.permission,
       },
       ...Object.fromEntries(
-        [inventoryRead, inventoryPublic, ...customerSales].map((op) => [
+        [
+          inventoryRead,
+          inventoryPublic,
+          ...customerSales,
+          ...massWorkRoutes,
+        ].map((op) => [
           op.name,
           {
             method: op.method,
@@ -155,6 +164,14 @@ export function createApp({
     clock,
     routes: [
       livenessRoute,
+      ...(massWork
+        ? massWorkHttpRoutes(massWork, {
+            authenticateService,
+            verify,
+            fresh,
+            catalog,
+          })
+        : []),
       ...(massAdmission ? ticketingMassRoutes : []).map((op) => ({
         ...op,
         authenticateService,

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { credentialsSchema } from '../src/identity-contract.js';
 import { errorDefinitions, httpErrorSchema } from '../src/http-contract.js';
 import { refundConfirmed, refundConfirmedSubject } from '../src/refunds.js';
+import { workMessage, positionsPage } from '../src/mass-work.js';
 import {
   purchaseConfirmed,
   purchaseConfirmedSubject,
@@ -14,6 +15,66 @@ import {
 const spec = JSON.parse(
   readFileSync(new URL('../openapi/gateway.json', import.meta.url), 'utf8'),
 );
+
+it('contrato de trabajo versionado y prefijo contiguo sin credenciales', () => {
+  const json = JSON.parse(
+    readFileSync(
+      new URL('../schemas/mass-sale-work.v1.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  const reference = {
+    version: 1,
+    messageId: randomUUID(),
+    workId: randomUUID(),
+    eventId: randomUUID(),
+    generation: '1',
+    phase: 'RESERVATION',
+    seq: '50',
+  };
+  expect(workMessage.parse(reference)).toEqual(
+    z.fromJSONSchema(json).parse(reference),
+  );
+  for (const invalid of [
+    { ...reference, version: 2 },
+    { ...reference, seq: '0' },
+    { ...reference, token: 'secret' },
+    { ...reference, phase: 'UNKNOWN' },
+  ])
+    expect(workMessage.safeParse(invalid).success).toBe(false);
+  const page = {
+    event_id: reference.eventId,
+    generation: '1',
+    from_seq: '1',
+    items: [
+      {
+        arrival_seq: '1',
+        customer_id: randomUUID(),
+        turn_id: null,
+        state: 'ABANDONED',
+        valid_until: null,
+      },
+    ],
+  };
+  expect(positionsPage.safeParse(page).success).toBe(true);
+  expect(
+    positionsPage.safeParse({
+      ...page,
+      items: [{ ...page.items[0], arrival_seq: '2' }],
+    }).success,
+  ).toBe(false);
+  expect(
+    positionsPage.safeParse({
+      ...page,
+      items: Array(51)
+        .fill(page.items[0])
+        .map((item, index) => ({
+          ...item,
+          arrival_seq: String(index + 1),
+        })),
+    }).success,
+  ).toBe(false);
+});
 
 it('versiona RefundConfirmed sin importe ni identidad del Cliente', () => {
   const document = JSON.parse(
@@ -92,6 +153,9 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/admin/events/{id}/mass-sale/{operationId}',
       '/api/v1/events/{id}/queue',
       '/api/v1/events/{id}/queue/me',
+      '/api/v1/events/{id}/mass-sale/reservation-requests',
+      '/api/v1/reservations/{id}/mass-sale/purchase-requests',
+      '/api/v1/mass-sale/requests/{workId}',
     ]);
     expect(spec.paths['/api/v1/auth/register'].post.security).toEqual([]);
     expect(spec.paths['/api/v1/auth/login'].post.security).toEqual([]);
@@ -125,6 +189,9 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/admin/events/{id}/mass-sale/{operationId}',
       '/api/v1/events/{id}/queue',
       '/api/v1/events/{id}/queue/me',
+      '/api/v1/events/{id}/mass-sale/reservation-requests',
+      '/api/v1/reservations/{id}/mass-sale/purchase-requests',
+      '/api/v1/mass-sale/requests/{workId}',
     ]) {
       for (const operation of Object.values(spec.paths[path])) {
         expect(operation.security).toEqual([{ UserJwt: [] }]);
