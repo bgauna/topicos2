@@ -1,0 +1,94 @@
+[
+  {
+    "database": "ticketing_db",
+    "label": "inventory",
+    "sql": "SELECT capacity,reserved_count,sold_count FROM app.zone",
+    "exitCode": 0,
+    "result": [
+      "1|0|1"
+    ]
+  },
+  {
+    "database": "ticketing_db",
+    "label": "purchases",
+    "sql": "SELECT count(*),sum(total_minor) FROM app.purchase",
+    "exitCode": 0,
+    "result": [
+      "1|1000"
+    ]
+  },
+  {
+    "database": "ticketing_db",
+    "label": "active_tickets",
+    "sql": "SELECT count(*) FROM app.ticket t JOIN app.purchase_line l ON l.id=t.purchase_line_id JOIN app.purchase p ON p.id=l.purchase_id WHERE t.state='ACTIVE'",
+    "exitCode": 0,
+    "result": [
+      "1"
+    ]
+  },
+  {
+    "database": "ticketing_db",
+    "label": "reservations",
+    "sql": "SELECT state,count(*) FROM app.reservation GROUP BY state",
+    "exitCode": 0,
+    "result": [
+      "CONFIRMED|1"
+    ]
+  },
+  {
+    "database": "ticketing_db",
+    "label": "work",
+    "sql": "SELECT phase,seq,state,count(*) FROM app.mass_work GROUP BY phase,seq,state ORDER BY phase,seq",
+    "exitCode": 0,
+    "result": [
+      "CONFIRMATION|1|SUCCEEDED|1",
+      "RESERVATION|1|SUCCEEDED|1"
+    ]
+  },
+  {
+    "database": "ticketing_db",
+    "label": "journal",
+    "sql": "SELECT phase,seq,outcome,count(*) FROM app.mass_work_journal GROUP BY phase,seq,outcome ORDER BY phase,seq",
+    "exitCode": 0,
+    "result": [
+      "CONFIRMATION|1|SUCCEEDED|1",
+      "RESERVATION|1|SUCCEEDED|1"
+    ]
+  },
+  {
+    "database": "ticketing_db",
+    "label": "permit",
+    "sql": "SELECT state,count(*) FROM app.mass_permit GROUP BY state",
+    "exitCode": 0,
+    "result": [
+      "CONSUMED|1"
+    ]
+  },
+  {
+    "database": "ticketing_db",
+    "label": "work_outbox",
+    "sql": "SELECT (sent_at IS NOT NULL),count(*) FROM app.mass_work_outbox GROUP BY 1",
+    "exitCode": 0,
+    "result": [
+      "t|2"
+    ]
+  },
+  {
+    "database": "waiting_room_db",
+    "label": "queue",
+    "sql": "SELECT mode,capacity,occupied,arrival_seq FROM app.queue",
+    "exitCode": 0,
+    "result": [
+      "MASS|80|0|1"
+    ]
+  },
+  {
+    "database": "waiting_room_db",
+    "label": "entry",
+    "sql": "SELECT state,arrival_seq,count(*) FROM app.entry GROUP BY state,arrival_seq",
+    "exitCode": 0,
+    "result": [
+      "COMPLETED|1|1"
+    ]
+  }
+]

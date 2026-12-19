@@ -40,9 +40,9 @@ Todas las tareas requieren revisión humana integral previa de [proposal](propos
 
 ## 6. Estrés, regresión y cierre
 
-- [ ] 6.1 Ratificar infraestructura, datos, duración, tasas, capacidades y umbrales definitivos de D-III-07 antes de medir. CA-RNF-019-01, AMB-010, DEV-008.
-- [ ] 6.2 Preparar k6 y observación SSE aislada, fixture reproducible y cotejo propietario de compromisos, orden e integridad. Ejecutar humo y documentar cómo reproducir, sin confundirlo con medición definitiva. Preparar la fixture y la captura de coste REV-III-008 detalladas abajo. RNF-012, CA-RNF-012-01.
-- [ ] 6.3 Ejecutar los perfiles ratificados fuera de CI, incluir ambas modalidades y fallos, y conservar distribución de 429, tiempos, errores, p95/p99 y conciliación. Medir REV-III-008 con los presupuestos vigentes y conservar planes, buffers, tiempos y esperas. CA-RNF-006-04, CA-RNF-012-01, CA-RNF-019-01.
+- [ ] 6.1 Cotejar la revisión local I-040 con D-III-07 histórico, verificar disponibilidad y piloto mínimo, y ratificar infraestructura compartida, datos iniciales, límites, perfiles, umbrales y regla de selección antes de la caracterización. Conservar abierta hasta acreditar condiciones y aprobación humana. CA-RNF-019-01, AMB-010, DEV-008.
+- [ ] 6.2 Preparar k6 y observación SSE aislada, fixture reproducible y cotejo propietario de compromisos, orden e integridad. Ejecutar humo y restauraciones reproducibles; calibrar generador, recursos compartidos y reloj, caracterizar escalones separados y congelar el manifiesto definitivo para ratificación previa a 6.3. Preparar la fixture y la captura de coste REV-III-008 detalladas abajo. RNF-012, CA-RNF-012-01.
+- [ ] 6.3 Ejecutar los perfiles ratificados fuera de CI, tres repeticiones independientes por perfil y variante, incluir ambas modalidades, fallos, expiración, devolución, coexistencia y SSE progresivo; conservar distribución de 429, tiempos, errores, p95/p99, CPU/RAM/RSS, deuda, recursos compartidos, throughput comercial y conciliación. Clasificar intentos y distinguir la referencia dedicada de los resultados locales. Medir REV-III-008 con los presupuestos vigentes y conservar planes, buffers, tiempos y esperas. CA-RNF-006-04, CA-RNF-012-01, CA-RNF-019-01.
 - [ ] 6.4 Ejecutar regresión, contratos, configuración, build, entornos independientes, guardas Core y proyecciones y caché II. Registrar incidencias conocidas y nuevas sin suavizar aserciones. RNF-008/016/017, CA-RNF-008-01, CA-RNF-016-01, CA-RNF-017-01.
 - [ ] 6.5 Completar evidencias de OBS y los entregables académicos, verificar OpenSpec y preparar acta y revisión humana de cierre. Cualquier integración o archivado se rige por la autorización de ese momento. EA-001 a EA-006, RM-003.
 
@@ -88,3 +88,7 @@ El detalle normativo de los criterios mantiene la [fuente consolidada](../../../
 ## Seguimiento del procesamiento I-036
 
 - **4.1–4.4 · OBS-009/010, REV-III-001/002/009/010.** [I-036](../../../docs/bitacora/I-036.md) registra recepción durable y presión, diario de reservas por turno y confirmaciones por recepción, recuperación paginada, aislamiento de eventos, leases, JetStream, cortes de COMMIT y garantías de inventario. Las mediciones dirigidas distinguen coordinación, admisión, resolución y compra. Preservar la comprobación bajo carga de 6.3, REV-III-008 en 6.2–6.3 y la ratificación de infraestructura de 6.1.
+
+## Seguimiento metodológico I-040
+
+- [I-039](../../../docs/preparation/scalable-sales-local-revision-proposal.md) e [I-040](../../../docs/bitacora/I-040.md) documentan la revisión condicionada de D-III-07, los objetivos históricos, el piloto y el entorno compartido. Las 26 tareas se conservan. El piloto reducido no acredita 6.1 ni sustituye caracterización, tres repeticiones definitivas o investigación REV-III-008. Las modificaciones de parámetros requieren ratificación correspondiente; main y etiquetas estables quedan preservados y todo PR de III se dirige a stage/scalable-sales.
