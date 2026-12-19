@@ -48,7 +48,7 @@ import {
   workConsumer,
 } from '@ticketera/contracts/mass-work';
 import { createFreshAuthorization } from '@ticketera/contracts/authorization';
-import { decodeJwt } from 'jose';
+import { decodeJwt, SignJWT } from 'jose';
 import {
   massRead,
   massWrite,
@@ -70,6 +70,9 @@ import { waitingRoomApp } from '../../waiting-room/src/app.js';
 import { waitingRoomSettings } from '../../waiting-room/src/config.js';
 import { queueStore } from '../../waiting-room/src/queue-store.js';
 import { waitingReconciler } from '../../waiting-room/src/reconciler.js';
+import { sseChannels } from '../../waiting-room/src/sse-channels.js';
+import { sseStore } from '../../waiting-room/src/sse-store.js';
+import { queueStream, queueSnapshot } from '@ticketera/contracts/queue-sse';
 import { ticketingRefundDates } from '../src/refund-date.js';
 import { catalogRefundDates } from '../../catalog/src/refund-date.js';
 import {
@@ -206,6 +209,7 @@ const eventInput = {
   display_tz: 'America/Argentina/Buenos_Aires',
   participants: ['Participante'],
 };
+let signingKey;
 let stack,
   identity,
   catalog,
@@ -373,6 +377,7 @@ beforeAll(async () => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', {
     modulusLength: 2048,
   });
+  signingKey = privateKey;
   jwt = {
     issuer: 'g07',
     audience: 'core',
@@ -1653,16 +1658,18 @@ const pay = (simulationCase = 'APPROVAL_PATH') => ({
 });
 
 let waitingRuntime;
-async function roomFor(receiver = ticketing) {
+async function roomFor(receiver = ticketing, withSse = false) {
   if (!waitingRuntime) {
     const migrate = open(openWaitingDatabase, stack.waitingMigrator);
     expect(await migrateWaitingRoom(migrate)).toEqual([
       { name: '001-queue.sql', applied: true },
       { name: '002-coordination-schedule.sql', applied: true },
+      { name: '003-sse.sql', applied: true },
     ]);
     expect(await migrateWaitingRoom(migrate)).toEqual([
       { name: '001-queue.sql', applied: false },
       { name: '002-coordination-schedule.sql', applied: false },
+      { name: '003-sse.sql', applied: false },
     ]);
     waitingRuntime = open(openWaitingDatabase, stack.waitingRuntime);
   }
@@ -1674,17 +1681,28 @@ async function roomFor(receiver = ticketing) {
     clients: [
       {
         ...gw,
-        permissions: waitingRoomPublic.map(({ permission }) => permission),
+        permissions: [...waitingRoomPublic, queueStream].map(
+          ({ permission }) => permission,
+        ),
       },
       { ...tw, permissions: [waitingPositions.permission] },
     ],
   };
   const store = queueStore(waitingRuntime);
-  const listener = await listen(waitingRoomApp({ config, store, destination }));
+  const channels = withSse
+    ? sseChannels(
+        sseStore(waitingRuntime),
+        createFreshAuthorization(createInternalClient(config.identity)),
+      )
+    : undefined;
+  const listener = await listen(
+    waitingRoomApp({ config, store, channels, destination }),
+  );
   return {
     store,
     listener,
     config,
+    channels,
     proxy: await gatewayAt(
       receiver,
       gt,
@@ -1707,6 +1725,290 @@ const queueReadAt = (room, id, user) =>
   auth(room.proxy.api.get(pathFor(queueRead, id)), user.jwt);
 const queueLeaveAt = (room, id, user) =>
   auth(room.proxy.api.delete(pathFor(queueLeave, id)), user.jwt);
+
+it('III SSE recupera posición, oferta, reconexión y terminal propios con dos instancias y vigencia autoritativa', async () => {
+  const room = await roomFor(ticketing, true);
+  const second = await roomFor(ticketing, true);
+  const stops = [room.channels.start(), second.channels.start()];
+  const event = await sellable([zone('A', 2)]);
+  const b = await register('sse-b', false);
+  const outsider = await register('sse-outsider', false);
+  await startMode(room, event, {
+    operation_id: randomUUID(),
+    expected_generation: '0',
+    enabled: true,
+  }).expect(202);
+  await settleRoom(
+    room,
+    async () => (await stateOf(room, event)).mode === 'MASS',
+  );
+  await queueJoinAt(room, event, client).expect(201);
+  await queueJoinAt(room, event, b).expect(201);
+  const route = pathFor(queueStream, event);
+  const controllers = [];
+  async function stream(target, user, status = 200, lastId) {
+    const controller = new globalThis.AbortController();
+    controllers.push(controller);
+    const response = await globalThis.fetch(target.proxy.origin + route, {
+      headers: {
+        Accept: 'text/event-stream',
+        Authorization: 'Bearer ' + user.jwt,
+        ...(lastId ? { 'Last-Event-ID': lastId } : {}),
+      },
+      signal: controller.signal,
+    });
+    expect(response.status).toBe(status);
+    if (status !== 200) return response.json();
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const reader = response.body.getReader(),
+      decoder = new globalThis.TextDecoder();
+    let buffer = '';
+    return {
+      controller,
+      async next() {
+        for (;;) {
+          const end = buffer.indexOf('\n\n');
+          if (end >= 0) {
+            const frame = buffer.slice(0, end);
+            buffer = buffer.slice(end + 2);
+            if (frame.startsWith(':')) continue;
+            return queueSnapshot.parse(
+              JSON.parse(
+                frame
+                  .split('\n')
+                  .find((line) => line.startsWith('data: '))
+                  .slice(6),
+              ),
+            );
+          }
+          const data = await reader.read();
+          if (data.done) return null;
+          buffer += decoder.decode(data.value, { stream: true });
+        }
+      },
+    };
+  }
+  try {
+    const received = await stream(room, b);
+    expect(await received.next()).toMatchObject({
+      state: 'WAITING',
+      position: 2,
+      eventId: event,
+    });
+    const duplicate = await stream(second, b);
+    expect(await duplicate.next()).toMatchObject({
+      state: 'WAITING',
+      position: 2,
+    });
+    expect((await stream(room, b, 429)).code).toBe('SSE_LIMIT');
+    expect((await stream(room, outsider, 404)).code).toBe('NOT_FOUND');
+    expect((await stream(room, { jwt: 'invalid' }, 401)).code).toBe(
+      'UNAUTHENTICATED',
+    );
+    const tokenAt = async (expiry) =>
+      new SignJWT({ ...decodeJwt(client.jwt), iat: expiry - 900, exp: expiry })
+        .setProtectedHeader({ alg: 'RS256', kid: 'one', typ: 'JWT' })
+        .sign(signingKey);
+    const expired = await tokenAt(Math.floor(Date.now() / 1000) - 1);
+    expect((await stream(room, { jwt: expired }, 401)).code).toBe(
+      'UNAUTHENTICATED',
+    );
+    const expiry = Math.floor(Date.now() / 1000) + 3;
+    const short = await stream(room, { jwt: await tokenAt(expiry) });
+    expect((await short.next()).state).toBe('WAITING');
+    const closed = await short.next().catch(() => null);
+    expect(closed).toBeNull();
+    expect(Date.now()).toBeGreaterThanOrEqual(expiry * 1000 - 100);
+    expect(Date.now()).toBeLessThanOrEqual(expiry * 1000 + 1000);
+
+    await waitingRuntime.query(
+      "UPDATE app.entry SET state='OFFERING',turn_id=gen_random_uuid(),offered_at=clock_timestamp() WHERE event_id=$1 AND customer_id=$2",
+      { bind: [event, client.id] },
+    );
+    await waitingRuntime.query(
+      'UPDATE app.queue SET revision=revision+1 WHERE event_id=$1',
+      { bind: [event] },
+    );
+    const a = await stream(room, client);
+    expect(await a.next()).toMatchObject({ state: 'OFFERING', position: 1 });
+    // Un aviso perdido se recupera por lectura periódica de la revisión.
+    received.controller.abort();
+    duplicate.controller.abort();
+    await room.worker.once();
+    await settleRoom(
+      room,
+      async () =>
+        (await queueReadAt(room, event, client).expect(200)).body.state ===
+        'TURNED',
+    );
+    expect((await a.next()).state).toBe('TURNED');
+    const fresh = await stream(second, b, 200, '999:999999');
+    const position = await fresh.next();
+    expect(position.eventId).toBe(event);
+    expect(position.entryId).not.toBe(
+      (await queueReadAt(room, event, client).expect(200)).body.id,
+    );
+    expect(position.state === 'TURNED' || position.position === 1).toBe(true);
+    await identityDb.query(
+      'UPDATE app.users SET enabled=false,auth_version=auth_version+1 WHERE id=$1',
+      { bind: [b.id] },
+    );
+    const started = Date.now();
+    try {
+      for (;;) {
+        if (!(await fresh.next())) break;
+      }
+    } catch {
+      /* El cierre por revocación termina el transporte. */
+    }
+    expect(Date.now() - started).toBeLessThanOrEqual(15000);
+    await identityDb.query(
+      'UPDATE app.users SET enabled=true,auth_version=auth_version-1 WHERE id=$1',
+      { bind: [b.id] },
+    );
+    await queueLeaveAt(room, event, client).expect(202);
+    await settleRoom(
+      room,
+      async () =>
+        (await queueReadAt(room, event, client).expect(200)).body.state ===
+        'ABANDONED',
+    );
+    let terminal;
+    do {
+      terminal = await a.next();
+    } while (terminal && terminal.state !== 'ABANDONED');
+    expect(terminal).toMatchObject({
+      state: 'ABANDONED',
+      reason: 'ENTRY_TERMINATED',
+    });
+    expect(terminal.turnId).toBeUndefined();
+    expect(
+      records.some(
+        (record) =>
+          record.msg === 'sse.open' && record.service === 'waiting-room',
+      ),
+    ).toBe(true);
+    expect(
+      records.some(
+        (record) =>
+          record.msg === 'sse.close' && record.service === 'api-gateway',
+      ),
+    ).toBe(true);
+    expect(
+      JSON.stringify(
+        records.filter((record) => record.msg?.startsWith('sse.')),
+      ),
+    ).not.toContain(b.jwt);
+  } finally {
+    controllers.forEach((controller) => controller.abort());
+    await Promise.all(stops.map((stop) => stop()));
+    await operate(event, randomUUID(), 'TEMPORARY_CLOSE', '2').expect(202);
+    await drain();
+    await settleRoom(
+      room,
+      async () => (await stateOf(room, event)).mode === 'CONVENTIONAL',
+    );
+  }
+}, 60000);
+
+it('III SSE comparte cuotas durables y recupera leases con fence entre instancias', async () => {
+  await roomFor();
+  const store = sseStore(waitingRuntime);
+  const second = sseStore(
+    open(openWaitingDatabase, { ...stack.waitingRuntime, poolMax: 1 }),
+  );
+  const eventId = randomUUID(),
+    actor = randomUUID(),
+    entry = randomUUID();
+  const instance = randomUUID(),
+    gateway = randomUUID(),
+    peer = randomUUID(),
+    peerGateway = randomUUID();
+  const fixture = randomUUID(),
+    fixture2 = randomUUID();
+  const exp = Math.floor(Date.now() / 1000) + 300;
+  const request = (overrides = {}) => ({
+    actor,
+    eventId,
+    instance,
+    gateway,
+    exp,
+    connectionId: randomUUID(),
+    ...overrides,
+  });
+  await waitingRuntime.query(
+    'INSERT INTO app.queue(event_id,generation,revision) VALUES($1,1,1)',
+    { bind: [eventId] },
+  );
+  await waitingRuntime.query(
+    'INSERT INTO app.entry(id,event_id,customer_id,generation,arrival_seq) VALUES($1,$2,$3,1,1)',
+    { bind: [entry, eventId, actor] },
+  );
+  const clear = () =>
+    waitingRuntime.query(
+      'DELETE FROM app.sse_lease WHERE event_id IN ($1,$2,$3)',
+      { bind: [fixture, fixture2, eventId] },
+    );
+  const seed = (count, event, room, edge, customer = null) =>
+    waitingRuntime.query(
+      "INSERT INTO app.sse_lease(connection_id,instance_id,gateway_id,fence,customer_id,event_id,entry_id,generation,lease_until,deadline) SELECT gen_random_uuid(),$1,$2,gen_random_uuid(),coalesce($3::uuid,gen_random_uuid()),$4,gen_random_uuid(),1,clock_timestamp()+interval '30 seconds',clock_timestamp()+interval '5 minutes' FROM generate_series(1,$5::int)",
+      { bind: [room, edge, customer, event, count] },
+    );
+  try {
+    await seed(200, fixture, instance, gateway);
+    await seed(200, fixture2, peer, peerGateway);
+    await expect(
+      second.admit(request({ instance: randomUUID(), gateway: randomUUID() })),
+    ).rejects.toMatchObject({ code: 'SSE_LIMIT' });
+    await waitingRuntime.query('DELETE FROM app.sse_lease WHERE event_id=$1', {
+      bind: [fixture2],
+    });
+    await expect(
+      second.admit(request({ gateway: peerGateway })),
+    ).rejects.toMatchObject({ code: 'SSE_LIMIT' });
+    await expect(
+      second.admit(request({ instance: peer })),
+    ).rejects.toMatchObject({ code: 'SSE_LIMIT' });
+    await clear();
+    await seed(125, eventId, instance, gateway);
+    await seed(125, eventId, peer, peerGateway);
+    await expect(
+      second.admit(request({ instance: randomUUID(), gateway: randomUUID() })),
+    ).rejects.toMatchObject({ code: 'SSE_LIMIT' });
+    await clear();
+    await seed(2, fixture, instance, gateway, actor);
+    await seed(2, fixture2, peer, peerGateway, actor);
+    await expect(second.admit(request())).rejects.toMatchObject({
+      code: 'SSE_LIMIT',
+    });
+    await clear();
+    const first = await store.admit(request());
+    const renewed = await second.renew([first.lease]);
+    expect(renewed).toHaveLength(1);
+    expect(renewed[0].connection_id).toBe(first.lease.connection_id);
+    await waitingRuntime.query(
+      "UPDATE app.sse_lease SET lease_until=clock_timestamp()-interval '1 second' WHERE connection_id=$1",
+      { bind: [first.lease.connection_id] },
+    );
+    expect(await store.renew([first.lease])).toEqual([]);
+    expect(await second.sweep()).toBeGreaterThanOrEqual(1);
+    const replacement = await second.admit(
+      request({ connectionId: first.lease.connection_id }),
+    );
+    expect(replacement.lease.fence).not.toBe(first.lease.fence);
+    expect(await store.release(first.lease)).toBe(false);
+    expect(await second.release(replacement.lease)).toBe(true);
+    expect(await second.release(replacement.lease)).toBe(false);
+    const admissions = await Promise.all(
+      Array.from(Array(21).keys(), (i) =>
+        (i % 2 ? store : second).take('identity_emit'),
+      ),
+    );
+    expect(admissions.filter(Boolean)).toHaveLength(20);
+  } finally {
+    await clear();
+  }
+}, 30000);
 
 it('III registra trabajos durables y resuelve prefijos de reserva y confirmación con JetStream real', async () => {
   const room = await roomFor();

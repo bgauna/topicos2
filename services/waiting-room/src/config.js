@@ -7,6 +7,7 @@ import {
 } from '@ticketera/contracts/trust';
 import { waitingRoomPublic } from '@ticketera/contracts/mass-sale';
 import { waitingPositions } from '@ticketera/contracts/mass-work';
+import { queueStream } from '@ticketera/contracts/queue-sse';
 
 const port = z
   .string()
@@ -53,7 +54,7 @@ export function waitingRoomSettings(vars = env) {
           token: serviceTokenSchema,
           permissions: z.array(
             z.enum(
-              [...waitingRoomPublic, waitingPositions].map(
+              [...waitingRoomPublic, waitingPositions, queueStream].map(
                 ({ permission }) => permission,
               ),
             ),

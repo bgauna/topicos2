@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import Notice from './Notice.vue';
 import { useTask } from './task.js';
 import { dateTime, money } from './display.js';
+import { useMassSale } from './mass-sale.js';
 
 const props = defineProps({ id: String, session: Object, recovery: Object });
 const emit = defineEmits(['navigate']);
@@ -10,6 +11,13 @@ const base = '/api/v1/events/' + props.id;
 const event = useTask();
 const { data, error, busy, run } = useTask();
 const booking = useTask();
+const mass = useMassSale(props.session, props.recovery, props.id);
+const saleMode = computed(() => data.value?.sale_mode ?? 'CONVENTIONAL');
+const scenario = ref('APPROVAL_PATH');
+watch(saleMode, (mode) => {
+  if (mode === 'MASS' && props.session.user.value?.role === 'CLIENT')
+    mass.refresh();
+});
 const zones = ref([]);
 const zoneId = ref('');
 const seat = ref('');
@@ -37,7 +45,8 @@ const line = computed(() => {
 const occupied = computed(() => booking.error.value?.code === 'CONFLICT');
 function load(cursor) {
   run(
-    () => props.session.call(base + '/availability', { query: { cursor } }),
+    (signal) =>
+      props.session.call(base + '/availability', { query: { cursor }, signal }),
     (page) => {
       zones.value =
         page.status === 'OPEN'
@@ -57,6 +66,11 @@ function reserve() {
     return;
   const actor = props.session.user.value;
   if (actor?.role !== 'CLIENT') return;
+  if (saleMode.value === 'MASS') {
+    mass.reserve(line.value);
+    return;
+  }
+  if (saleMode.value !== 'CONVENTIONAL') return;
   booking.run(
     () =>
       props.session.call(base + '/reservations', {
@@ -105,6 +119,74 @@ onMounted(() => {
       </button>
     </div>
     <Notice :busy="busy" :error="error" />
+    <p v-if="data?.status === 'OPEN'" class="summary">
+      {{
+        saleMode === 'MASS'
+          ? 'Venta masiva'
+          : saleMode === 'CONVENTIONAL'
+            ? 'Venta convencional'
+            : 'La modalidad de venta está en transición.'
+      }}
+    </p>
+    <section
+      v-if="saleMode === 'MASS' && session.user.value?.role === 'CLIENT'"
+      class="panel stack"
+    >
+      <h3>Sala de espera</h3>
+      <Notice :busy="mass.busy.value" :error="mass.error.value" />
+      <p v-if="mass.entry.value?.position">
+        Tu posición <strong>{{ mass.entry.value.position }}</strong>
+      </p>
+      <p
+        v-if="
+          mass.channel.value === 'CONNECTING' ||
+          mass.channel.value === 'RECONNECTING'
+        "
+      >
+        Conectando con la sala de espera…
+      </p>
+      <p v-if="mass.channel.value === 'CONNECTED'">Actualización en vivo</p>
+      <p
+        v-if="
+          mass.entry.value?.state === 'TURNED' &&
+          Date.parse(mass.entry.value.validUntil) > mass.now.value
+        "
+      >
+        Turno vigente hasta {{ dateTime(mass.entry.value.validUntil) }}
+      </p>
+      <p
+        v-if="
+          mass.entry.value?.state === 'EXPIRED' ||
+          (mass.entry.value?.state === 'TURNED' &&
+            Date.parse(mass.entry.value.validUntil) <= mass.now.value)
+        "
+      >
+        Tu turno venció.
+      </p>
+      <p v-if="mass.entry.value?.state === 'ABANDONED'">Abandonaste la cola.</p>
+      <p v-if="mass.entry.value?.state === 'CANCELLED'">
+        La entrada a la cola fue cancelada.
+      </p>
+      <p v-if="mass.entry.value?.state === 'COMPLETED'">Turno utilizado.</p>
+      <button
+        v-if="
+          !mass.entry.value ||
+          ['EXPIRED', 'ABANDONED', 'CANCELLED', 'COMPLETED'].includes(
+            mass.entry.value.state,
+          )
+        "
+        :disabled="mass.busy.value"
+        @click="mass.join"
+      >
+        Ingresar a la cola
+      </button>
+      <div v-else class="actions">
+        <button @click="mass.connect">Reconectar</button
+        ><button :disabled="mass.leaving.value" @click="mass.leave">
+          Abandonar cola
+        </button>
+      </div>
+    </section>
     <p
       v-if="data && data.status !== 'OPEN'"
       class="notice"
@@ -119,7 +201,10 @@ onMounted(() => {
       }}
     </p>
     <form
-      v-if="data?.status === 'OPEN'"
+      v-if="
+        data?.status === 'OPEN' &&
+        (saleMode === 'CONVENTIONAL' || saleMode === 'MASS')
+      "
       class="stack"
       @submit.prevent="reserve"
     >
@@ -173,7 +258,12 @@ onMounted(() => {
         v-if="session.user.value?.role === 'CLIENT'"
         class="primary"
         type="submit"
-        :disabled="!line || busy || booking.busy.value"
+        :disabled="
+          !line ||
+          busy ||
+          booking.busy.value ||
+          (saleMode === 'MASS' && !mass.canReserve.value)
+        "
       >
         Reservar
       </button>
@@ -193,5 +283,67 @@ onMounted(() => {
       libres.
     </p>
     <Notice v-else :busy="booking.busy.value" :error="booking.error.value" />
+    <section
+      v-if="
+        mass.record.value.request ||
+        mass.record.value.booking ||
+        mass.record.value.purchase ||
+        mass.record.value.work
+      "
+      class="panel stack"
+    >
+      <h3>Resultado de la venta masiva</h3>
+      <p
+        v-if="
+          mass.record.value.work &&
+          ['PENDING', 'RUNNING'].includes(mass.record.value.work.state)
+        "
+      >
+        Trabajo pendiente · {{ mass.record.value.work.work_id }}
+      </p>
+      <p v-else-if="mass.record.value.request && !mass.record.value.work">
+        Resultado incierto. Podés repetir la misma solicitud.
+      </p>
+      <button
+        v-if="mass.record.value.request && !mass.record.value.work"
+        :disabled="mass.busy.value"
+        @click="mass.repeat"
+      >
+        Repetir la misma solicitud
+      </button>
+      <button
+        v-if="mass.record.value.request && mass.record.value.work"
+        @click="mass.check"
+      >
+        Consultar resultado del trabajo
+      </button>
+      <p v-if="mass.record.value.booking">
+        Reserva confirmada · {{ money(mass.record.value.booking.total) }} ·
+        hasta {{ dateTime(mass.record.value.booking.expires_at) }}
+      </p>
+      <p v-if="mass.record.value.paymentRejected">
+        Pago simulado rechazado. No se emitieron entradas.
+      </p>
+      <form
+        v-if="mass.canPay.value"
+        @submit.prevent="mass.pay(scenario)"
+        class="stack"
+      >
+        <label
+          >Resultado a simular<select v-model="scenario" name="scenario">
+            <option value="APPROVAL_PATH">Pago aprobado</option>
+            <option value="DECLINE_PATH">Pago rechazado</option>
+          </select></label
+        >
+        <button class="primary">Confirmar pago simulado</button>
+      </form>
+      <template v-if="mass.record.value.purchase"
+        ><h3>Compra confirmada</h3>
+        <p>
+          Se emitieron {{ mass.record.value.purchase.ticket_count }} entradas.
+        </p>
+        <a href="/mis-entradas">Ver mis entradas</a></template
+      >
+    </section>
   </section>
 </template>

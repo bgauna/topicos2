@@ -294,6 +294,65 @@ export function createHttpApp({
       const input = validateInput(request, route.input);
       state.budget?.require();
       if (state.logged) return;
+      if (route.stream) {
+        const controller = new globalThis.AbortController();
+        response.once('close', () => controller.abort());
+        const stream = await route.stream(
+          input,
+          state.trace,
+          state.principal,
+          state.budget,
+          controller.signal,
+        );
+        if (state.logged || response.destroyed) {
+          await stream.close();
+          return;
+        }
+        const accepted = clock();
+        const common = {
+          service,
+          method: 'GET',
+          route: state.route,
+          ...state.trace,
+        };
+        state.logged = true;
+        logger.info(
+          {
+            ...common,
+            status: 200,
+            outcome: 'success',
+            durationMs: Number(accepted - state.started) / 1e6,
+          },
+          'sse.open',
+        );
+        let reason = 'TRANSPORT';
+        try {
+          response.writeHead(200, {
+            ...outgoingTraceHeaders(state.trace),
+            'content-type': 'text/event-stream; charset=utf-8',
+            'cache-control': 'private, no-store',
+            'x-accel-buffering': 'no',
+          });
+          response.flushHeaders();
+          reason =
+            (await stream.run(response, controller.signal)) ?? 'COMPLETED';
+        } catch (error) {
+          reason =
+            error.code === 'SLOW_READER'
+              ? 'SLOW_READER'
+              : controller.signal.aborted
+                ? 'CLIENT_CLOSED'
+                : 'TRANSPORT';
+        } finally {
+          await stream.close().catch(() => {});
+          if (!response.destroyed && !response.writableEnded) response.end();
+          logger.info(
+            { ...common, reason, durationMs: Number(clock() - accepted) / 1e6 },
+            'sse.close',
+          );
+        }
+        return;
+      }
       const { status, body } = await route.handle(
         input,
         state.trace,
@@ -340,7 +399,7 @@ export function createHttpApp({
       { code, message, requestId: trace.requestId },
       trace,
     );
-    if (['QUEUE_FULL', 'WORK_BACKPRESSURE'].includes(code))
+    if (['QUEUE_FULL', 'WORK_BACKPRESSURE', 'SSE_LIMIT'].includes(code))
       prepared.headers['retry-after'] = '3';
     send(request, response, prepared, classification);
   });

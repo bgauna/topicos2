@@ -14,4 +14,8 @@ export const migrateWaitingRoom = (connection) =>
         import.meta.url,
       ),
     ],
+    [
+      '003-sse.sql',
+      new URL('../business-migrations/003-sse.sql', import.meta.url),
+    ],
   ]);

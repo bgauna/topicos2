@@ -70,6 +70,11 @@ export const errorDefinitions = Object.freeze({
   ],
   TURN_UNAVAILABLE: [409, 'El turno no habilita esta operación.', 'business'],
   QUEUE_FULL: [429, 'La sala de espera alcanzó su capacidad.', 'business'],
+  SSE_LIMIT: [
+    429,
+    'Los canales de espera alcanzaron su capacidad.',
+    'business',
+  ],
   WORK_BACKPRESSURE: [
     429,
     'La cola de trabajo alcanzó su capacidad.',

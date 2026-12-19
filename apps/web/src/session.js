@@ -1,5 +1,6 @@
 import { computed, readonly, shallowRef } from 'vue';
 import { CoreError, request } from './http.js';
+import { readQueueStream } from './queue-stream.js';
 
 export function createSession(
   transport,
@@ -9,11 +10,14 @@ export function createSession(
     timer,
     attempt = 0,
     expires = 0;
+  const requests = new Set();
   const user = shallowRef(null);
   const ended = shallowRef(false);
 
   function invalidate(expired = false) {
     attempt++;
+    for (const controller of requests) controller.abort();
+    requests.clear();
     token = undefined;
     clearTimeout(timer);
     user.value = null;
@@ -74,12 +78,24 @@ export function createSession(
         401,
       );
     }
+    const generation = attempt;
+    const controller = new AbortController();
+    if (options.auth) requests.add(controller);
     try {
-      return await request(
+      const result = await request(
         path,
-        { ...options, token: options.auth ? remembered : undefined },
+        {
+          ...options,
+          signal: options.signal
+            ? globalThis.AbortSignal.any([options.signal, controller.signal])
+            : controller.signal,
+          token: options.auth ? remembered : undefined,
+        },
         transport,
       );
+      if (options.auth && attempt !== generation)
+        throw new globalThis.DOMException('Sesión reemplazada', 'AbortError');
+      return result;
     } catch (error) {
       if (
         options.auth &&
@@ -88,6 +104,43 @@ export function createSession(
       )
         invalidate(true);
       throw error;
+    } finally {
+      requests.delete(controller);
+    }
+  }
+  async function stream(path, options) {
+    if (!token || expires <= clock())
+      throw new CoreError(
+        'UNAUTHENTICATED',
+        'Iniciá sesión para continuar.',
+        401,
+      );
+    const remembered = token,
+      generation = attempt;
+    const controller = new AbortController();
+    requests.add(controller);
+    try {
+      await readQueueStream(
+        path,
+        {
+          ...options,
+          token: remembered,
+          signal: globalThis.AbortSignal.any([
+            options.signal,
+            controller.signal,
+          ]),
+          onSnapshot(value, id) {
+            if (attempt === generation && !controller.signal.aborted)
+              options.onSnapshot(value, id);
+          },
+        },
+        transport,
+      );
+    } catch (error) {
+      if (attempt === generation && error.status === 401) invalidate(true);
+      throw error;
+    } finally {
+      requests.delete(controller);
     }
   }
   return {
@@ -97,5 +150,6 @@ export function createSession(
     login,
     logout,
     call,
+    stream,
   };
 }

@@ -3,12 +3,44 @@ import { onMounted, ref } from 'vue';
 import Notice from './Notice.vue';
 import { useTask } from './task.js';
 import { dateTime, money } from './display.js';
+import { uncertain } from './http.js';
 
 const props = defineProps({ id: String, session: Object, recovery: Object });
 const { data, error, busy, run } = useTask();
 const rows = ref([]);
 const recoverable = props.recovery.list(props.session.user.value.id);
 const source = '/api/v1/me/tickets';
+const refunds = useTask();
+const refundAction = useTask();
+const refundKey = ref(null);
+const refundPath = '/api/v1/tickets/' + props.id + '/refunds';
+function history() {
+  if (props.id)
+    refunds.run((signal) =>
+      props.session.call(refundPath, { auth: true, signal }),
+    );
+}
+function requestRefund() {
+  if (!props.id || refundAction.busy.value) return;
+  refundKey.value ??= crypto.randomUUID();
+  refundAction.run(async (signal) => {
+    try {
+      const result = await props.session.call(refundPath, {
+        auth: true,
+        method: 'POST',
+        key: refundKey.value,
+        signal,
+      });
+      refundKey.value = null;
+      history();
+      load();
+      return result;
+    } catch (error) {
+      if (!uncertain(error)) refundKey.value = null;
+      throw error;
+    }
+  });
+}
 function load(cursor) {
   run(
     async () => {
@@ -30,7 +62,10 @@ function load(cursor) {
     },
   );
 }
-onMounted(() => load());
+onMounted(() => {
+  load();
+  history();
+});
 </script>
 
 <template>
@@ -44,13 +79,66 @@ onMounted(() => load());
         {{ data.ticket.state === 'ACTIVE' ? 'Activa' : data.ticket.state }}
       </p>
       <p>Compra {{ data.purchase.id }} · {{ money(data.purchase.total) }}</p>
+      <section class="panel stack">
+        <h2>Devoluciones</h2>
+        <Notice :busy="refunds.busy.value" :error="refunds.error.value" />
+        <div
+          v-for="item in refunds.data.value?.items"
+          :key="item.id"
+          class="notice"
+        >
+          <p>
+            Estado
+            {{
+              {
+                PENDING: 'Pendiente',
+                APPROVED: 'Aprobada',
+                REJECTED: 'Rechazada',
+              }[item.state]
+            }}
+          </p>
+          <p v-if="item.reason">Motivo: {{ item.reason }}</p>
+          <p v-if="item.reimbursement">
+            Reintegro simulado {{ money(item.reimbursement.amount) }}
+          </p>
+          <p>Referencia {{ item.id }}</p>
+        </div>
+        <Notice
+          :busy="refundAction.busy.value"
+          :error="refundAction.error.value"
+        />
+        <button
+          v-if="
+            data.ticket.state === 'ACTIVE' &&
+            !refunds.data.value?.items.some((item) => item.state === 'PENDING')
+          "
+          :disabled="refundAction.busy.value"
+          @click="requestRefund"
+        >
+          {{
+            refundKey
+              ? 'Repetir solicitud de devolución'
+              : 'Solicitar devolución'
+          }}
+        </button>
+        <button
+          @click="
+            history();
+            load();
+          "
+        >
+          Consultar devolución y entrada
+        </button>
+      </section>
       <a href="/mis-entradas">Volver al historial</a>
     </template>
     <template v-else-if="!id && data">
       <p v-if="!rows.length">Todavía no tenés entradas confirmadas.</p>
       <div v-else class="grid">
         <article v-for="ticket in rows" :key="ticket.id" class="panel">
-          <h3>Entrada activa</h3>
+          <h3>
+            {{ ticket.state === 'ACTIVE' ? 'Entrada activa' : ticket.state }}
+          </h3>
           <p>{{ dateTime(ticket.issued_at) }}</p>
           <a :href="'/mis-entradas/' + ticket.id">Ver detalle de entrada</a>
         </article>

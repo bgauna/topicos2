@@ -1,6 +1,9 @@
 import { refundRoutes } from '@ticketera/contracts/refunds';
 import { waitingRoomPublic } from '@ticketera/contracts/mass-sale';
 import { massWorkRoutes } from '@ticketera/contracts/mass-work';
+import { randomUUID } from 'node:crypto';
+import { queueStream, sseLimits } from '@ticketera/contracts/queue-sse';
+import { openInternalSse, writeSse } from '@ticketera/contracts/sse-transport';
 import {
   createLivenessApp,
   livenessRoute,
@@ -210,6 +213,80 @@ export function createApp({ config, destination, clock, now } = {}) {
         define({ ...op, privateResponse: true }, waitingRoom),
       ),
     );
+  if (waitingRoom) {
+    const instance = randomUUID();
+    let localChannels = 0;
+    routes.push({
+      ...queueStream,
+      budget: true,
+      privateResponse: true,
+      async authenticate(request) {
+        const token = userBearer(request);
+        const claims = await verify(token);
+        rejectSubjectHeaders(request);
+        if (claims.exp * 1000 <= Date.now())
+          throw new HttpError('UNAUTHENTICATED');
+        return { token, claims };
+      },
+      async stream(
+        { params, headers },
+        trace,
+        { token, claims },
+        budget,
+        signal,
+      ) {
+        if (localChannels >= sseLimits.instance)
+          throw new HttpError('SSE_LIMIT');
+        localChannels++;
+        let upstream;
+        let closed = false;
+        const close = async () => {
+          if (closed) return;
+          closed = true;
+          localChannels--;
+          upstream?.destroy();
+        };
+        try {
+          upstream = await openInternalSse(config.waitingRoom, {
+            path: routePath(queueStream, params),
+            token,
+            instance,
+            correlationId: trace.correlationId,
+            budget,
+            signal,
+            lastEventId: headers['last-event-id'],
+          });
+          return {
+            close,
+            async run(response, abort) {
+              const expiry = globalThis.AbortSignal.timeout(
+                Math.max(1, claims.exp * 1000 - Date.now()),
+              );
+              const active = globalThis.AbortSignal.any([abort, expiry]);
+              const stop = () => upstream.destroy();
+              active.addEventListener('abort', stop, { once: true });
+              try {
+                for await (const chunk of upstream) {
+                  if (active.aborted) break;
+                  await writeSse(response, chunk, active);
+                }
+                return expiry.aborted
+                  ? 'EXPIRED'
+                  : abort.aborted
+                    ? 'CLIENT_CLOSED'
+                    : 'UPSTREAM_CLOSED';
+              } finally {
+                active.removeEventListener('abort', stop);
+              }
+            },
+          };
+        } catch (error) {
+          await close();
+          throw error;
+        }
+      },
+    });
+  }
   return createHttpApp({
     service: 'api-gateway',
     destination,
