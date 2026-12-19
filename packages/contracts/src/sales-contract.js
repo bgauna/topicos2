@@ -13,6 +13,7 @@ const publicSummary = publicEvent.omit({ description: true, organizer: true });
 export const availabilitySchema = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('OPEN'),
+    sale_mode: z.enum(['PREPARING', 'MASS', 'DRAINING']).optional(),
     next_cursor: z.string().nullable(),
     zones: z.array(
       z.strictObject({

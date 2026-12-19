@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -14,13 +14,14 @@ const provisioning = (label) => ({
   password: randomBytes(24).toString('base64url'),
 });
 
-async function call(path, { method = 'GET', body, token } = {}) {
+async function call(path, { method = 'GET', body, token, key } = {}) {
   try {
     const result = await fetch(gateway + '/api/v1' + path, {
       method,
       headers: {
         Connection: 'close',
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(key ? { 'Idempotency-Key': key } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
@@ -32,22 +33,22 @@ async function call(path, { method = 'GET', body, token } = {}) {
     });
   }
 }
-async function login(account, path, land) {
-  await browser.navigate(web + path);
-  await browser.text('Iniciá sesión');
-  await browser.fill('[name=email]', account.email);
-  await browser.fill('[name=password]', account.password);
-  await browser.click('form button[type=submit]');
-  await browser.text(land);
+async function login(account, path, land, target = browser) {
+  await target.navigate(web + path);
+  await target.text('Iniciá sesión');
+  await target.fill('[name=email]', account.email);
+  await target.fill('[name=password]', account.password);
+  await target.click('form button[type=submit]');
+  await target.text(land);
 }
 async function go(path, hint) {
   await browser.navigate(web + path);
   await browser.text(hint);
 }
-async function clickText(text) {
+async function clickText(text, target = browser) {
   await until(
     () =>
-      browser.evaluate(`(() => {
+      target.evaluate(`(() => {
     const control = [...document.querySelectorAll('button'), ...document.querySelectorAll('a')]
       .find(x => !x.disabled && x.textContent.trim() === ${JSON.stringify(text)});
     if (!control) return false;
@@ -69,7 +70,7 @@ const problems = () =>
   );
 
 beforeAll(async () => {
-  core = coreProject();
+  core = coreProject(undefined, { allowActivation: true });
   core.start();
   web = core.origin('web', 4173);
   gateway = core.origin('gateway', 3000);
@@ -527,3 +528,446 @@ it('G18–G23 recorre las vistas reales, actualiza solo Catalog y coteja persist
     }) + '\n',
   );
 }, 180_000);
+
+it('III Chromium recorre búsqueda, modalidad masiva, dos clientes SSE, compra y devolución reales', async () => {
+  const owner = provisioning('mass-owner'),
+    a = provisioning('mass-a'),
+    b = provisioning('mass-b'),
+    c = provisioning('mass-c');
+  const admin = (
+    await call('/auth/login', { method: 'POST', body: core.admin })
+  ).body.token;
+  const ownerId = (
+    await call('/auth/register', { method: 'POST', body: owner })
+  ).body.id;
+  expect(
+    (
+      await call('/admin/users/' + ownerId + '/role', {
+        method: 'PATCH',
+        body: { role: 'EVENT_OWNER' },
+        token: admin,
+      })
+    ).status,
+  ).toBe(200);
+  for (const account of [a, b, c])
+    expect(
+      (await call('/auth/register', { method: 'POST', body: account })).status,
+    ).toBe(201);
+  const ownerToken = (
+    await call('/auth/login', { method: 'POST', body: owner })
+  ).body.token;
+  const buyerToken = (await call('/auth/login', { method: 'POST', body: a }))
+    .body.token;
+  const otherToken = (await call('/auth/login', { method: 'POST', body: b }))
+    .body.token;
+  const outsiderToken = (await call('/auth/login', { method: 'POST', body: c }))
+    .body.token;
+  const created = await call('/owner/events', {
+    method: 'POST',
+    token: ownerToken,
+    body: {
+      title: 'Feria escalable',
+      description: 'Ensayo funcional de venta masiva.',
+      category: 'Teatro',
+      organizer: 'Circuito masivo',
+      venue: 'Sala Sur',
+      starts_at: '2027-11-01T20:00:00-03:00',
+      display_tz: 'America/Argentina/Buenos_Aires',
+      participants: ['Elenco sintético'],
+    },
+  });
+  expect(created.status).toBe(201);
+  const event = created.body.id,
+    eventPath = '/events/' + event;
+  expect(
+    (
+      await call('/owner/events/' + event + '/inventory', {
+        method: 'PUT',
+        token: ownerToken,
+        body: {
+          expected_revision: '0',
+          zones: [
+            {
+              zone_code: 'GENERAL',
+              mode: 'GENERAL',
+              capacity: 1,
+              price: '10.00',
+            },
+          ],
+        },
+      })
+    ).status,
+  ).toBe(200);
+  const operation = randomUUID();
+  expect(
+    (
+      await call('/owner/events/' + event + '/operations/' + operation, {
+        method: 'PUT',
+        token: ownerToken,
+        body: { operation: 'PUBLISH', expected_revision: '1', payload: {} },
+      })
+    ).status,
+  ).toBe(202);
+  await until(
+    async () =>
+      (await call(eventPath + '/availability')).body.status === 'OPEN',
+    'Publicación no completada',
+    25000,
+  );
+  await login(core.admin, '/administracion', 'Cuentas, eventos, ventas');
+  await clickText('Eventos');
+  await browser.text('Feria escalable');
+  await browser.evaluate(
+    `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes('Feria escalable')).querySelector('button').click()`,
+  );
+  await browser.text('Estado CONVENTIONAL');
+  await browser.fill('[name=queue_capacity]', '2');
+  await clickText('Activar venta masiva');
+  await until(
+    async () =>
+      (await call('/admin/events/' + event + '/mass-sale', { token: admin }))
+        .body.mode === 'MASS',
+    'Modalidad masiva no activada',
+    25000,
+  );
+  await clickText('Consultar modalidad');
+  await browser.text('Estado MASS');
+  await browser.screenshot(join(output, 'iii-modalidad.png'));
+  const second = await startBrowser();
+  async function loginEvent(account, target, expected = 'Venta masiva') {
+    await login(account, '/sesion', 'Feria escalable', target);
+    await target.evaluate(
+      `document.querySelector('a[href="/eventos/${event}"]').click()`,
+    );
+    await target.text(expected);
+  }
+
+  const fixtureFence = randomUUID();
+  try {
+    // Retiene temporalmente la guarda del reconciliador para observar la cola real antes de emitir los turnos.
+    core.sql(
+      'waiting_room_db',
+      `UPDATE app.queue SET fence='${fixtureFence}',lease_until=clock_timestamp()+interval '120 seconds' WHERE event_id='${event}'`,
+    );
+    await login(a, '/sesion', 'Feria escalable');
+    await browser.fill('[name=category]', 'Teatro');
+    await browser.fill('[name=organizer]', 'Circuito masivo');
+    await clickText('Buscar eventos');
+    await browser.text('Feria escalable');
+    await browser.evaluate(
+      `[...document.querySelectorAll('article')].find(row=>row.textContent.includes('Feria escalable')).querySelector('a').click()`,
+    );
+    await browser.text('Venta masiva');
+    await clickText('Ingresar a la cola');
+    await browser.text('Tu posición 1');
+    await browser.text('Actualización en vivo');
+    await clickText('Reconectar');
+    await browser.text('Tu posición 1');
+    await loginEvent(b, second);
+    await clickText('Ingresar a la cola', second);
+    await second.text('Tu posición 2');
+    await second.text('Actualización en vivo');
+    await browser.screenshot(join(output, 'iii-cola-a.png'));
+    await second.screenshot(join(output, 'iii-cola-b.png'));
+    expect(
+      (
+        await call(eventPath + '/queue', {
+          method: 'POST',
+          token: outsiderToken,
+        })
+      ).status,
+    ).toBe(429);
+    expect(
+      (await call(eventPath + '/queue/me', { token: outsiderToken })).status,
+    ).toBe(404);
+    await clickText('Cerrar sesión', second);
+    await loginEvent(c, second);
+    expect(
+      await second.evaluate(
+        "!document.body.innerText.includes('Tu posición 2')",
+      ),
+    ).toBe(true);
+    await clickText('Ingresar a la cola', second);
+    await second.text('La sala de espera está llena');
+    await clickText('Cerrar sesión', second);
+    await loginEvent(b, second, 'Tu posición 2');
+    const zone = (await call(eventPath + '/availability')).body.zones[0];
+    expect(
+      (
+        await call(eventPath + '/reservations', {
+          method: 'POST',
+          token: buyerToken,
+          body: {
+            lines: [
+              {
+                zone_id: zone.id,
+                mode: 'GENERAL',
+                quantity: 1,
+                price: zone.price,
+                price_revision: zone.price_revision,
+              },
+            ],
+          },
+        })
+      ).status,
+    ).toBe(409);
+    core.sql(
+      'waiting_room_db',
+      `UPDATE app.queue SET fence=NULL,lease_until=NULL,dispatch_at=clock_timestamp(),next_check_at=clock_timestamp() WHERE event_id='${event}' AND fence='${fixtureFence}'`,
+    );
+    await browser.text('Turno vigente');
+    await second.text('Turno vigente');
+    await browser.fill('[name=zone]', zone.id);
+    await browser.evaluate(`(() => {
+      const send=window.fetch.bind(window);
+      window.fetch=async (path,cfg)=>{
+        const reply=await send(path,cfg);
+        if (String(path).endsWith('/mass-sale/reservation-requests') && reply.status===202) {
+          window.fetch=send;
+          throw new Error('respuesta de recepción perdida en la prueba');
+        }
+        return reply;
+      };
+    })()`);
+    await clickText('Reservar');
+    await browser.text('Resultado incierto');
+    await clickText('Repetir la misma solicitud');
+    await browser.text('Reserva confirmada');
+    await clickText('Confirmar pago simulado');
+    await browser.text('Compra confirmada');
+    await browser.screenshot(join(output, 'iii-compra.png'));
+    const workReference = await browser.evaluate(
+      `[...document.querySelectorAll('p')].find(p=>/^Referencia [a-f0-9-]{36}$/.test(p.textContent.trim())).textContent.trim().split(' ')[1]`,
+    );
+    await until(
+      async () =>
+        (await call(eventPath + '/queue/me', { token: buyerToken })).body
+          .state === 'COMPLETED',
+      'El turno de la compra no terminó',
+      15000,
+    );
+    await second.fill('[name=zone]', zone.id);
+    await clickText('Reservar', second);
+    await until(
+      async () =>
+        await second.evaluate(
+          "document.body.innerText.includes('CONFLICT') || document.body.innerText.includes('no está disponible')",
+        ),
+      'No se presentó el rechazo por falta de inventario',
+      25000,
+    );
+    await clickText('Actualizar disponibilidad', second);
+    await second.text('El inventario consultado está agotado.');
+    await clickText('Cerrar sesión', second);
+    await loginEvent(c, second);
+    await clickText('Ingresar a la cola', second);
+    await second.text('Turno vigente');
+    const permit = (
+      await call(eventPath + '/queue/me', { token: outsiderToken })
+    ).body;
+    expect(permit.state).toBe('TURNED');
+    // Adelanta solo el reloj efectivo del permiso de la fixture; el reconciliador real publica su caducidad.
+    core.sql(
+      'ticketing_db',
+      `UPDATE app.mass_permit SET valid_until=clock_timestamp() WHERE turn_id='${permit.turn_id}'`,
+    );
+    await second.text('Tu turno venció.');
+    expect(
+      (await call(eventPath + '/queue/me', { token: outsiderToken })).body
+        .state,
+    ).toBe('EXPIRED');
+    await second.screenshot(join(output, 'iii-turno-vencido.png'));
+    await loginEvent(a, browser);
+    await browser.click('details summary');
+    await browser.fill('[name=work_reference]', workReference);
+    await clickText('Recuperar trabajo');
+    await browser.text('Compra confirmada');
+    await clickText('Ver mis entradas');
+    await clickText('Ver detalle de entrada');
+    const ticketPath = await route(/^\/mis-entradas\/[a-f0-9-]{36}$/);
+    const ticket = ticketPath.split('/').at(-1);
+    expect(
+      (await call('/tickets/' + ticket + '/refunds', { token: otherToken }))
+        .status,
+    ).toBe(404);
+    await browser.evaluate(`(() => {
+      const send=window.fetch.bind(window);
+      window.fetch=async (path,cfg)=>{
+        const reply=await send(path,cfg);
+        if (String(path).endsWith('/refunds') && cfg?.method==='POST' && reply.status===201) {
+          window.fetch=send;
+          throw new Error('respuesta de devolución perdida en la prueba');
+        }
+        return reply;
+      };
+    })()`);
+    await clickText('Solicitar devolución');
+    await browser.text('Se cortó la conexión');
+    await clickText('Repetir solicitud de devolución');
+    await browser.text('Estado Pendiente');
+    const history = (
+      await call('/tickets/' + ticket + '/refunds', { token: buyerToken })
+    ).body;
+    expect(history.items).toHaveLength(1);
+    await browser.screenshot(join(output, 'iii-devolucion-pendiente.png'));
+    await login(
+      core.admin,
+      '/administracion',
+      'Cuentas, eventos, ventas',
+      second,
+    );
+    await clickText('Devoluciones', second);
+    await second.text(ticket);
+    await clickText('Aprobar devolución', second);
+    await second.text('Resolución registrada.');
+    expect(
+      (
+        await call('/admin/refunds/' + history.items[0].id + '/decision', {
+          method: 'POST',
+          token: admin,
+          body: { decision: 'APPROVE', reason: 'ELIGIBLE' },
+        })
+      ).body.state,
+    ).toBe('APPROVED');
+    await clickText('Consultar devolución y entrada');
+    await browser.text('Estado Aprobada');
+    await browser.text('Invalidada');
+    expect(
+      (await call('/me/tickets/' + ticket, { token: buyerToken })).body.state,
+    ).toBe('INVALIDATED');
+    await browser.screenshot(join(output, 'iii-devolucion-aprobada.png'));
+    async function conventionalTicket(title, startsAt, token) {
+      const result = await call('/owner/events', {
+        method: 'POST',
+        token: ownerToken,
+        body: {
+          title,
+          description: 'Prueba de devoluciones.',
+          category: 'Teatro',
+          organizer: 'Circuito masivo',
+          venue: 'Sala Sur',
+          starts_at: startsAt,
+          display_tz: 'America/Argentina/Buenos_Aires',
+          participants: ['Elenco sintético'],
+        },
+      });
+      expect(result.status).toBe(201);
+      const id = result.body.id,
+        route = '/owner/events/' + id;
+      expect(
+        (
+          await call(route + '/inventory', {
+            method: 'PUT',
+            token: ownerToken,
+            body: {
+              expected_revision: '0',
+              zones: [
+                {
+                  zone_code: 'GENERAL',
+                  mode: 'GENERAL',
+                  capacity: 1,
+                  price: '10.00',
+                },
+              ],
+            },
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await call(route + '/operations/' + randomUUID(), {
+            method: 'PUT',
+            token: ownerToken,
+            body: { operation: 'PUBLISH', expected_revision: '1', payload: {} },
+          })
+        ).status,
+      ).toBe(202);
+      await until(
+        async () =>
+          (await call('/events/' + id + '/availability')).body.status ===
+          'OPEN',
+        'Evento de devolución no publicado',
+        25000,
+      );
+      const zone = (await call('/events/' + id + '/availability')).body
+        .zones[0];
+      const hold = await call('/events/' + id + '/reservations', {
+        method: 'POST',
+        token,
+        body: {
+          lines: [
+            {
+              zone_id: zone.id,
+              mode: 'GENERAL',
+              quantity: 1,
+              price: zone.price,
+              price_revision: zone.price_revision,
+            },
+          ],
+        },
+      });
+      expect(hold.status).toBe(201);
+      const purchase = await call(
+        '/reservations/' + hold.body.id + '/confirmation',
+        {
+          method: 'POST',
+          token,
+          key: randomUUID(),
+          body: {
+            attemptRef: randomUUID(),
+            contractVersion: 1,
+            simulationCase: 'APPROVAL_PATH',
+          },
+        },
+      );
+      expect(purchase.status).toBe(201);
+      const tickets = (await call('/me/tickets', { token })).body.items;
+      const entry = tickets.find((x) => x.purchase_id === purchase.body.id);
+      expect(entry).toBeDefined();
+      return entry.id;
+    }
+    const near = await conventionalTicket(
+      'Función con plazo vencido',
+      new Date(Date.now() + 12 * 3600000).toISOString(),
+      outsiderToken,
+    );
+    await login(c, '/mis-entradas/' + near, 'Detalle de entrada');
+    await clickText('Solicitar devolución');
+    await browser.text('El plazo de devolución ha vencido.');
+    expect(
+      (await call('/tickets/' + near + '/refunds', { token: outsiderToken }))
+        .body.items,
+    ).toHaveLength(0);
+    await browser.screenshot(join(output, 'iii-devolucion-fuera-plazo.png'));
+    const far = await conventionalTicket(
+      'Función con devolución rechazada',
+      new Date(Date.now() + 10 * 86400000).toISOString(),
+      outsiderToken,
+    );
+    await login(c, '/mis-entradas/' + far, 'Detalle de entrada');
+    await clickText('Solicitar devolución');
+    await browser.text('Estado Pendiente');
+    await clickText('Actualizar consulta', second);
+    await second.text(far);
+    await clickText('Rechazar devolución', second);
+    await second.text('Resolución registrada.');
+    await clickText('Consultar devolución y entrada');
+    await browser.text('Estado Rechazada');
+    expect(
+      (await call('/me/tickets/' + far, { token: outsiderToken })).body.state,
+    ).toBe('ACTIVE');
+    await browser.screenshot(join(output, 'iii-devolucion-rechazada.png'));
+
+    expect(
+      await browser.evaluate(
+        "localStorage.length===0 && !Object.values(sessionStorage).join('').includes('eyJ')",
+      ),
+    ).toBe(true);
+  } finally {
+    core.sql(
+      'waiting_room_db',
+      `UPDATE app.queue SET fence=NULL,lease_until=NULL WHERE event_id='${event}' AND fence='${fixtureFence}'`,
+    );
+    await second.close();
+  }
+}, 180000);

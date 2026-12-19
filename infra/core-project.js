@@ -19,6 +19,7 @@ import {
   waitingRoomPublic,
 } from '@ticketera/contracts/mass-sale';
 import { waitingPositions } from '@ticketera/contracts/mass-work';
+import { queueStream } from '@ticketera/contracts/queue-sse';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const secret = () => randomBytes(32).toString('base64url');
@@ -124,7 +125,7 @@ function removeCertificates(folder) {
 
 export function coreProject(
   project = 'ticketera-core-' + randomUUID().slice(0, 12),
-  { recommendations = false } = {},
+  { recommendations = false, allowActivation = false } = {},
 ) {
   const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const json = JSON.stringify;
@@ -166,11 +167,12 @@ export function coreProject(
     TICKETING_WAITING_ROOM_SERVICE_TOKEN: tw,
     WAITING_ROOM_MIGRATION_PASSWORD: secret(),
     WAITING_ROOM_RUNTIME_PASSWORD: secret(),
+    WAITING_ROOM_ALLOW_ACTIVATION: String(allowActivation),
     WAITING_ROOM_INTERNAL_CLIENTS: json([
       credential(
         'api-gateway',
         gw,
-        waitingRoomPublic.map(({ permission }) => permission),
+        [...waitingRoomPublic, queueStream].map(({ permission }) => permission),
       ),
       credential('ticketing', tw, [waitingPositions.permission]),
     ]),

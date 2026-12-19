@@ -2,10 +2,14 @@ import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { writeSse } from '../src/sse-transport.js';
 import { z } from 'zod';
 import { credentialsSchema } from '../src/identity-contract.js';
 import { errorDefinitions, httpErrorSchema } from '../src/http-contract.js';
 import { refundConfirmed, refundConfirmedSubject } from '../src/refunds.js';
+import { queueSnapshot, snapshotFrame } from '../src/queue-sse.js';
 import { workMessage, positionsPage } from '../src/mass-work.js';
 import {
   purchaseConfirmed,
@@ -116,6 +120,87 @@ it('versiona RefundConfirmed sin importe ni identidad del Cliente', () => {
   ).toBe(false);
 });
 
+it('valida snapshots SSE propios y estados excluyentes', () => {
+  const schema = z.toJSONSchema(queueSnapshot);
+  delete schema.$schema;
+  const waitingRoom = JSON.parse(
+    readFileSync(
+      new URL('../openapi/waiting-room.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  for (const document of [spec, waitingRoom]) {
+    const advertised =
+      document.paths['/api/v1/events/{id}/queue/stream'].get.responses['200']
+        .content['text/event-stream']['x-event-data-schema'];
+    expect(advertised).toEqual(schema);
+  }
+
+  const snapshot = {
+    entryId: randomUUID(),
+    eventId: randomUUID(),
+    generation: '1',
+    state: 'WAITING',
+    position: 2,
+    revision: '9007199254740993',
+    observedAt: '2026-12-18T00:00:00.000Z',
+  };
+  expect(queueSnapshot.parse(snapshot)).toEqual(snapshot);
+  expect(snapshotFrame(snapshot)).toContain('id: 1:9007199254740993');
+  for (const invalid of [
+    { ...snapshot, position: 0 },
+    { ...snapshot, turnId: randomUUID() },
+    { ...snapshot, state: 'TURNED' },
+    { ...snapshot, customerId: randomUUID() },
+    { ...snapshot, state: 'ABANDONED' },
+  ])
+    expect(queueSnapshot.safeParse(invalid).success).toBe(false);
+  const { position, ...common } = snapshot;
+  expect(
+    queueSnapshot.safeParse({
+      ...common,
+      state: 'TURNED',
+      turnId: randomUUID(),
+      validUntil: '2026-12-18T00:01:00.000Z',
+    }).success,
+  ).toBe(true);
+  expect(
+    queueSnapshot.safeParse({
+      ...common,
+      state: 'ABANDONED',
+      reason: 'ENTRY_TERMINATED',
+    }).success,
+  ).toBe(true);
+  expect(position).toBe(2);
+});
+
+it('acota buffer y espera de drenaje SSE cuando el transporte no consume', async () => {
+  const controller = new globalThis.AbortController();
+  const response = Object.assign(new EventEmitter(), {
+    writableLength: 0,
+    destroyed: false,
+    writableEnded: false,
+    write: () => false,
+    destroy() {
+      this.destroyed = true;
+    },
+  });
+  await expect(
+    writeSse(response, 'x'.repeat(16385), controller.signal),
+  ).rejects.toMatchObject({ code: 'SLOW_READER' });
+  expect(response.destroyed).toBe(true);
+  response.destroyed = false;
+  const started = Date.now();
+  // El temporizador mantiene el proceso vivo mientras se espera el deadline de drenaje.
+  const keepAlive = delay(5200);
+  await expect(
+    writeSse(response, 'data: x\n\n', controller.signal),
+  ).rejects.toMatchObject({ code: 'SLOW_READER' });
+  expect(Date.now() - started).toBeLessThan(5500);
+  expect(response.destroyed).toBe(true);
+  await keepAlive;
+}, 7000);
+
 describe('OpenAPI del Gateway', () => {
   it('declara las operaciones públicas y la seguridad de cada ruta', () => {
     expect(Object.keys(spec.paths)).toEqual([
@@ -156,6 +241,7 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/events/{id}/mass-sale/reservation-requests',
       '/api/v1/reservations/{id}/mass-sale/purchase-requests',
       '/api/v1/mass-sale/requests/{workId}',
+      '/api/v1/events/{id}/queue/stream',
     ]);
     expect(spec.paths['/api/v1/auth/register'].post.security).toEqual([]);
     expect(spec.paths['/api/v1/auth/login'].post.security).toEqual([]);
@@ -189,6 +275,7 @@ describe('OpenAPI del Gateway', () => {
       '/api/v1/admin/events/{id}/mass-sale/{operationId}',
       '/api/v1/events/{id}/queue',
       '/api/v1/events/{id}/queue/me',
+      '/api/v1/events/{id}/queue/stream',
       '/api/v1/events/{id}/mass-sale/reservation-requests',
       '/api/v1/reservations/{id}/mass-sale/purchase-requests',
       '/api/v1/mass-sale/requests/{workId}',

@@ -81,7 +81,7 @@ function logout() {
       <Catalog v-else-if="view.screen === 'catalog'" :session="session" />
       <Event
         v-else-if="view.screen === 'event'"
-        :key="path"
+        :key="path + ':' + (user?.id ?? 'anonymous')"
         :id="view.id"
         :session="session"
         :recovery="recovery"

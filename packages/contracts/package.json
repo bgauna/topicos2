@@ -23,6 +23,8 @@
     "./refunds": "./src/refunds.js",
     "./mass-sale": "./src/mass-sale.js",
     "./mass-work": "./src/mass-work.js",
+    "./queue-sse": "./src/queue-sse.js",
+    "./sse-transport": "./src/sse-transport.js",
     "./recommendations": "./src/recommendations.js",
     "./postgres-migrations": "./src/postgres-migrations.js"
   },

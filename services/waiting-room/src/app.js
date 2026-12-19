@@ -10,6 +10,10 @@ import {
 import { routePath } from '@ticketera/contracts/publication';
 import { waitingPositions } from '@ticketera/contracts/mass-work';
 import {
+  internalQueueStream,
+  gatewayInstanceHeader,
+} from '@ticketera/contracts/queue-sse';
+import {
   massRead,
   modeWrite,
   modeRead,
@@ -20,7 +24,7 @@ import {
   waitingRoomPublic,
 } from '@ticketera/contracts/mass-sale';
 
-export function waitingRoomApp({ config, store, destination }) {
+export function waitingRoomApp({ config, store, channels, destination }) {
   const verify = createJwtVerifier(config.jwt);
   const fresh = createFreshAuthorization(createInternalClient(config.identity));
   const ticketing = createInternalClient(config.ticketing);
@@ -40,6 +44,12 @@ export function waitingRoomApp({ config, store, destination }) {
     method: waitingPositions.method,
     permission: waitingPositions.permission,
     senders: ['ticketing'],
+  };
+  acl[internalQueueStream.name] = {
+    receiver: 'waiting-room',
+    method: 'GET',
+    permission: internalQueueStream.permission,
+    senders: ['api-gateway'],
   };
   const authenticateService = createServiceAuthentication(
     'waiting-room',
@@ -113,6 +123,32 @@ export function waitingRoomApp({ config, store, destination }) {
     routes: [
       livenessRoute,
       ...routes,
+      ...(channels
+        ? [
+            {
+              ...internalQueueStream,
+              budget: true,
+              privateResponse: true,
+              authenticateService,
+              async authenticate(request) {
+                const claims = await verify(userBearer(request));
+                if (claims.exp * 1000 <= Date.now())
+                  throw new HttpError('UNAUTHENTICATED');
+                return claims;
+              },
+              stream({ params, headers }, trace, claims, budget, signal) {
+                return channels.open({
+                  eventId: params.id,
+                  gateway: headers[gatewayInstanceHeader],
+                  claims,
+                  trace,
+                  budget,
+                  signal,
+                });
+              },
+            },
+          ]
+        : []),
       {
         ...waitingPositions,
         budget: true,

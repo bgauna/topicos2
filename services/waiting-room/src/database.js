@@ -9,6 +9,7 @@ export function openWaitingDatabase({
   port,
   user,
   password,
+  poolMax = 4,
 }) {
   const runtime = user === 'waiting_room_runtime';
   return new Sequelize(database, user, password, {
@@ -18,7 +19,7 @@ export function openWaitingDatabase({
     dialectModule: pg,
     logging: false,
     pool: {
-      max: runtime ? 4 : 1,
+      max: runtime ? poolMax : 1,
       min: 0,
       acquire: runtime ? limits.connect : 5000,
     },

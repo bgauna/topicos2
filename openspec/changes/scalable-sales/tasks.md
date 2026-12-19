@@ -32,11 +32,11 @@ Todas las tareas requieren revisión humana integral previa de [proposal](propos
 
 ## 5. SSE y vistas funcionales
 
-- [ ] 5.1 Publicar contrato de SSE y snapshot autenticado vía Gateway y Waiting Room. Probar posición inicial, avances y reconexión con revisión más reciente y sin lectura ajena. RF-022, CA-RF-022-01/02, OBS-011.
-- [ ] 5.2 Aplicar revalidación, cuotas, heartbeat, cierre por lentitud y correlación Pino. Inspeccionar logs y URLs con credenciales sintéticas, tiempos monotónicos y redacción en rechazos y cierres. CA-RNF-009-01/02, CA-RNF-013-01, OBS-011.
-- [ ] 5.3 Integrar Vue para búsqueda, sala de espera y flujo de venta, distinguiendo caducidad, saturación, inventario y resultado no confirmado. Probar cancelación de stream y descarte tras cambio de sesión. CA-RF-029-01/03, CA-RNF-023-01.
-- [ ] 5.4 Integrar vistas de devolución por ticket y resolución administrativa con permisos y consulta del resultado durable. CA-RF-026-03, CA-RF-029-01/02/03.
-- [ ] 5.5 Ejecutar Chromium con APIs reales de los tres roles, incluidas regresiones de expedición, recomendaciones y escenarios negativos de III. CA-RF-027-01/02/03/04, CA-RF-028-01/02, CA-RF-029-01/02/03, CA-RNF-023-01.
+- [x] 5.1 Publicar contrato de SSE y snapshot autenticado vía Gateway y Waiting Room. Probar posición inicial, avances y reconexión con revisión más reciente y sin lectura ajena. RF-022, CA-RF-022-01/02, OBS-011.
+- [x] 5.2 Aplicar revalidación, cuotas, heartbeat, cierre por lentitud y correlación Pino. Inspeccionar logs y URLs con credenciales sintéticas, tiempos monotónicos y redacción en rechazos y cierres. CA-RNF-009-01/02, CA-RNF-013-01, OBS-011.
+- [x] 5.3 Integrar Vue para búsqueda, sala de espera y flujo de venta, distinguiendo caducidad, saturación, inventario y resultado no confirmado. Probar cancelación de stream y descarte tras cambio de sesión. CA-RF-029-01/03, CA-RNF-023-01.
+- [x] 5.4 Integrar vistas de devolución por ticket y resolución administrativa con permisos y consulta del resultado durable. CA-RF-026-03, CA-RF-029-01/02/03.
+- [x] 5.5 Ejecutar Chromium con APIs reales de los tres roles, incluidas regresiones de expedición, recomendaciones y escenarios negativos de III. CA-RF-027-01/02/03/04, CA-RF-028-01/02, CA-RF-029-01/02/03, CA-RNF-023-01.
 
 ## 6. Estrés, regresión y cierre
 

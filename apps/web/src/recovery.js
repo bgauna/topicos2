@@ -13,6 +13,7 @@ const tabStorage = () => {
 export function createRecovery(storage = tabStorage(), clock = Date.now) {
   const memory = new Map();
   const fresh = new Set();
+  const mass = new Map();
   const key = (user, reservation) => prefix + user + ':' + reservation;
   function remove(user, reservation) {
     const id = key(user, reservation);
@@ -83,6 +84,7 @@ export function createRecovery(storage = tabStorage(), clock = Date.now) {
     const scope = prefix + user + ':';
     for (const id of memory.keys()) if (id.startsWith(scope)) memory.delete(id);
     for (const id of fresh) if (id.startsWith(scope)) fresh.delete(id);
+    for (const id of mass.keys()) if (id.startsWith(scope)) mass.delete(id);
     try {
       for (let i = (storage?.length ?? 0) - 1; i >= 0; i--) {
         const id = storage.key(i);
@@ -113,5 +115,7 @@ export function createRecovery(storage = tabStorage(), clock = Date.now) {
     list,
     register: (user, reservation) => fresh.add(key(user, reservation)),
     isNew: (user, reservation) => fresh.has(key(user, reservation)),
+    readMass: (user, event) => mass.get(key(user, event)),
+    writeMass: (user, event, value) => mass.set(key(user, event), value),
   };
 }

@@ -94,8 +94,15 @@ export function inventoryReads(connection) {
         if (!saleIsOpen(gate, { state: 'PUBLISHED', revision: input.revision }))
           return { status: input.pending === 'true' ? 'PENDING' : 'CLOSED' };
         const zones = await inventory(query, id, input);
+        const [mass] = await query(
+          'SELECT mode FROM app.mass_mode WHERE event_id=$1',
+          [id],
+        );
         return {
           status: 'OPEN',
+          ...(mass && mass.mode !== 'CONVENTIONAL'
+            ? { sale_mode: mass.mode }
+            : {}),
           ...page(id, zones, input.limit, ({ row, seats, item }) => {
             const free = seats
               .filter(({ enabled, occupied }) => enabled && !occupied)

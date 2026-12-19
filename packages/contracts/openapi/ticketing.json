@@ -2107,6 +2107,10 @@
                           "type": "string",
                           "const": "OPEN"
                         },
+                        "sale_mode": {
+                          "type": "string",
+                          "enum": ["PREPARING", "MASS", "DRAINING"]
+                        },
                         "next_cursor": {
                           "type": ["string", "null"]
                         },

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
+import { setTimeout, clearTimeout } from 'node:timers';
 import { URL } from 'node:url';
 import process from 'node:process';
 
@@ -37,6 +38,7 @@ function proxy(req, res) {
     'content-length',
     'idempotency-key',
     'accept',
+    'last-event-id',
     'x-request-id',
     'x-correlation-id',
   ]) {
@@ -44,7 +46,13 @@ function proxy(req, res) {
   }
   const upstreamRequest = forward(
     upstream,
-    { method: req.method, path: req.url, headers, timeout: 3500 },
+    {
+      method: req.method,
+      path: req.url,
+      headers,
+      timeout: 3500,
+      highWaterMark: 16384,
+    },
     (upstreamReply) => {
       res.writeHead(upstreamReply.statusCode, {
         ...safeHeaders,
@@ -56,11 +64,43 @@ function proxy(req, res) {
               'x-request-id',
               'x-correlation-id',
               'cache-control',
+              'retry-after',
+              'x-accel-buffering',
             ].includes(key),
           ),
         ),
       });
-      upstreamReply.pipe(res);
+      const stream = /^text\/event-stream/i.test(
+        upstreamReply.headers['content-type'] ?? '',
+      );
+      if (stream) {
+        upstreamRequest.setTimeout(35000);
+        res.flushHeaders();
+        let drainTimer;
+        upstreamReply.on('data', (chunk) => {
+          if (res.writableLength + chunk.length > 16384) {
+            upstreamRequest.destroy();
+            res.destroy();
+            return;
+          }
+          if (!res.write(chunk)) {
+            upstreamReply.pause();
+            drainTimer = setTimeout(() => {
+              upstreamRequest.destroy();
+              res.destroy();
+            }, 5000);
+            res.once('drain', () => {
+              clearTimeout(drainTimer);
+              upstreamReply.resume();
+            });
+          }
+        });
+        upstreamReply.once('end', () => {
+          clearTimeout(drainTimer);
+          res.end();
+        });
+        res.once('close', () => clearTimeout(drainTimer));
+      } else upstreamReply.pipe(res);
       upstreamReply.on('error', () => res.destroy());
     },
   );

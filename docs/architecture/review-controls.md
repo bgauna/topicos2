@@ -18,7 +18,7 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 | [OBS-008](#obs-008) | Carreras de invalidación de caché | II | [ADR-004](adr/ADR-004.md), [ADR-005](adr/ADR-005.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | D-II-04 | Bloque 4 | [I-024](../bitacora/I-024.md), [revisión I-025](../bitacora/I-025.md) y [comparación I-026](../bitacora/I-026.md#capacidad-y-regresión) |
 | [OBS-009](#obs-009) | Procesamiento asíncrono de solicitudes | III | [ADR-005](adr/ADR-005.md), [ADR-007](adr/ADR-007.md), [ADR-009](adr/ADR-009.md), [ADR-011](adr/ADR-011.md) | Diferido a III | Pendiente | Pendiente |
 | [OBS-010](#obs-010) | Alcance y vigencia del turno | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-007](adr/ADR-007.md) | Diferido a III | Pendiente | Pendiente |
-| [OBS-011](#obs-011) | Autenticación y reconexión SSE | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md), [ADR-012](adr/ADR-012.md) | Diferido a III | Pendiente | Pendiente |
+| [OBS-011](#obs-011) | Autenticación y reconexión SSE | III | [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md), [ADR-012](adr/ADR-012.md) | D-III-06, REV-III-004 | Bloque 5 verificado | CI del correctivo y pruebas dirigidas; estrés definitivo pendiente |
 | [OBS-012](#obs-012) | Solicitudes de devolución duplicadas | III | [ADR-007](adr/ADR-007.md), [ADR-008](adr/ADR-008.md), [ADR-009](adr/ADR-009.md) | Diferido a III | Pendiente | Pendiente |
 
 ## Etapa I
@@ -179,9 +179,9 @@ Cada diseño debe indicar cómo aborda los controles de su etapa, qué evidencia
 - **ADR relacionados.** [ADR-005](adr/ADR-005.md), [ADR-006](adr/ADR-006.md), [ADR-010](adr/ADR-010.md), [ADR-012](adr/ADR-012.md).
 - **Aspecto que debe concretarse.** Definir autenticación de SSE desde Vue, protección de credenciales fuera de URLs, expiración de identidad, autorización al reconectar y recuperación de la posición actual.
 - **Evidencia esperada.** Contrato de conexión y pruebas con expiración, reconexión tras cambios de posición y revisión de URLs y logs de apertura y cierre. Referencias: CA-RF-022-01, CA-RF-022-02, CA-RNF-009-02 y CA-RNF-013-01.
-- **Estado del diseño.** Diferido a III.
-- **Implementación.** Pendiente.
-- **Evidencia operativa.** Pendiente.
+- **Estado del diseño.** D-III-06 y REV-III-004 aprobadas.
+- **Implementación.** Bloque 5 verificado: SSE autenticado vía Gateway y Waiting Room, leases y cuotas en PostgreSQL, reconexión de Vue y observabilidad de apertura/cierre.
+- **Evidencia operativa.** [I-037](../bitacora/I-037.md) documenta pruebas PostgreSQL de posición, titularidad, reconexión, revocación, JWT vencido, heartbeat, cuotas y fence, y fixture de límite de drenaje. [CI 50434093579](https://github.com/bgauna/topicos2/actions/runs/50434093579) acredita las regresiones y Chromium ampliado; mediciones dirigidas y artefacto en I-037. La capacidad sostenida de 400 canales, RSS y perfiles definitivos de estrés quedan para Bloque 6.
 
 ### OBS-012
 

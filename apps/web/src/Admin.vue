@@ -10,6 +10,7 @@ const sections = {
   events: 'Eventos',
   sales: 'Ventas',
   operations: 'Diagnóstico',
+  refunds: 'Devoluciones',
 };
 const section = ref('users');
 const rows = ref([]);
@@ -19,18 +20,99 @@ const success = ref('');
 const { data, error, busy, run } = useTask();
 const action = useTask();
 const base = '/api/v1/admin/';
+const mass = useTask();
+const selectedEvent = ref(null),
+  capacity = ref(500),
+  modeIntent = ref(null);
+function readMode(id) {
+  if (selectedEvent.value !== id) modeIntent.value = null;
+  selectedEvent.value = id;
+  mass.run((signal) =>
+    props.session.call(base + 'events/' + id + '/mass-sale', {
+      auth: true,
+      signal,
+    }),
+  );
+}
+function changeMode(enabled) {
+  if (!selectedEvent.value || !mass.data.value) return;
+  const id = selectedEvent.value;
+  modeIntent.value ??= {
+    operation_id: crypto.randomUUID(),
+    expected_generation: mass.data.value.generation,
+    enabled,
+    capacity: Number(capacity.value),
+  };
+  mass.run(
+    (signal) =>
+      props.session.call(base + 'events/' + id + '/mass-sale', {
+        method: 'PUT',
+        auth: true,
+        body: modeIntent.value,
+        signal,
+      }),
+    (result) => {
+      if (result.mode === 'MASS' || result.mode === 'CONVENTIONAL')
+        modeIntent.value = null;
+    },
+  );
+}
+function checkMode() {
+  if (!modeIntent.value) {
+    readMode(selectedEvent.value);
+    return;
+  }
+  const id = selectedEvent.value;
+  mass.run(
+    (signal) =>
+      props.session.call(
+        base + 'events/' + id + '/mass-sale/' + modeIntent.value.operation_id,
+        { auth: true, signal },
+      ),
+    (result) => {
+      if (result.status !== 'PENDING') {
+        modeIntent.value = null;
+        readMode(id);
+      }
+    },
+  );
+}
+function decideRefund(row, decision) {
+  action.run(
+    (signal) =>
+      props.session.call(base + 'refunds/' + row.id + '/decision', {
+        method: 'POST',
+        auth: true,
+        body: {
+          decision,
+          reason: decision === 'APPROVE' ? 'ELIGIBLE' : 'NOT_ELIGIBLE',
+        },
+        signal,
+      }),
+    (result) => {
+      detail.value = result;
+      success.value = 'Resolución registrada.';
+      load();
+    },
+  );
+}
 function select(tab) {
   section.value = tab;
   rows.value = [];
   detail.value = null;
   filter.value = '';
   success.value = '';
+  selectedEvent.value = null;
+  modeIntent.value = null;
   action.run(async () => null);
+  mass.run(async () => null);
   load();
 }
 function load(cursor) {
   const tab = section.value;
-  const field = { events: 'owner_id', sales: 'event_id' }[tab];
+  const field = { events: 'owner_id', sales: 'event_id', refunds: 'status' }[
+    tab
+  ];
   const query = {
     ...(cursor ? { cursor } : {}),
     ...(field && filter.value ? { [field]: filter.value } : {}),
@@ -94,14 +176,24 @@ onMounted(() => load());
       <button :disabled="busy" @click="load()">Actualizar consulta</button>
     </div>
     <form
-      v-if="section === 'events' || section === 'sales'"
+      v-if="
+        section === 'events' || section === 'sales' || section === 'refunds'
+      "
       class="actions"
       @submit.prevent="load()"
     >
-      <label
+      <label v-if="section !== 'refunds'"
         >{{ section === 'events' ? 'ID del titular' : 'ID del evento'
         }}<input v-model.trim="filter" name="admin_filter"
       /></label>
+      <label v-else
+        >Estado<select v-model="filter">
+          <option value="">Todos</option>
+          <option value="PENDING">Pendientes</option>
+          <option value="APPROVED">Aprobadas</option>
+          <option value="REJECTED">Rechazadas</option>
+        </select></label
+      >
       <button :disabled="busy">Filtrar</button>
     </form>
     <Notice :busy="busy" :error="error" />
@@ -130,6 +222,27 @@ onMounted(() => load());
             </td>
             <td v-else-if="section === 'events'">
               <a :href="'/gestion/' + row.id">Gestionar</a>
+              <button @click="readMode(row.id)">Modalidad de venta</button>
+            </td>
+            <td v-else-if="section === 'refunds'">
+              <p>Ticket {{ row.ticket_id }}</p>
+              <p v-if="row.reimbursement">
+                Reintegro {{ money(row.reimbursement.amount) }}
+              </p>
+              <div v-if="row.state === 'PENDING'" class="actions">
+                <button
+                  :disabled="action.busy.value"
+                  @click="decideRefund(row, 'APPROVE')"
+                >
+                  Aprobar devolución
+                </button>
+                <button
+                  :disabled="action.busy.value"
+                  @click="decideRefund(row, 'REJECT')"
+                >
+                  Rechazar devolución
+                </button>
+              </div>
             </td>
             <td v-else>{{ dateTime(row.confirmed_at) }}</td>
           </tr>
@@ -159,11 +272,44 @@ onMounted(() => load());
       </button>
     </div>
     <Notice
-      v-if="section === 'users'"
+      v-if="section === 'users' || section === 'refunds'"
       :busy="action.busy.value"
       :error="action.error.value"
       :success="success"
     />
+    <section v-if="section === 'events' && selectedEvent" class="panel stack">
+      <h3>Modalidad de venta del evento</h3>
+      <Notice :busy="mass.busy.value" :error="mass.error.value" />
+      <p v-if="mass.data.value">
+        Estado {{ mass.data.value.result?.mode ?? mass.data.value.mode }}
+      </p>
+      <label
+        >Capacidad de cola<input
+          v-model.number="capacity"
+          type="number"
+          min="1"
+          max="800"
+          name="queue_capacity"
+      /></label>
+      <div class="actions">
+        <button
+          v-if="mass.data.value?.mode === 'CONVENTIONAL'"
+          @click="changeMode(true)"
+        >
+          Activar venta masiva
+        </button>
+        <button
+          v-if="mass.data.value?.mode === 'MASS'"
+          @click="changeMode(false)"
+        >
+          Desactivar venta masiva
+        </button>
+        <button v-if="modeIntent" @click="changeMode(modeIntent.enabled)">
+          Repetir solicitud de modalidad
+        </button>
+        <button @click="checkMode">Consultar modalidad</button>
+      </div>
+    </section>
     <template v-if="section === 'operations' && data?.identity">
       <p
         class="notice"

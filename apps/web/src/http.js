@@ -87,6 +87,16 @@ export function failure(error) {
     PRICE_QUOTE_STALE:
       'El precio cambió. Actualizá la disponibilidad y aceptá la nueva cotización.',
     SALE_DISABLED: 'La venta está cerrada.',
+    CONFLICT:
+      'La selección ya no está disponible o cambió de estado. Actualizá la consulta.',
+    QUEUE_FULL: 'La sala de espera está llena. Volvé a intentar más tarde.',
+    WORK_BACKPRESSURE:
+      'Hay demasiados trabajos pendientes. Volvé a intentar más tarde.',
+    SSE_LIMIT: 'Se alcanzó el límite de conexiones de la sala de espera.',
+    MASS_FLOW_REQUIRED:
+      'Este evento requiere un turno en la sala de espera. Actualizá la disponibilidad.',
+    TURN_UNAVAILABLE: 'El turno venció o ya no permite esta operación.',
+    REFUND_WINDOW_CLOSED: 'El plazo de devolución ha vencido.',
   };
   return (
     known[error.code] ?? error.message ?? 'La operación no se pudo completar.'
