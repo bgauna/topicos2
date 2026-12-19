@@ -17,7 +17,7 @@ const pairs = async (query, requests) => {
       JOIN app.queue q ON q.event_id=e.event_id
   ), positions AS (
     SELECT id,row_number() OVER(PARTITION BY event_id,generation ORDER BY arrival_seq)::int AS position
-    FROM app.entry WHERE state IN ('WAITING','OFFERING')
+    FROM app.entry WHERE terminal_at IS NULL AND state IN ('WAITING','OFFERING')
        AND (event_id,generation) IN (SELECT DISTINCT event_id,generation FROM entries)
   )
   SELECT e.connection_id,e.id,e.event_id,e.generation,e.state,e.turn_id,e.valid_until,e.revision,p.position,

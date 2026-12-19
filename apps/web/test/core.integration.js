@@ -756,6 +756,8 @@ it('III Chromium recorre búsqueda, modalidad masiva, dos clientes SSE, compra y
       'No se presentó el rechazo por falta de inventario',
       25000,
     );
+    await clickText('Actualizar disponibilidad', second);
+    await second.text('El inventario consultado está agotado.');
     await clickText('Cerrar sesión', second);
     await loginEvent(c, second);
     await clickText('Ingresar a la cola', second);
@@ -829,7 +831,10 @@ it('III Chromium recorre búsqueda, modalidad masiva, dos clientes SSE, compra y
     ).toBe('APPROVED');
     await clickText('Consultar devolución y entrada');
     await browser.text('Estado Aprobada');
-    await browser.text('INVALIDATED');
+    await browser.text('Invalidada');
+    expect(
+      (await call('/me/tickets/' + ticket, { token: buyerToken })).body.state,
+    ).toBe('INVALIDATED');
     await browser.screenshot(join(output, 'iii-devolucion-aprobada.png'));
     async function conventionalTicket(title, startsAt, token) {
       const result = await call('/owner/events', {

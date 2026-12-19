@@ -202,6 +202,18 @@ onMounted(() => {
         }[data.status]
       }}
     </p>
+    <p
+      v-if="
+        data?.status === 'OPEN' &&
+        !data.next_cursor &&
+        !zones.some((zone) => zone.available > 0)
+      "
+      class="notice"
+      data-state="indisponible"
+    >
+      El inventario consultado está agotado. La disponibilidad se vuelve a
+      comprobar al reservar.
+    </p>
     <form
       v-if="
         data?.status === 'OPEN' &&
@@ -317,6 +329,11 @@ onMounted(() => {
       class="panel stack"
     >
       <h3>Resultado de la venta masiva</h3>
+      <Notice
+        v-if="saleMode !== 'MASS'"
+        :busy="mass.busy.value"
+        :error="mass.error.value"
+      />
       <p v-if="mass.record.value.work">
         Referencia {{ mass.record.value.work.work_id }}
       </p>

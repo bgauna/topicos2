@@ -200,6 +200,7 @@ export function sseChannels(
             }
             return channel.closed ?? 'CLIENT_CLOSED';
           } catch (error) {
+            if (error.code === 'SLOW_READER') throw error;
             if (channel.closed) return channel.closed;
             throw error;
           } finally {

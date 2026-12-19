@@ -76,7 +76,7 @@ onMounted(() => {
       <p>Entrada {{ data.ticket.id }}</p>
       <p>
         Emitida {{ dateTime(data.ticket.issued_at) }} ·
-        {{ data.ticket.state === 'ACTIVE' ? 'Activa' : data.ticket.state }}
+        {{ data.ticket.state === 'ACTIVE' ? 'Activa' : 'Invalidada' }}
       </p>
       <p>Compra {{ data.purchase.id }} · {{ money(data.purchase.total) }}</p>
       <section class="panel stack">
@@ -137,7 +137,11 @@ onMounted(() => {
       <div v-else class="grid">
         <article v-for="ticket in rows" :key="ticket.id" class="panel">
           <h3>
-            {{ ticket.state === 'ACTIVE' ? 'Entrada activa' : ticket.state }}
+            {{
+              ticket.state === 'ACTIVE'
+                ? 'Entrada activa'
+                : 'Entrada invalidada'
+            }}
           </h3>
           <p>{{ dateTime(ticket.issued_at) }}</p>
           <a :href="'/mis-entradas/' + ticket.id">Ver detalle de entrada</a>

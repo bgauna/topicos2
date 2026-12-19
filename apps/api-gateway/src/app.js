@@ -270,14 +270,17 @@ export function createApp({ config, destination, clock, now } = {}) {
                   if (active.aborted) break;
                   await writeSse(response, chunk, active);
                 }
-                return expiry.aborted
-                  ? 'EXPIRED'
-                  : abort.aborted
-                    ? 'CLIENT_CLOSED'
-                    : 'UPSTREAM_CLOSED';
+              } catch (error) {
+                if (error.code === 'SLOW_READER' || !active.aborted)
+                  throw error;
               } finally {
                 active.removeEventListener('abort', stop);
               }
+              return expiry.aborted
+                ? 'EXPIRED'
+                : abort.aborted
+                  ? 'CLIENT_CLOSED'
+                  : 'UPSTREAM_CLOSED';
             },
           };
         } catch (error) {
