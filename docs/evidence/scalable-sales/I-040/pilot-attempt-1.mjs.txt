@@ -1,0 +1,135 @@
+import { coreProject } from 'file:///C:/Users/Apuntes/Documents/topicos2/infra/core-project.js';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
+import { writeFileSync, appendFileSync } from 'node:fs';
+import os from 'node:os';
+import { setTimeout as sleep } from 'node:timers/promises';
+const project = 'ticketera-i040-pilot';
+const folder = 'D:/ticketera-i040-pilot';
+const core = coreProject(project, { recommendations: true, allowActivation: true });
+const evidence = { project, startedAt: new Date().toISOString(), api: [], resources: [], sse: {}, assertions: [] };
+const save = () => writeFileSync(folder + '/evidence.json', JSON.stringify(evidence, null, 2));
+const log = (label) => { console.log(new Date().toISOString(), label); save(); };
+const assert = (condition, label) => { evidence.assertions.push({ label, passed: !!condition }); save(); if (!condition) throw new Error(label); };
+const run = (args) => {
+  const result = spawnSync('docker', args, { encoding: 'utf8', timeout: 25000, windowsHide: true });
+  if (result.status !== 0) throw new Error('Docker ' + args[0] + ' falló: ' + (result.error?.code ?? result.status));
+  return result.stdout.trim();
+};
+const limits = {
+  postgres: [1.75,2048], nats: [.5,512], 'recommendations-redis': [.15,256], gateway: [.3,320],
+  'waiting-room': [.3,384], ticketing: [.85,768], identity: [.4,384], catalog: [.3,320], recommendations: [.3,384], web: [.15,192]
+};
+const ids = {};
+let gateway;
+async function call(label, path, { method = 'GET', token, body, key } = {}) {
+  const start = performance.now();
+  const response = await fetch(gateway + '/api/v1' + path, {
+    method, headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(body ? {'Content-Type':'application/json'} : {}), ...(key ? {'Idempotency-Key':key} : {}) },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10000)
+  });
+  const data = await response.json();
+  evidence.api.push({ label, status: response.status, ms: performance.now()-start, ...(response.ok ? {} : { code: data.code ?? data.error?.code }) });
+  return { status: response.status, body: data };
+}
+async function waitFor(label, action, condition, ms=25000) {
+  const before = performance.now();
+  do { const r = await action(); if (condition(r)) return r; await sleep(250); } while (performance.now()-before<ms);
+  throw new Error('Plazo: ' + label);
+}
+function account(name) { return {email:name+'@example.invalid',password:randomBytes(24).toString('base64url')}; }
+async function register(account) { const r=await call('register','/auth/register',{method:'POST',body:account}); assert(r.status===201,'registro'); return r.body.id; }
+async function login(account) { const r=await call('login','/auth/login',{method:'POST',body:account}); assert(r.status===200 && r.body.token,'login'); return r.body.token; }
+let lastCPU;
+function hostCPU() {
+  const totals = os.cpus().reduce((s,c)=>{s.idle+=c.times.idle;s.total+=Object.values(c.times).reduce((a,b)=>a+b,0);return s;},{idle:0,total:0});
+  const current = lastCPU ? 100*(1-(totals.idle-lastCPU.idle)/(totals.total-lastCPU.total)) : null;
+  lastCPU=totals; return current;
+}
+function sample(label, pid) {
+  const started=performance.now();
+  const rows=run(['stats','--no-stream','--format','{{json .}}',...Object.values(ids)]).split(/\r?\n/).filter(Boolean).map(JSON.parse);
+  const processView=pid ? spawnSync('powershell',['-NoProfile','-Command', 'Get-Process -Id '+pid+' -ErrorAction SilentlyContinue | Select-Object CPU,WorkingSet64 | ConvertTo-Json -Compress'],{encoding:'utf8',windowsHide:true,timeout:4000}).stdout?.trim() : '';
+  evidence.resources.push({label,utc:new Date().toISOString(),hostCpuPct:hostCPU(),hostFreeBytes:os.freemem(),nodeRss:process.memoryUsage().rss,nodeCpuUs:process.cpuUsage(),k6:processView ? JSON.parse(processView) : null,containers:rows,sampleMs:performance.now()-started});
+  save();
+}
+let streamAbort;
+try {
+  log('arranque de stack con Redis y Recommendations');
+  core.start();
+  log('stack arrancado');
+  gateway=core.origin('gateway',3000);
+  for(const [name,[cpu,mem]] of Object.entries(limits)){
+    ids[name]=core.compose('ps','-q',name);
+    assert(!!ids[name], 'servicio '+name);
+    run(['update','--cpus',String(cpu),'--memory',mem+'m','--memory-swap',mem+'m',ids[name]]);
+  }
+  evidence.limits=Object.entries(ids).map(([name,id])=>({name,actual:JSON.parse(run(['inspect','--format','{{json .HostConfig}}',id])).NanoCpus,bytes:JSON.parse(run(['inspect','--format','{{json .HostConfig}}',id])).Memory}));
+  evidence.readiness=Object.keys(ids).map(name=>({name,status:run(['inspect','--format','{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}',ids[name]])}));
+  evidence.clock=[];
+  for(let i=0;i<3;i++){const before=Date.now();const inside=Number(run(['exec',ids.gateway,'node','-p','Date.now()']));const after=Date.now();evidence.clock.push({before,inside,after,rttMs:after-before,offsetFromMidpointMs:inside-(before+after)/2});}
+  evidence.redis=core.compose('exec','-T','recommendations-redis','sh','-c','REDISCLI_AUTH="$RECOMMENDATIONS_REDIS_PASSWORD" redis-cli ping');
+  assert(evidence.redis==='PONG','Redis responde');
+  evidence.postgres=core.sql('ticketing_db','SELECT current_database(), version()');
+  // Consultar la salud JetStream en el contenedor sin publicar mensajes de prueba.
+  evidence.jetstream=core.compose('exec','-T','nats','wget','-qO-','http://127.0.0.1:8222/healthz?js-enabled-only=true');
+  assert(JSON.parse(evidence.jetstream).status==='ok','JetStream sano');
+  sample('reposo');
+  const owner=account('pilot-owner'), buyer=account('pilot-buyer'), other=account('pilot-other');
+  const admin=await login(core.admin);
+  const oid=await register(owner);
+  assert((await call('promote','/admin/users/'+oid+'/role',{method:'PATCH',token:admin,body:{role:'EVENT_OWNER'}})).status===200,'promoción');
+  await register(buyer); await register(other);
+  const ownerToken=await login(owner), buyerToken=await login(buyer), otherToken=await login(other);
+  const created=await call('event create','/owner/events',{method:'POST',token:ownerToken,body:{title:'Piloto académico I-040',description:'Fixture sintética pequeña.',category:'Teatro',organizer:'Piloto',venue:'Sala de prueba',starts_at:'2027-11-01T20:00:00-03:00',display_tz:'America/Argentina/Buenos_Aires',participants:['Elenco sintético']}});
+  assert(created.status===201,'evento creado');
+  const event=created.body.id, base='/events/'+event;
+  assert((await call('inventory','/owner/events/'+event+'/inventory',{method:'PUT',token:ownerToken,body:{expected_revision:'0',zones:[{zone_code:'GENERAL',mode:'GENERAL',capacity:1,price:'10.00'}]}})).status===200,'inventario inicial');
+  assert((await call('publish','/owner/events/'+event+'/operations/'+randomUUID(),{method:'PUT',token:ownerToken,body:{operation:'PUBLISH',expected_revision:'1',payload:{}}})).status===202,'publicación recibida');
+  await waitFor('OPEN',()=>call('availability',base+'/availability'),r=>r.body.status==='OPEN');
+  assert((await call('mass activation','/admin/events/'+event+'/mass-sale',{method:'PUT',token:admin,body:{operation_id:randomUUID(),expected_generation:'0',enabled:true,capacity:80}})).status===202,'activación recibida');
+  await waitFor('MASS',()=>call('mass status','/admin/events/'+event+'/mass-sale',{token:admin}),r=>r.body.mode==='MASS');
+  const zone=(await call('availability',base+'/availability')).body.zones[0];
+  const initial=core.sql('ticketing_db',"SELECT capacity,reserved_count,sold_count FROM app.zone WHERE event_id='"+event+"'");
+  evidence.initialInventory=initial;
+  assert(initial==='1|0|0','fixture inicial');
+  const join=await call('join',base+'/queue',{method:'POST',token:buyerToken});assert(join.status===201,'admisión');
+  assert((await call('own scope',base+'/queue/me',{token:otherToken})).status===404,'aislamiento de posición');
+  streamAbort=new AbortController();
+  const started=performance.now();
+  const stream=await fetch(gateway+'/api/v1'+base+'/queue/stream',{headers:{Accept:'text/event-stream',Authorization:'Bearer '+buyerToken},signal:streamAbort.signal});
+  evidence.sse.status=stream.status;evidence.sse.openMs=performance.now()-started;
+  assert(stream.status===200,'canal SSE auténtico');
+  const reader=stream.body.getReader(), decoder=new TextDecoder();
+  const frames=[];
+  const observe=(async()=>{let buffer='';try{for(;;){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let index;while((index=buffer.indexOf('\n\n'))>=0){const raw=buffer.slice(0,index);buffer=buffer.slice(index+2);const data=raw.split('\n').find(x=>x.startsWith('data: '));if(data){const v=JSON.parse(data.slice(6));frames.push({state:v.state,revision:v.revision,visibleMs:performance.now()-started});}}}}catch(e){if(!streamAbort.signal.aborted)throw e;}})();
+  const turn=(await waitFor('TURNED',()=>call('queue state',base+'/queue/me',{token:buyerToken}),r=>r.body.state==='TURNED')).body;
+  const k6=spawn('D:/ticketera-i038-tools/k6-v2.4.0/portable/k6-v2.4.0-windows-amd64/k6.exe',['run','--summary-export',folder+'/k6-summary.json',folder+'/smoke.js'],{env:{...process.env,PILOT_URL:gateway+'/api/v1'+base+'/availability'},windowsHide:true,stdio:['ignore','pipe','pipe']});
+  const k6done=new Promise(resolve=>k6.on('close',resolve));
+  k6.stdout.on('data',b=>appendFileSync(folder+'/k6.log',b));k6.stderr.on('data',b=>appendFileSync(folder+'/k6.log',b));
+  const reservation=await call('mass reserve',base+'/mass-sale/reservation-requests',{method:'POST',token:buyerToken,key:randomUUID(),body:{turn_id:turn.turn_id,lines:[{zone_id:zone.id,mode:'GENERAL',quantity:1,price:zone.price,price_revision:zone.price_revision}]}});
+  assert(reservation.status===202,'reserva recibida');
+  const reserve=(await waitFor('reserva durable',()=>call('reserve poll','/mass-sale/requests/'+reservation.body.work_id,{token:buyerToken}),r=>r.body.state==='SUCCEEDED')).body;
+  const purchase=await call('mass purchase','/reservations/'+reserve.result.id+'/mass-sale/purchase-requests',{method:'POST',token:buyerToken,key:randomUUID(),body:{turn_id:turn.turn_id,attemptRef:randomUUID(),contractVersion:1,simulationCase:'APPROVAL_PATH'}});
+  assert(purchase.status===202,'compra recibida');
+  await waitFor('compra durable',()=>call('purchase poll','/mass-sale/requests/'+purchase.body.work_id,{token:buyerToken}),r=>r.body.state==='SUCCEEDED');
+  sample('generador activo',k6.pid);
+  await sleep(4000);
+  sample('generador y SUT compartido',k6.pid);
+  const code=await k6done;evidence.k6Exit=code;assert(code===0,'k6 humo HTTP');
+  streamAbort.abort();await observe;evidence.sse.frames=frames;assert(frames.length>0,'SSE datos reales');
+  evidence.finalInventory=core.sql('ticketing_db',"SELECT capacity,reserved_count,sold_count FROM app.zone WHERE event_id='"+event+"'");
+  evidence.purchaseCount=core.sql('ticketing_db',"SELECT count(*) FROM app.purchase WHERE event_id='"+event+"'");
+  evidence.ticketCount=core.sql('ticketing_db',"SELECT count(*) FROM app.ticket WHERE event_id='"+event+"' AND state='ACTIVE'");
+  evidence.workStates=core.sql('ticketing_db',"SELECT phase,state,count(*) FROM app.mass_work WHERE event_id='"+event+"' GROUP BY phase,state ORDER BY phase,state");
+  assert(evidence.finalInventory==='1|0|1' && evidence.purchaseCount==='1' && evidence.ticketCount==='1','conciliación propietario');
+  evidence.rss=Object.entries(ids).map(([name,id])=>({name,value:run(['exec',id,'sh','-c','grep VmRSS /proc/1/status || true'])}));
+  sample('drenaje');
+  log('piloto satisfactorio');
+} catch(e) {
+  evidence.error=String(e.message);console.error('Piloto:', evidence.error);process.exitCode=1;
+} finally {
+  streamAbort?.abort();
+  try{core.stop();evidence.stopped=true;}catch(e){evidence.stopError=e.message;process.exitCode=1;}
+  evidence.finishedAt=new Date().toISOString();save();
+}

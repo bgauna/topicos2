@@ -1,0 +1,174 @@
+{
+  "project": "ticketera-i040-pilot",
+  "startedAt": "2026-12-19T18:24:43.310Z",
+  "api": [],
+  "resources": [],
+  "sse": {},
+  "assertions": [
+    {
+      "label": "servicio postgres",
+      "passed": true
+    },
+    {
+      "label": "servicio nats",
+      "passed": true
+    },
+    {
+      "label": "servicio recommendations-redis",
+      "passed": true
+    },
+    {
+      "label": "servicio gateway",
+      "passed": true
+    },
+    {
+      "label": "servicio waiting-room",
+      "passed": true
+    },
+    {
+      "label": "servicio ticketing",
+      "passed": true
+    },
+    {
+      "label": "servicio identity",
+      "passed": true
+    },
+    {
+      "label": "servicio catalog",
+      "passed": true
+    },
+    {
+      "label": "servicio recommendations",
+      "passed": true
+    },
+    {
+      "label": "servicio web",
+      "passed": true
+    },
+    {
+      "label": "Redis responde",
+      "passed": false
+    }
+  ],
+  "limits": [
+    {
+      "name": "postgres",
+      "actual": 1750000000,
+      "bytes": 2147483648
+    },
+    {
+      "name": "nats",
+      "actual": 500000000,
+      "bytes": 536870912
+    },
+    {
+      "name": "recommendations-redis",
+      "actual": 150000000,
+      "bytes": 268435456
+    },
+    {
+      "name": "gateway",
+      "actual": 300000000,
+      "bytes": 335544320
+    },
+    {
+      "name": "waiting-room",
+      "actual": 300000000,
+      "bytes": 402653184
+    },
+    {
+      "name": "ticketing",
+      "actual": 850000000,
+      "bytes": 805306368
+    },
+    {
+      "name": "identity",
+      "actual": 400000000,
+      "bytes": 402653184
+    },
+    {
+      "name": "catalog",
+      "actual": 300000000,
+      "bytes": 335544320
+    },
+    {
+      "name": "recommendations",
+      "actual": 300000000,
+      "bytes": 402653184
+    },
+    {
+      "name": "web",
+      "actual": 150000000,
+      "bytes": 201326592
+    }
+  ],
+  "readiness": [
+    {
+      "name": "postgres",
+      "status": "running healthy"
+    },
+    {
+      "name": "nats",
+      "status": "running healthy"
+    },
+    {
+      "name": "recommendations-redis",
+      "status": "running"
+    },
+    {
+      "name": "gateway",
+      "status": "running healthy"
+    },
+    {
+      "name": "waiting-room",
+      "status": "running healthy"
+    },
+    {
+      "name": "ticketing",
+      "status": "running healthy"
+    },
+    {
+      "name": "identity",
+      "status": "running healthy"
+    },
+    {
+      "name": "catalog",
+      "status": "running healthy"
+    },
+    {
+      "name": "recommendations",
+      "status": "running"
+    },
+    {
+      "name": "web",
+      "status": "running healthy"
+    }
+  ],
+  "clock": [
+    {
+      "before": 1797704777409,
+      "inside": 1797704778852,
+      "after": 1797704778957,
+      "rttMs": 1548,
+      "offsetFromMidpointMs": 669
+    },
+    {
+      "before": 1797704778957,
+      "inside": 1797704779252,
+      "after": 1797704779370,
+      "rttMs": 413,
+      "offsetFromMidpointMs": 88.5
+    },
+    {
+      "before": 1797704779370,
+      "inside": 1797704779835,
+      "after": 1797704779985,
+      "rttMs": 615,
+      "offsetFromMidpointMs": 157.5
+    }
+  ],
+  "redis": "NOAUTH Authentication required.",
+  "error": "Redis responde",
+  "stopped": true,
+  "finishedAt": "2026-12-19T18:26:27.432Z"
+}
