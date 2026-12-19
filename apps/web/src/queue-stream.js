@@ -53,6 +53,7 @@ export async function readQueueStream(
     onOpen?.();
     let buffer = '';
     const decoder = new globalThis.TextDecoder('utf-8', { fatal: true });
+    const encoder = new globalThis.TextEncoder();
     while (!combined.aborted) {
       const chunk = await reader.read();
       if (chunk.done) return;
@@ -62,7 +63,7 @@ export async function readQueueStream(
       while ((end = buffer.indexOf('\n\n')) >= 0) {
         const frame = buffer.slice(0, end).replaceAll('\r', '');
         buffer = buffer.slice(end + 2);
-        if (frame.length > 16384)
+        if (encoder.encode(frame).byteLength > 16384)
           throw new CoreError(
             'INVALID_RESPONSE',
             'Mensaje de cola demasiado grande.',
@@ -79,7 +80,7 @@ export async function readQueueStream(
           .trim();
         if (data && !combined.aborted) onSnapshot(JSON.parse(data), id);
       }
-      if (buffer.length > 16384)
+      if (encoder.encode(buffer).byteLength > 16384)
         throw new CoreError(
           'INVALID_RESPONSE',
           'Mensaje de cola demasiado grande.',

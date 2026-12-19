@@ -19,7 +19,10 @@ export async function writeSse(response, frame, signal) {
   if (signal.aborted || response.destroyed || response.writableEnded)
     throw new Error('Canal cerrado.');
   const data = Buffer.isBuffer(frame) ? frame : Buffer.from(frame);
-  if (response.writableLength + data.length > sseLimits.bytes) throw slow();
+  if (response.writableLength + data.length > sseLimits.bytes) {
+    response.destroy();
+    throw slow();
+  }
   if (response.write(data)) return;
   try {
     await once(response, 'drain', {

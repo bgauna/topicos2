@@ -47,6 +47,9 @@ export function useMassSale(session, recovery, eventId) {
   const canPay = computed(
     () =>
       record.value.booking &&
+      entry.value?.state === 'TURNED' &&
+      entry.value.turnId === record.value.turnId &&
+      Date.parse(entry.value.validUntil) > now.value &&
       !record.value.purchase &&
       !record.value.request &&
       !record.value.terminal &&
@@ -72,14 +75,18 @@ export function useMassSale(session, recovery, eventId) {
             signal,
             lastId,
             onOpen() {
-              if (!signal.aborted) channel.value = 'CONNECTED';
+              if (!signal.aborted) {
+                channel.value = 'CONNECTED';
+                if (error.value?.code === 'SSE_LIMIT') error.value = null;
+              }
             },
             onSnapshot(value, id) {
               if (
                 !current() ||
                 signal.aborted ||
                 value.eventId !== eventId ||
-                value.entryId !== identity
+                value.entryId !== identity ||
+                value.generation !== entry.value?.generation
               )
                 return;
               if (
@@ -108,6 +115,7 @@ export function useMassSale(session, recovery, eventId) {
             return;
           }
           channel.value = 'RECONNECTING';
+          if (failure.status === 429) error.value = failure;
           delay = Math.max(delay, (failure.retryAfter ?? 0) * 1000);
         }
         await new Promise((resolve) => {
@@ -194,7 +202,7 @@ export function useMassSale(session, recovery, eventId) {
       if (work.phase === 'RESERVATION') {
         value.booking = work.result;
         value.turnId =
-          record.value.request?.body.turn_id ?? entry.value?.turnId;
+          record.value.request?.body.turn_id ?? record.value.turnId;
       } else value.purchase = work.result;
     } else {
       const message = work.error_code ?? 'TURN_UNAVAILABLE';
@@ -215,6 +223,35 @@ export function useMassSale(session, recovery, eventId) {
       if (current()) error.value = failure;
     } finally {
       checking = false;
+    }
+  }
+  async function recover(reference) {
+    if (!current() || busy.value || checking || record.value.request) return;
+    if (!/^[a-f0-9-]{36}$/i.test(reference)) {
+      error.value = new CoreError(
+        'INVALID_INPUT',
+        'La referencia del trabajo no es válida.',
+      );
+      return;
+    }
+    busy.value = true;
+    error.value = null;
+    try {
+      const work = await ownCall('/api/v1/mass-sale/requests/' + reference);
+      if (!current()) return;
+      if (work.event_id !== eventId)
+        throw new CoreError(
+          'NOT_FOUND',
+          'Este trabajo no pertenece al evento.',
+          404,
+        );
+      const existing = record.value.work?.work_id === work.work_id;
+      if (!existing) save({});
+      resolve(work);
+    } catch (failure) {
+      if (current()) error.value = failure;
+    } finally {
+      if (current()) busy.value = false;
     }
   }
   async function submit(request) {
@@ -255,7 +292,7 @@ export function useMassSale(session, recovery, eventId) {
         '/mass-sale/purchase-requests',
       key: crypto.randomUUID(),
       body: {
-        turn_id: entry.value?.turnId ?? record.value.turnId,
+        turn_id: record.value.turnId,
         attemptRef: crypto.randomUUID(),
         contractVersion: 1,
         simulationCase,
@@ -282,6 +319,8 @@ export function useMassSale(session, recovery, eventId) {
     canReserve,
     canPay,
     refresh,
+    disconnect,
+    recover,
     join,
     leave,
     connect,

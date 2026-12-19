@@ -13,41 +13,31 @@ export const queueStates = z.enum([
 ]);
 export const terminalQueueState = (state) =>
   ['ABANDONED', 'EXPIRED', 'CANCELLED', 'COMPLETED'].includes(state);
-export const queueSnapshot = z
-  .strictObject({
-    entryId: stableUuid,
-    eventId: stableUuid,
-    generation: exactRevision,
-    state: queueStates,
-    position: z.int().min(1).max(800).optional(),
-    turnId: stableUuid.optional(),
-    validUntil: z.iso.datetime().optional(),
-    revision: z.union([z.literal('0'), exactRevision]),
-    observedAt: z.iso.datetime(),
-    reason: z.literal('ENTRY_TERMINATED').optional(),
-  })
-  .refine((value) => {
-    if (['WAITING', 'OFFERING'].includes(value.state))
-      return (
-        value.position !== undefined &&
-        !value.turnId &&
-        !value.validUntil &&
-        !value.reason
-      );
-    if (value.state === 'TURNED')
-      return Boolean(
-        value.turnId &&
-        value.validUntil &&
-        value.position === undefined &&
-        !value.reason,
-      );
-    return (
-      value.position === undefined &&
-      !value.turnId &&
-      !value.validUntil &&
-      value.reason === 'ENTRY_TERMINATED'
-    );
-  });
+const snapshotIdentity = {
+  entryId: stableUuid,
+  eventId: stableUuid,
+  generation: exactRevision,
+  revision: z.union([z.literal('0'), exactRevision]),
+  observedAt: z.iso.datetime(),
+};
+export const queueSnapshot = z.discriminatedUnion('state', [
+  z.strictObject({
+    ...snapshotIdentity,
+    state: z.enum(['WAITING', 'OFFERING']),
+    position: z.int().min(1).max(800),
+  }),
+  z.strictObject({
+    ...snapshotIdentity,
+    state: z.literal('TURNED'),
+    turnId: stableUuid,
+    validUntil: z.iso.datetime(),
+  }),
+  z.strictObject({
+    ...snapshotIdentity,
+    state: z.enum(['ABANDONED', 'EXPIRED', 'CANCELLED', 'COMPLETED']),
+    reason: z.literal('ENTRY_TERMINATED'),
+  }),
+]);
 const headers = z.strictObject({
   accept: z.literal('text/event-stream'),
   'last-event-id': z.string().max(128).optional(),
@@ -62,7 +52,10 @@ export const queueStream = saleOperation(
     protected: true,
     retry: 'never',
     errors: ['SSE_LIMIT'],
-    input: { headers: { keys: ['accept', 'last-event-id'], schema: headers } },
+    input: {
+      query: z.strictObject({}),
+      headers: { keys: ['accept', 'last-event-id'], schema: headers },
+    },
   },
 );
 export const internalQueueStream = {

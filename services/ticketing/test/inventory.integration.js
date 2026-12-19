@@ -1745,10 +1745,12 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
   await queueJoinAt(room, event, client).expect(201);
   await queueJoinAt(room, event, b).expect(201);
   const route = pathFor(queueStream, event);
-  const controllers = [];
+  const controllers = [],
+    openMs = [];
   async function stream(target, user, status = 200, lastId) {
     const controller = new globalThis.AbortController();
     controllers.push(controller);
+    const started = globalThis.performance.now();
     const response = await globalThis.fetch(target.proxy.origin + route, {
       headers: {
         Accept: 'text/event-stream',
@@ -1758,6 +1760,7 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
       signal: controller.signal,
     });
     expect(response.status).toBe(status);
+    if (status === 200) openMs.push(globalThis.performance.now() - started);
     if (status !== 200) return response.json();
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     const reader = response.body.getReader(),
@@ -1765,13 +1768,16 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
     let buffer = '';
     return {
       controller,
-      async next() {
+      async next(includeHeartbeat = false) {
         for (;;) {
           const end = buffer.indexOf('\n\n');
           if (end >= 0) {
             const frame = buffer.slice(0, end);
             buffer = buffer.slice(end + 2);
-            if (frame.startsWith(':')) continue;
+            if (frame.startsWith(':')) {
+              if (includeHeartbeat) return 'HEARTBEAT';
+              continue;
+            }
             return queueSnapshot.parse(
               JSON.parse(
                 frame
@@ -1805,6 +1811,20 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
     expect((await stream(room, { jwt: 'invalid' }, 401)).code).toBe(
       'UNAUTHENTICATED',
     );
+    const urlSecret = 'synthetic-url-secret-' + randomUUID();
+    await room.proxy.api
+      .get(route)
+      .query({ token: urlSecret })
+      .set('Accept', 'text/event-stream')
+      .expect(401);
+    await auth(
+      room.proxy.api
+        .get(route)
+        .query({ token: urlSecret })
+        .set('Accept', 'text/event-stream'),
+      client.jwt,
+    ).expect(400);
+
     const tokenAt = async (expiry) =>
       new SignJWT({ ...decodeJwt(client.jwt), iat: expiry - 900, exp: expiry })
         .setProtectedHeader({ alg: 'RS256', kid: 'one', typ: 'JWT' })
@@ -1834,6 +1854,7 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
     // Un aviso perdido se recupera por lectura periódica de la revisión.
     received.controller.abort();
     duplicate.controller.abort();
+    const committed = globalThis.performance.now();
     await room.worker.once();
     await settleRoom(
       room,
@@ -1842,6 +1863,7 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
         'TURNED',
     );
     expect((await a.next()).state).toBe('TURNED');
+    const positionMs = globalThis.performance.now() - committed;
     const fresh = await stream(second, b, 200, '999:999999');
     const position = await fresh.next();
     expect(position.eventId).toBe(event);
@@ -1849,6 +1871,11 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
       (await queueReadAt(room, event, client).expect(200)).body.id,
     );
     expect(position.state === 'TURNED' || position.position === 1).toBe(true);
+    let heartbeat;
+    do {
+      heartbeat = await fresh.next(true);
+    } while (heartbeat && heartbeat !== 'HEARTBEAT');
+    expect(heartbeat).toBe('HEARTBEAT');
     await identityDb.query(
       'UPDATE app.users SET enabled=false,auth_version=auth_version+1 WHERE id=$1',
       { bind: [b.id] },
@@ -1861,7 +1888,13 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
     } catch {
       /* El cierre por revocación termina el transporte. */
     }
-    expect(Date.now() - started).toBeLessThanOrEqual(15000);
+    const revokedMs = Date.now() - started;
+    expect(revokedMs).toBeLessThanOrEqual(15000);
+    stdout.write(
+      JSON.stringify({
+        sseDirected: { openMs, positionMs, revokedMs, heartbeatObserved: true },
+      }) + '\n',
+    );
     await identityDb.query(
       'UPDATE app.users SET enabled=true,auth_version=auth_version-1 WHERE id=$1',
       { bind: [b.id] },
@@ -1894,11 +1927,30 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
           record.msg === 'sse.close' && record.service === 'api-gateway',
       ),
     ).toBe(true);
+    const streamLogs = records.filter((record) =>
+      record.msg?.startsWith('sse.'),
+    );
+    const serialized = JSON.stringify(records);
+    for (const secret of [b.jwt, client.jwt, gw.token, wi.token, urlSecret])
+      expect(serialized).not.toContain(secret);
+    for (const record of streamLogs) {
+      expect(record.durationMs).toBeGreaterThanOrEqual(0);
+      expect(record.requestId).toMatch(/^[a-f0-9-]{36}$/);
+      expect(record.correlationId).toMatch(/^[a-f0-9-]{36}$/);
+    }
+    const openLogs = streamLogs.filter((record) => record.msg === 'sse.open');
     expect(
-      JSON.stringify(
-        records.filter((record) => record.msg?.startsWith('sse.')),
+      openLogs.some(
+        (edge) =>
+          edge.service === 'api-gateway' &&
+          openLogs.some(
+            (owner) =>
+              owner.service === 'waiting-room' &&
+              owner.correlationId === edge.correlationId &&
+              owner.requestId !== edge.requestId,
+          ),
       ),
-    ).not.toContain(b.jwt);
+    ).toBe(true);
   } finally {
     controllers.forEach((controller) => controller.abort());
     await Promise.all(stops.map((stop) => stop()));
@@ -1909,7 +1961,7 @@ it('III SSE recupera posición, oferta, reconexión y terminal propios con dos i
       async () => (await stateOf(room, event)).mode === 'CONVENTIONAL',
     );
   }
-}, 60000);
+}, 75000);
 
 it('III SSE comparte cuotas durables y recupera leases con fence entre instancias', async () => {
   await roomFor();

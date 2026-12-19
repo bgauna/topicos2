@@ -62,8 +62,12 @@ export function sseStore(connection) {
     }
   };
   async function take(kind) {
-    return unit(
-      async (query) =>
+    return unit(async (query) => {
+      // El reloj de admisión se toma después de adquirir la guarda de la cuota.
+      await query('SELECT kind FROM app.sse_rate WHERE kind=$1 FOR UPDATE', [
+        kind,
+      ]);
+      return (
         (
           await query(
             `WITH now AS MATERIALIZED(SELECT clock_timestamp() AS at)
@@ -71,8 +75,9 @@ export function sseStore(connection) {
         FROM now WHERE kind=$1 AND (SELECT count(*) FROM unnest(q.admitted_at)s WHERE s>now.at-interval '1 second')<q.maximum RETURNING kind`,
             [kind],
           )
-        ).length === 1,
-    );
+        ).length === 1
+      );
+    });
   }
   return {
     take,

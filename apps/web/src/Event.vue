@@ -14,9 +14,11 @@ const booking = useTask();
 const mass = useMassSale(props.session, props.recovery, props.id);
 const saleMode = computed(() => data.value?.sale_mode ?? 'CONVENTIONAL');
 const scenario = ref('APPROVAL_PATH');
+const workReference = ref('');
 watch(saleMode, (mode) => {
   if (mode === 'MASS' && props.session.user.value?.role === 'CLIENT')
     mass.refresh();
+  else mass.disconnect();
 });
 const zones = ref([]);
 const zoneId = ref('');
@@ -283,6 +285,28 @@ onMounted(() => {
       libres.
     </p>
     <Notice v-else :busy="booking.busy.value" :error="booking.error.value" />
+    <details v-if="session.user.value?.role === 'CLIENT'" class="panel stack">
+      <summary>Consultar un trabajo de venta masiva</summary>
+      <Notice
+        v-if="saleMode !== 'MASS'"
+        :busy="mass.busy.value"
+        :error="mass.error.value"
+      />
+      <form class="stack" @submit.prevent="mass.recover(workReference)">
+        <label
+          >Referencia de trabajo<input
+            v-model="workReference"
+            name="work_reference"
+            maxlength="36"
+            required
+        /></label>
+        <button
+          :disabled="mass.busy.value || Boolean(mass.record.value.request)"
+        >
+          Recuperar trabajo
+        </button>
+      </form>
+    </details>
     <section
       v-if="
         mass.record.value.request ||
@@ -293,6 +317,9 @@ onMounted(() => {
       class="panel stack"
     >
       <h3>Resultado de la venta masiva</h3>
+      <p v-if="mass.record.value.work">
+        Referencia {{ mass.record.value.work.work_id }}
+      </p>
       <p
         v-if="
           mass.record.value.work &&

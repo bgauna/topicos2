@@ -121,6 +121,21 @@ it('versiona RefundConfirmed sin importe ni identidad del Cliente', () => {
 });
 
 it('valida snapshots SSE propios y estados excluyentes', () => {
+  const schema = z.toJSONSchema(queueSnapshot);
+  delete schema.$schema;
+  const waitingRoom = JSON.parse(
+    readFileSync(
+      new URL('../openapi/waiting-room.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  for (const document of [spec, waitingRoom]) {
+    const advertised =
+      document.paths['/api/v1/events/{id}/queue/stream'].get.responses['200']
+        .content['text/event-stream']['x-event-data-schema'];
+    expect(advertised).toEqual(schema);
+  }
+
   const snapshot = {
     entryId: randomUUID(),
     eventId: randomUUID(),
@@ -173,6 +188,8 @@ it('acota buffer y espera de drenaje SSE cuando el transporte no consume', async
   await expect(
     writeSse(response, 'x'.repeat(16385), controller.signal),
   ).rejects.toMatchObject({ code: 'SLOW_READER' });
+  expect(response.destroyed).toBe(true);
+  response.destroyed = false;
   const started = Date.now();
   // El temporizador mantiene el proceso vivo mientras se espera el deadline de drenaje.
   const keepAlive = delay(5200);
