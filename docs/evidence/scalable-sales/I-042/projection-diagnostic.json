@@ -1,0 +1,1759 @@
+{
+  "catalog": 250,
+  "projected": 250,
+  "rawCategoryDifferences": 250,
+  "normalizedMatches": 250,
+  "rule": "category.parse from existing contracts",
+  "details": [
+    {
+      "id": "32256714-73d9-465b-8895-939c7fa13e55",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "d33c7e0f-68f3-44e8-8317-ed36a4df6918",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "90d41d0b-d0aa-49fc-92d4-16e83d87bf51",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d79a2d87-27dc-4a1c-a0e6-bbf21ddf46e2",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "2986bdd4-87ba-42ff-bc11-5e44fa5b85e0",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "815cfa39-8cbc-44fe-a13b-55aba217ff16",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "d66e901b-a60c-460a-a405-04953275ad59",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "bf0dd723-1e17-409f-97e0-25261e63975e",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "4a5eede6-9b4d-4ffd-8cf2-a4161741d57f",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "6b46e648-fc70-41df-9983-3721260cb915",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "ab22ad0a-deec-449f-b8f1-7dfe8f653b01",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "a9d18334-64ce-42ab-9cbb-d3729b764efd",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d40a0658-645b-43d3-8712-50cb5c38278f",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "0f531c9a-4cc4-4441-b514-6ea486ba3778",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "0229497c-35ec-4276-ace0-a0e38277b75a",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "33dbf8f1-af38-4228-bb03-1787c6bead5c",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "9b2b7ee1-69f0-4c86-9d99-a8c462a51a26",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "71b0e6a9-36af-4665-a098-40f6ba709af0",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "15d4e6a8-48e0-4c15-aa51-1c92352b1d22",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "b0a0b130-911a-4c62-a3d1-01ac98b54f26",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "97f2d72b-bf0e-4bd3-81dd-cf8954c17ef9",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "ba080681-2f84-4d5f-a91e-b1b14880413a",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "89a586fb-2762-46bb-9ed1-85b10edded46",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d4fbd7f8-bfdb-485e-89bf-f3cfdcd698d0",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "0855d529-1fff-4621-b70b-09bf01018e4e",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "5900d4ff-4768-4c9a-bc8a-9a4d22eb89d3",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "99926534-41da-4cc1-ab02-f9af9dcd8dec",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "8db2e146-47e1-45bc-b1cb-d0a199d069bb",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d0aa4acb-ad44-4410-b495-55850d06ba39",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "d7d5ad7c-d89a-40ee-a10c-dcbd246cdfba",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "6eef30bf-f3e7-4120-8d7f-f10fc023686b",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "4a4d6dc9-6e12-4f25-b59c-43db636a3ee1",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "409a1c31-6f19-4ae0-853d-624428bda10e",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "c663459c-9207-4642-937b-637b084026a3",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "03d8c16c-968d-4538-8663-5cc1efe95a15",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "8449b083-3850-46c5-a89a-1a542a72431a",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "edaf0aca-14c4-4ba2-8c8a-2b57163409b4",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "2bc4844e-b7cc-46eb-bc04-031b80ca4215",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "1c0809f6-0e23-458e-a604-be93597e6af4",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "f152f1e8-3a41-48ca-8a0f-55bc41a9e5da",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "51fcc35a-35d2-4099-9e5a-c50dd6806f6e",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "df75ec11-d786-4cae-8066-57b084e00ed8",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "283bb841-4214-45ef-8482-080e1a64a473",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "f3ea90ff-2f28-44f9-9323-b5d6fcecf7c7",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "33e4a258-bfea-4122-9c09-f4723b56350f",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "f14b2d2b-b048-4903-8ceb-8471d3c06ec5",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "7e3f6c29-2cfc-4271-8aa3-87822775b306",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "e8d1b18c-1183-47d2-b781-c0bc38d25713",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "3c5f2b89-a5a9-4f9f-8f92-4a0d947225bf",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "07891eab-2575-4d71-9311-a3d9f7e21ea8",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "bcfede29-69e5-454a-b463-d241a0fdfa0a",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "268811cf-aaca-4282-a269-78ad331b3c89",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "a66ec445-00a5-4f64-a0f9-a46eb88837eb",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "66076171-d99f-4741-9ff0-9595eb0acb64",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "9b295d32-42b9-4dae-a959-8f990b4760a3",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "3703f7bc-ed8e-4872-aa48-7b54498edc67",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "625df833-4c69-4218-b900-237bfe8dce4d",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "2d404e4f-9122-47b3-953e-eb94fb0ec409",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "51531fbb-abeb-4ec0-9a02-7c46642e6a8f",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "c9f8dcff-3ace-4feb-81f0-f4522550cc91",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "71f0feec-9591-4209-90cc-2df589e990f3",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "9abc499a-58e9-41da-99c1-e25a9e2b21d5",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "34e9a7f1-68f0-4df9-afd8-5f2399f0f2a3",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "0d6161e2-2e37-4a6b-866b-54bdbbcf626c",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "340e6207-a89d-4190-a474-db6ae00d2c25",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "722f6c5c-810a-4c40-8714-133bef154c95",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "66359e7e-ab40-4ece-80e3-db17ebdb5638",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "3591697c-9435-4a94-a36b-3cf20bf0a623",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "5fb91877-823d-4e54-be95-e5bbaf47dc8e",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "b228ac1a-bd48-45b1-a5b9-f1e43e7c525d",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "d78e73cd-f99a-4e19-a4f4-9db7a218c8f2",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "7ef5ce6b-479c-4717-abbc-472c72e32e72",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "1d50c76c-3268-49e4-bacf-8589ca8adcd5",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "06415331-acbc-4898-902e-aec7f90d90a5",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "2fec5c3e-944c-40ab-8dc6-6a59d6154206",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "70969eb0-236f-4851-bb45-c81bc588ca33",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "7d8c14c5-c833-4d3d-96b4-b072dd473d03",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "d2d71387-9c1d-4da6-83c0-6ecfb1152ba4",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "86aecb99-f923-491d-a975-53c13f3ba579",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "80bcc1e5-169a-4296-9ae5-1126860ecbbc",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "a072f23d-0f61-44db-95a3-7c0f9378d5a5",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "33f08bf6-65de-4b0e-b883-7c4a095fb4e4",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "0f14a767-ab43-4056-87ec-2dc6f7533b64",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "a2f06e6d-3f22-4e8b-b5b5-00571f55b6f8",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "5e5caf69-be6c-4222-986e-da8516349344",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "059c2418-b2f1-4f9b-b005-38b27f7f14bb",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "25d4c515-83bd-494f-bb0c-5defa83955d7",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "7e887923-9334-41af-81b9-f5bd260a77c8",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "0b3b736d-81e6-450c-98f0-aef6e331e9c0",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "ef56664f-8e31-482d-8b52-3851b1122f98",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "c0d39249-b77b-4975-b61a-2f20c946618c",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "46921e58-b666-4a11-b5d8-1ed16fb2a885",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "a6dd963e-1c92-4f18-9cc4-ac7a685b11ff",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "6f154ea6-b62e-49d8-83c3-a822b1c314c3",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "3520bf76-4739-4938-ae3f-4979eaf1e5ea",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "ab7373ad-5c6f-47b8-a8fa-729f51cc1ce6",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "350bb535-8d44-4cd8-8b80-2c723898eb6c",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "bba74468-91e8-48ca-9aff-ac2e976f07cf",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "564b359d-951e-41f3-8008-a5f3ef49ea74",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "7bd5c9ad-c89c-49f8-a979-39823024b945",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "68edbd47-b069-49cc-a9a7-4670c8b44707",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "855f1cb7-91e6-4ad1-8b64-d95024871ef3",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "41768f62-a747-4f24-bbb5-59ed6a66bdff",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "f135361f-3f0d-40a7-835b-27749221aa14",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "d57d9ba6-bedb-4d3b-a6c5-62dbc9b569c4",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "25c10605-fb0f-4ecf-8d68-c43d06236ab6",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "5319798b-3a3b-48c8-b9cd-222247add156",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "85fae1f8-5faa-4496-9540-980f8e050767",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "5617f595-e250-428d-874a-39ee2051f1a4",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "d326265a-00f6-44db-8012-74ea715eed8e",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "a476c9a5-025a-4f9c-96bf-058b1539924f",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "d3ad58de-829e-491a-80c5-f7ff1f6e11b5",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "b0e2fae5-601b-4edd-9f4b-fbe7e80a508f",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "cfdaa09a-c3b6-4e7f-9bf9-93a4c337465c",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "8faa15eb-fe4b-4a8c-beb0-4003841bef89",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "f29411d2-cbd5-4321-9e81-90306222ac32",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d91f057b-16f5-4415-8cf7-02a9b17d771a",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "607a2336-a367-4c6b-a301-203553f12fc1",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "4ee08d58-46ce-46d9-a207-f9f4d653ceff",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "6b1794f1-7bea-40c0-b16d-695fafb0cfef",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "e042cf03-c743-454d-b342-df4c8ac1fde8",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "1b395084-5eae-4b8a-a8e3-ce2774d12a7f",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "002f5e11-15c9-4994-bc97-7c0ca1828cde",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "3b788bc7-d03a-4c13-8c0d-b2ac01b35324",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "f9c2afb2-b40e-4711-bdcb-ec176103ca38",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "bc0ccace-00f0-4085-99be-7f0d7a98fb6e",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d233f1e7-aed3-4015-b3e1-11ecd0b32608",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "1e2f7e8e-d4c5-4511-9303-62057b7486e9",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "f668184d-13dd-4e72-aa7a-e18c8d5a6440",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "80ab46b2-621e-42bd-8d58-6be3ef6708df",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "0f130847-63ef-4817-b300-32b5b3640380",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "99c34fe6-9384-4c7a-a8b3-1e12c6feafa1",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "238ff7a1-c57a-40b2-87df-286da720dc0c",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "69442d56-605f-4967-bfe1-9ce03629bf1f",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "8c4f2750-e85a-4579-9fd5-d3cc591157d3",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "dbe54d09-8886-4f7a-89a5-3004d55637aa",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "02e0f50d-a941-4191-a300-436ba2fcd898",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "aeb6c085-6f97-4422-a258-17f9dd53af4f",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "1e24edcb-c1bc-4e5c-b73a-a36a9c268af6",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "2ea9d11b-adc3-4622-aac3-201306f5c70b",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "7c67d551-3881-4f4c-a8e1-2c6f504d36a0",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "a56cdf41-9209-40f9-82de-81ee44d3ce1e",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "a024284b-3e20-4819-b5ae-745c619ac87a",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "44c48006-b396-4490-9b9d-ceac41e2e229",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "15a32937-f700-4780-9a79-89f16e1f8f89",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "c8c72a58-bc91-4039-8d2c-24d13b95e5d7",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "17bb5c03-e4d8-4d1a-bb5f-e8ea1228c9d6",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "0f6c17ad-1241-4957-b00b-b44318edde87",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "39a0cf78-a05f-4809-8a46-870483d56586",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "7c68ad73-6b2b-47e0-9e1f-f182e6d95efa",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "0b212b48-b895-43ec-a878-3ec044d16ee1",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "dee8d848-2e40-4909-a955-cfc4527765b2",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "480c6724-d872-49c6-a1e8-76efcea73248",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "bcfb37c9-4837-43ac-99c1-19a25056e0bd",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "40db4e69-a021-4b36-9d37-626516233869",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "9ae80075-2202-4e53-80c7-5267e38da30c",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "530ce4cb-1636-4454-9cec-4b0d4a041ac9",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "a9aae487-dee8-4eca-a95c-eaead51ccbe8",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "3fad606b-c8cd-4845-ac6d-3866fbf4e9b3",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "7d5c8693-e801-4b86-ab88-a312cd14cf86",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "209ae978-fc9e-49a6-a942-ac498f3a9e54",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "d53410b3-3d90-4360-841f-fa6c1c294815",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "bc6ed1ed-5c96-495f-80e8-e3b15194b41e",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "b0dca119-c59d-4daa-a5c6-f430522e2c12",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "0cf03eb0-9160-48a8-936c-098cd238f275",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "63f738dc-ab83-4222-bd32-eb3edc226d80",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "fbecea54-4f79-4c99-8d63-880ada80419a",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "0253ff36-e4ab-49e2-8c38-55ba2e67fe75",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "aaa6cca5-e561-406d-b818-c0b62ac902d7",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "82784b37-5cf9-4369-8856-ff0509c477a1",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "10b000e0-6790-4c52-ba46-0a76248a7935",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "8c894106-e6e5-4bd5-ba73-314b48d42b76",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "00d930ce-0631-404a-8a37-5e359b2860ba",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "1086f200-1086-417b-bf70-ecd457bace42",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "963c6239-0a74-4867-955a-3b034edaebef",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "219c66d6-ac33-42fb-a91b-d1d8b0677625",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "2d3e807c-b10e-492d-ae5e-74fc16b22075",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "b7654a81-de2b-4443-b8a5-028fb8c290f5",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "849cbd0a-4deb-4951-879f-c0231d54e934",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "3a6f4ef2-f08a-4e0c-81f4-30aaa82ea286",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "81b55b79-480c-4502-9b57-d6d5a4bad1c5",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "f8110767-65ad-4630-acc9-34a1243c5b7f",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "4387c927-5659-4cc8-9667-032a0c69ba05",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "dcd099aa-b1b3-426d-906c-26ed81be121d",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "14b61c09-5e65-44f9-82ec-c5ec94a89e92",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "6cfe09b0-2f73-4ae7-b571-604cda29de80",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "f8e3ebeb-022c-4e22-83f2-1fb69713c372",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "4fc7ea5c-8963-43fd-b25f-1e9cbd3f704d",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "0a700f66-00e9-44c5-9182-19d096e3fb38",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "74d13d4d-91ac-4444-bc0d-77010c5fff4c",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "97635956-03b3-4215-a463-9d9fc17b2468",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "e42e9140-1129-45dd-b5c0-b2614d6b26ca",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "927d5651-d79f-48a9-b4c8-486608b184ad",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d0c5ed3d-dec4-4042-b0b4-5f15b4fac49a",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "ab7814f9-4e71-4eb5-9bc6-c962a98a4ce9",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "d4617969-f0f1-4f43-ad8a-993f671b58d7",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "9ba44f69-d4e7-498f-9ca1-012acda63ee0",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "51c82c01-78c7-438b-9432-d4818b9924a0",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "fbad0c5a-3854-45fb-a0ec-712516d34760",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "085c241f-9e0a-4999-846d-30428d9083d3",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "ab628a55-eec9-40e3-aa0c-5bf930ac7b80",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "c21994ed-be3b-4c18-84d1-2b8620a9dd29",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "4f6111bd-d19e-413d-919a-21bec2409cb5",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "4cc49bfc-3c0c-4bf0-8cb1-34ec198300d1",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "69d0ec59-fbd1-4486-a01b-0663c316a511",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "e21f3605-7a47-4393-b03f-5083d8010853",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "ee8160aa-2132-40cd-a271-a2b563045fe1",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "efbb72cb-2439-4e21-8cc1-f9261eac35d4",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "d11b0895-b928-4b89-9882-f5260db9f61e",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "9e347600-9c9d-4066-aebb-1d1b8b1f8f98",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "8218a924-ed0d-4f77-a590-1c1115c03034",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "9f46a36e-5db5-416b-af4b-eae40733846b",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "67611a06-9b39-4811-80f6-408f7d5b8652",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "ada8538e-b0e1-49b8-ad7c-474ec2f4e705",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "1fa91174-ea12-4382-aab8-a656b689d9cb",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "e084c159-4fd7-4e41-9943-341ed3a64e9c",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "6d954f28-fb5c-427d-9a6c-55783c557ae6",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "dd494a20-46b1-458d-bee1-3167fe2dc4a5",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "74a120ba-6622-452b-a025-bc87e8aeaa74",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "7863f795-22d7-40b2-b4d2-92a057ce6f82",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "7246b394-4604-4b35-8786-41e6b1c2a91a",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "badce5f0-51c1-446f-9378-4f2aff4ee975",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "3cc763d9-1bc3-4442-96f2-8719877aa9a0",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "924ad840-fa73-46a7-abfb-1ea4d4249971",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "432bc1a2-181e-4cb1-b8c2-38a2ddd4e9c7",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "3a456c29-3f1f-4a1f-9aaa-5dcf4989eaee",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "0253d0f0-f3f9-408f-ab32-13fc7b009e45",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "dc5d7e79-b02e-46d1-8009-0e53ecf45a25",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "4e017558-fbe1-4d11-b33f-22291244f0b2",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d1481e77-7f43-4a47-b8ad-c9ab6258051d",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "ad2860a0-fe78-4326-8117-87bcbfb98247",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "1cfee95d-0684-4917-ac5c-942b9b8f5fe2",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "177dcb3f-c451-448c-813f-67898d9922f0",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "a7407c17-ccfe-4835-afb0-06ebde747e26",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "752d4956-fb5b-4e96-810e-65da92421660",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d92eed94-2d0a-480f-9655-aac7ae17e855",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "781d2352-bfcc-435e-a9c3-66109bcf6afe",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "c68255d1-5f5f-43ba-93cd-770c399c53d3",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "c3bb54a5-07cc-4cb8-a023-90f151f7d9d9",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "9009b1bb-271d-4b9d-be23-7e9f6297b72a",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "3548b2c6-1c82-4b4a-b484-0c945dbd1e9f",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "bb9da8aa-2bf7-44f9-bedf-c95c4634bc6b",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "cd54c4e7-4d82-4e04-b712-26f3a369473d",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "d558d50b-c7b4-4f1f-95a1-cd17f3a3544d",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "f3583830-ba84-46b8-87f3-38b4da4c2d94",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    },
+    {
+      "id": "d958b702-bf25-4834-92e3-05cb8616e61a",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "f52d79bc-f275-4dd5-904a-f694a0c41a85",
+      "catalogCategory": "Música",
+      "canonicalCategory": "música",
+      "projectedCategory": "música",
+      "otherEqual": true
+    },
+    {
+      "id": "42b2ba90-b9a8-48a5-b183-491a4dadbf72",
+      "catalogCategory": "Deporte",
+      "canonicalCategory": "deporte",
+      "projectedCategory": "deporte",
+      "otherEqual": true
+    },
+    {
+      "id": "a81031e7-7cb0-466b-9d96-320c191647f7",
+      "catalogCategory": "Cine",
+      "canonicalCategory": "cine",
+      "projectedCategory": "cine",
+      "otherEqual": true
+    },
+    {
+      "id": "d04e3dd8-8ed1-48ef-ba26-9e780a12003c",
+      "catalogCategory": "Teatro",
+      "canonicalCategory": "teatro",
+      "projectedCategory": "teatro",
+      "otherEqual": true
+    }
+  ]
+}

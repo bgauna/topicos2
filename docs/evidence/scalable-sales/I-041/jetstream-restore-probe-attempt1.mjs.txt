@@ -1,0 +1,38 @@
+import {execFileSync} from 'node:child_process';
+import {writeFileSync} from 'node:fs';
+import {setTimeout as sleep} from 'node:timers/promises';
+const dir='D:/ticketera-i041-l1';
+const source='ticketera-i041-l1-a-nats-1';
+const docker=(args,env=process.env)=>execFileSync('docker',args,{encoding:'utf8',windowsHide:true,timeout:25000,env,stdio:['ignore','pipe','pipe']}).trim();
+const original=JSON.parse(docker(['inspect',source]))[0];
+// Keep environment values confined to the process and pass only variable names on Docker's command line.
+const envVars=Object.fromEntries(original.Config.Env.filter(s=>s.startsWith('NATS_')||s.includes('_NATS_PASSWORD=')).map(s=>{const i=s.indexOf('=');return [s.slice(0,i),s.slice(i+1)];}));
+const env={...process.env,...envVars};
+const ns=Object.keys(envVars).flatMap(name=>['-e',name]);
+async function inspectBroker(name){
+ for(let n=0;n<15;n++){
+  try{
+   const health=JSON.parse(docker(['exec',name,'wget','-qO-','http://127.0.0.1:8222/healthz?js-enabled-only=true']));
+   const info=JSON.parse(docker(['exec',name,'wget','-qO-','http://127.0.0.1:8222/jsz?streams=true&consumers=true']));
+   const streams=(info.account_details??[]).flatMap(account=>(account.stream_detail??[]).map(stream=>({
+     name:stream.name,messages:stream.state?.messages??null,firstSeq:stream.state?.first_seq??null,lastSeq:stream.state?.last_seq??null,
+     consumers:(stream.consumer_detail??[]).map(c=>({name:c.name,delivered:c.delivered?.stream_seq??null,ackFloor:c.ack_floor?.stream_seq??null,numPending:c.num_pending??null,numAckPending:c.num_ack_pending??null})).sort((a,b)=>a.name.localeCompare(b.name))
+   }))).sort((a,b)=>a.name.localeCompare(b.name));
+   if(health.status==='ok'&&streams.length>0)return {health:health.status,streams};
+  }catch{}
+  await sleep(500);
+ }
+ throw Error('JetStream no accesible '+name);
+}
+const result={scope:'fixture parcial con 438 Clientes, sin eventos ni compras',source:null,restores:[]};
+docker(['start',source]);
+try{result.source=await inspectBroker(source);}finally{docker(['stop','-t','30',source]);}
+for(const n of [1,2]){
+ const name='ticketera-i041-l1-partial-nats-r'+n;
+ docker(['run','-d','--name',name,'--network','none','--label','com.docker.compose.project=ticketera-i041-l1-partial',...ns,'--mount','type=volume,source=ticketera-i041-l1-partial-jetstream-r'+n+',target=/data','--mount','type=bind,source=C:/Users/Apuntes/Documents/topicos2/infra/nats/recommendations.conf,target=/etc/nats/nats.conf,readonly',original.Image,'--config','/etc/nats/nats.conf'],env);
+ try { const state=await inspectBroker(name);result.restores.push({n,state,equalsSource:JSON.stringify(state)===JSON.stringify(result.source)}); }
+ finally {docker(['stop','-t','30',name]);}
+}
+writeFileSync(dir+'/jetstream-restore-probe.json',JSON.stringify(result,null,2));
+if(!result.restores.every(r=>r.equalsSource))throw Error('JetStream parcial no coincide');
+console.log(JSON.stringify({health:result.source.health,streams:result.source.streams.map(x=>x.name),restores:result.restores.map(r=>({n:r.n,equalsSource:r.equalsSource}))}));

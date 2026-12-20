@@ -1,0 +1,160 @@
+{
+  "scope": "fixture parcial con 438 Clientes, sin eventos ni compras",
+  "source": {
+    "health": "ok",
+    "streams": [
+      {
+        "name": "CORE_EVENTS",
+        "messages": 0,
+        "firstSeq": 0,
+        "lastSeq": 0,
+        "consumers": [
+          {
+            "name": "CORE_INTEGRATION",
+            "delivered": 0,
+            "ackFloor": 0,
+            "numPending": 0,
+            "numAckPending": 0
+          },
+          {
+            "name": "RECOMMENDATIONS",
+            "delivered": 0,
+            "ackFloor": 0,
+            "numPending": 0,
+            "numAckPending": 0
+          }
+        ]
+      },
+      {
+        "name": "MASS_SALE_WORK",
+        "messages": 0,
+        "firstSeq": 0,
+        "lastSeq": 0,
+        "consumers": [
+          {
+            "name": "MASS_SALE_WORKERS",
+            "delivered": 0,
+            "ackFloor": 0,
+            "numPending": 0,
+            "numAckPending": 0
+          }
+        ]
+      },
+      {
+        "name": "REFUND_EVENTS",
+        "messages": 0,
+        "firstSeq": 0,
+        "lastSeq": 0,
+        "consumers": []
+      }
+    ]
+  },
+  "restores": [
+    {
+      "n": 1,
+      "state": {
+        "health": "ok",
+        "streams": [
+          {
+            "name": "CORE_EVENTS",
+            "messages": 0,
+            "firstSeq": 0,
+            "lastSeq": 0,
+            "consumers": [
+              {
+                "name": "CORE_INTEGRATION",
+                "delivered": 0,
+                "ackFloor": 0,
+                "numPending": 0,
+                "numAckPending": 0
+              },
+              {
+                "name": "RECOMMENDATIONS",
+                "delivered": 0,
+                "ackFloor": 0,
+                "numPending": 0,
+                "numAckPending": 0
+              }
+            ]
+          },
+          {
+            "name": "MASS_SALE_WORK",
+            "messages": 0,
+            "firstSeq": 0,
+            "lastSeq": 0,
+            "consumers": [
+              {
+                "name": "MASS_SALE_WORKERS",
+                "delivered": 0,
+                "ackFloor": 0,
+                "numPending": 0,
+                "numAckPending": 0
+              }
+            ]
+          },
+          {
+            "name": "REFUND_EVENTS",
+            "messages": 0,
+            "firstSeq": 0,
+            "lastSeq": 0,
+            "consumers": []
+          }
+        ]
+      },
+      "equalsSource": true
+    },
+    {
+      "n": 2,
+      "state": {
+        "health": "ok",
+        "streams": [
+          {
+            "name": "CORE_EVENTS",
+            "messages": 0,
+            "firstSeq": 0,
+            "lastSeq": 0,
+            "consumers": [
+              {
+                "name": "CORE_INTEGRATION",
+                "delivered": 0,
+                "ackFloor": 0,
+                "numPending": 0,
+                "numAckPending": 0
+              },
+              {
+                "name": "RECOMMENDATIONS",
+                "delivered": 0,
+                "ackFloor": 0,
+                "numPending": 0,
+                "numAckPending": 0
+              }
+            ]
+          },
+          {
+            "name": "MASS_SALE_WORK",
+            "messages": 0,
+            "firstSeq": 0,
+            "lastSeq": 0,
+            "consumers": [
+              {
+                "name": "MASS_SALE_WORKERS",
+                "delivered": 0,
+                "ackFloor": 0,
+                "numPending": 0,
+                "numAckPending": 0
+              }
+            ]
+          },
+          {
+            "name": "REFUND_EVENTS",
+            "messages": 0,
+            "firstSeq": 0,
+            "lastSeq": 0,
+            "consumers": []
+          }
+        ]
+      },
+      "equalsSource": true
+    }
+  ]
+}

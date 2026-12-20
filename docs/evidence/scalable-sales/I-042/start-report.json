@@ -1,0 +1,51 @@
+{
+  "project": "ticketera-i042-l1-a",
+  "seed": 2026,
+  "startedAt": "2026-12-19T19:41:29.582Z",
+  "completed": {
+    "owners": 10
+  },
+  "phases": [
+    {
+      "label": "arranque y estado privado",
+      "at": "2026-12-19T19:41:29.584Z"
+    },
+    {
+      "label": "10 propietarios",
+      "at": "2026-12-19T19:42:53.028Z"
+    },
+    {
+      "label": "1200 clientes seriales",
+      "at": "2026-12-19T19:42:56.675Z"
+    }
+  ],
+  "errors": [],
+  "hostSamples": [
+    {
+      "at": 1797709373140,
+      "cpuPct": 71.57320140080381,
+      "freeBytes": 2755395584,
+      "rss": 86228992
+    },
+    {
+      "at": 1797709374146,
+      "cpuPct": 45.342599366008294,
+      "freeBytes": 2689732608,
+      "rss": 88711168
+    },
+    {
+      "at": 1797709375159,
+      "cpuPct": 33.184190902311705,
+      "freeBytes": 2679242752,
+      "rss": 89415680
+    },
+    {
+      "at": 1797709376170,
+      "cpuPct": 33.207086133170435,
+      "freeBytes": 2671767552,
+      "rss": 89497600
+    }
+  ],
+  "finishedAt": "2026-12-19T19:42:56.942Z",
+  "interrupted": true
+}
