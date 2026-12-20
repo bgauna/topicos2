@@ -1,0 +1,236 @@
+{
+  "project": "ticketera-i042-l1-a",
+  "startedAt": "2026-12-19T20:06:16.128Z",
+  "fixtureManifestSha256": "a3d2b3865d25d67d35debb4bef57d4515224633c737764f79516dd6e8a530561",
+  "journalSummary": {
+    "operations": 2978,
+    "statuses": {
+      "200": 266,
+      "201": 2460,
+      "202": 252
+    },
+    "reconciled": 1,
+    "uncertainResolved": 0,
+    "controlledInterruption": true,
+    "journalSha256": "dc22a1d761ee16af1a0e5f5fb49ffb1d21dfa7c16b025a5ac033e63645aa14af"
+  },
+  "limits": [
+    {
+      "name": "postgres",
+      "nanoCpus": 1750000000,
+      "bytes": 2147483648,
+      "swapBytes": 2147483648
+    },
+    {
+      "name": "nats",
+      "nanoCpus": 500000000,
+      "bytes": 536870912,
+      "swapBytes": 536870912
+    },
+    {
+      "name": "recommendations-redis",
+      "nanoCpus": 150000000,
+      "bytes": 268435456,
+      "swapBytes": 268435456
+    },
+    {
+      "name": "gateway",
+      "nanoCpus": 500000000,
+      "bytes": 335544320,
+      "swapBytes": 335544320
+    },
+    {
+      "name": "waiting-room",
+      "nanoCpus": 500000000,
+      "bytes": 402653184,
+      "swapBytes": 402653184
+    },
+    {
+      "name": "ticketing",
+      "nanoCpus": 850000000,
+      "bytes": 805306368,
+      "swapBytes": 805306368
+    },
+    {
+      "name": "identity",
+      "nanoCpus": 1000000000,
+      "bytes": 402653184,
+      "swapBytes": 402653184
+    },
+    {
+      "name": "catalog",
+      "nanoCpus": 300000000,
+      "bytes": 335544320,
+      "swapBytes": 335544320
+    },
+    {
+      "name": "recommendations",
+      "nanoCpus": 300000000,
+      "bytes": 402653184,
+      "swapBytes": 402653184
+    },
+    {
+      "name": "web",
+      "nanoCpus": 150000000,
+      "bytes": 201326592,
+      "swapBytes": 201326592
+    }
+  ],
+  "restores": [],
+  "archives": [],
+  "baseline": [
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "11.26%",
+      "Container": "ticketera-i042-l1-a-postgres-1",
+      "ID": "b5a17e500d5b",
+      "MemPerc": "8.63%",
+      "MemUsage": "176.7MiB / 2GiB",
+      "Name": "ticketera-i042-l1-a-postgres-1",
+      "NetIO": "116MB / 96.6MB",
+      "PIDs": "23"
+    },
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.89%",
+      "Container": "ticketera-i042-l1-a-nats-1",
+      "ID": "60bddcff3ad8",
+      "MemPerc": "3.47%",
+      "MemUsage": "17.77MiB / 512MiB",
+      "Name": "ticketera-i042-l1-a-nats-1",
+      "NetIO": "3.65MB / 6.33MB",
+      "PIDs": "14"
+    },
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.42%",
+      "Container": "ticketera-i042-l1-a-recommendations-redis-1",
+      "ID": "da738a79f4aa",
+      "MemPerc": "3.70%",
+      "MemUsage": "9.473MiB / 256MiB",
+      "Name": "ticketera-i042-l1-a-recommendations-redis-1",
+      "NetIO": "2.52MB / 1.32MB",
+      "PIDs": "6"
+    },
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "19.34%",
+      "Container": "ticketera-i042-l1-a-gateway-1",
+      "ID": "e00360af2f1f",
+      "MemPerc": "27.69%",
+      "MemUsage": "88.6MiB / 320MiB",
+      "Name": "ticketera-i042-l1-a-gateway-1",
+      "NetIO": "20.2MB / 13.3MB",
+      "PIDs": "11"
+    },
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "22.57%",
+      "Container": "ticketera-i042-l1-a-waiting-room-1",
+      "ID": "f7d860fdb776",
+      "MemPerc": "22.69%",
+      "MemUsage": "87.14MiB / 384MiB",
+      "Name": "ticketera-i042-l1-a-waiting-room-1",
+      "NetIO": "12MB / 16.6MB",
+      "PIDs": "11"
+    },
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "13.36%",
+      "Container": "ticketera-i042-l1-a-ticketing-1",
+      "ID": "2373acff5166",
+      "MemPerc": "23.21%",
+      "MemUsage": "178.2MiB / 768MiB",
+      "Name": "ticketera-i042-l1-a-ticketing-1",
+      "NetIO": "91.5MB / 101MB",
+      "PIDs": "11"
+    },
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "0.02%",
+      "Container": "ticketera-i042-l1-a-identity-1",
+      "ID": "d8a64f59f1bf",
+      "MemPerc": "21.26%",
+      "MemUsage": "81.64MiB / 384MiB",
+      "Name": "ticketera-i042-l1-a-identity-1",
+      "NetIO": "13.6MB / 22.2MB",
+      "PIDs": "11"
+    },
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "15.65%",
+      "Container": "ticketera-i042-l1-a-catalog-1",
+      "ID": "6a2a84fb1611",
+      "MemPerc": "26.72%",
+      "MemUsage": "85.52MiB / 320MiB",
+      "Name": "ticketera-i042-l1-a-catalog-1",
+      "NetIO": "25.7MB / 26.6MB",
+      "PIDs": "18"
+    },
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "1.65%",
+      "Container": "ticketera-i042-l1-a-recommendations-1",
+      "ID": "97f85c02d841",
+      "MemPerc": "19.29%",
+      "MemUsage": "74.08MiB / 384MiB",
+      "Name": "ticketera-i042-l1-a-recommendations-1",
+      "NetIO": "13.3MB / 13.9MB",
+      "PIDs": "11"
+    },
+    {
+      "BlockIO": "0B / 0B",
+      "CPUPerc": "16.15%",
+      "Container": "ticketera-i042-l1-a-web-1",
+      "ID": "8310375e6613",
+      "MemPerc": "24.97%",
+      "MemUsage": "47.95MiB / 192MiB",
+      "Name": "ticketera-i042-l1-a-web-1",
+      "NetIO": "1.87kB / 126B",
+      "PIDs": "15"
+    }
+  ],
+  "redisSource": {
+    "ping": "PONG",
+    "policy": "cold Redis, save disabled and appendonly no; no data volume"
+  },
+  "applicationStops": [
+    {
+      "name": "web",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "gateway",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "waiting-room",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "ticketing",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "catalog",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "identity",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "recommendations",
+      "state": 137,
+      "oom": false
+    }
+  ],
+  "error": "Proyección catálogo no coincide",
+  "finishedAt": "2026-12-19T20:07:47.518Z"
+}

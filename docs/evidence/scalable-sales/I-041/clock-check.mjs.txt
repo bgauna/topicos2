@@ -1,0 +1,15 @@
+import {spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
+import {writeFileSync} from 'node:fs';
+import {setTimeout as sleep} from 'node:timers/promises';
+const child=spawn('docker',['exec','-i','ticketera-i041-l1-a-gateway-1','node','-e',"require('node:readline').createInterface({input:process.stdin}).on('line',()=>console.log(Date.now()))"],{stdio:['pipe','pipe','ignore'],windowsHide:true});
+const lines=createInterface({input:child.stdout});
+const samples=[];
+try{
+ for(let i=0;i<12;i++){
+  const result= new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('clock timeout')),3000);lines.once('line',line=>{clearTimeout(timer);resolve(Number(line));});});
+  const before=Date.now();child.stdin.write('now\n');const inside=await result;const after=Date.now();
+  samples.push({before,inside,after,rttMs:after-before,lowerOffsetMs:inside-after,upperOffsetMs:inside-before});await sleep(100);
+ }
+}finally{child.stdin.end();lines.close();writeFileSync('D:/ticketera-i041-l1/clock-persistent.json',JSON.stringify(samples,null,2));}
+console.log(JSON.stringify(samples));

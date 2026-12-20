@@ -1,0 +1,237 @@
+{
+  "scope": "fixture parcial, 438 Clientes; no L1 completa",
+  "startedAt": "2026-12-19T19:28:01.5376508Z",
+  "source": [
+    {
+      "db": "identity_db",
+      "label": "identity_manifest",
+      "sql": "SELECT count(*),md5(string_agg(id::text||':'||role||':'||enabled::text||':'||auth_version::text,',' ORDER BY id)) FROM app.users",
+      "result": [
+        "449|d47d15a786eadc9a55044e8f6c3d77f9"
+      ],
+      "exitCode": 0
+    },
+    {
+      "db": "identity_db",
+      "label": "identity_roles",
+      "sql": "SELECT role,count(*) FROM app.users GROUP BY role ORDER BY role",
+      "result": [
+        "ADMIN|1",
+        "CLIENT|438",
+        "EVENT_OWNER|10"
+      ],
+      "exitCode": 0
+    },
+    {
+      "db": "catalog_db",
+      "label": "event_count",
+      "sql": "SELECT count(*) FROM app.event",
+      "result": [
+        "0"
+      ],
+      "exitCode": 0
+    },
+    {
+      "db": "ticketing_db",
+      "label": "purchase_count",
+      "sql": "SELECT count(*) FROM app.purchase",
+      "result": [
+        "0"
+      ],
+      "exitCode": 0
+    },
+    {
+      "db": "waiting_room_db",
+      "label": "queue_count",
+      "sql": "SELECT count(*) FROM app.queue",
+      "result": [
+        "0"
+      ],
+      "exitCode": 0
+    },
+    {
+      "db": "recommendations_db",
+      "label": "projection_count",
+      "sql": "SELECT count(*) FROM app.projected_purchase",
+      "result": [
+        "0"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "archives": [
+    {
+      "kind": "postgres",
+      "sourceVolume": "ticketera-i041-l1-a_postgres-data",
+      "file": "postgres.tar.gz",
+      "bytes": 15946000,
+      "sha256": "bf094496e7cdf8be16b4b5ed13ab8d8f3641749845c66c41ba78bc0ffea36341",
+      "fileDigest": "58ef9666ce96c80b66df9afe311c4be7f0a21f97dc8c49bde6bdccb731562852  -"
+    },
+    {
+      "kind": "jetstream",
+      "sourceVolume": "ticketera-i041-l1-a_jetstream-data",
+      "file": "jetstream.tar.gz",
+      "bytes": 1734,
+      "sha256": "a65287afd42f10a2e38472277c7e123c86000e1919c22f71f1687bb4313c2c12",
+      "fileDigest": "719085a896b3ca338860632d5e70c2d06facef164796b806441c82bb67c5eedf  -"
+    }
+  ],
+  "restores": [
+    {
+      "repeat": 1,
+      "volumes": [
+        {
+          "kind": "postgres",
+          "target": "ticketera-i041-l1-partial-postgres-r1",
+          "digest": "58ef9666ce96c80b66df9afe311c4be7f0a21f97dc8c49bde6bdccb731562852  -",
+          "equalsSource": true
+        },
+        {
+          "kind": "jetstream",
+          "target": "ticketera-i041-l1-partial-jetstream-r1",
+          "digest": "719085a896b3ca338860632d5e70c2d06facef164796b806441c82bb67c5eedf  -",
+          "equalsSource": true
+        }
+      ],
+      "sql": [
+        {
+          "db": "identity_db",
+          "label": "identity_manifest",
+          "sql": "SELECT count(*),md5(string_agg(id::text||':'||role||':'||enabled::text||':'||auth_version::text,',' ORDER BY id)) FROM app.users",
+          "result": [
+            "449|d47d15a786eadc9a55044e8f6c3d77f9"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "identity_db",
+          "label": "identity_roles",
+          "sql": "SELECT role,count(*) FROM app.users GROUP BY role ORDER BY role",
+          "result": [
+            "ADMIN|1",
+            "CLIENT|438",
+            "EVENT_OWNER|10"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "catalog_db",
+          "label": "event_count",
+          "sql": "SELECT count(*) FROM app.event",
+          "result": [
+            "0"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "ticketing_db",
+          "label": "purchase_count",
+          "sql": "SELECT count(*) FROM app.purchase",
+          "result": [
+            "0"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "waiting_room_db",
+          "label": "queue_count",
+          "sql": "SELECT count(*) FROM app.queue",
+          "result": [
+            "0"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "recommendations_db",
+          "label": "projection_count",
+          "sql": "SELECT count(*) FROM app.projected_purchase",
+          "result": [
+            "0"
+          ],
+          "exitCode": 0
+        }
+      ],
+      "sqlEqualsSource": true,
+      "stop": "ticketera-i041-l1-partial-pg-r1"
+    },
+    {
+      "repeat": 2,
+      "volumes": [
+        {
+          "kind": "postgres",
+          "target": "ticketera-i041-l1-partial-postgres-r2",
+          "digest": "58ef9666ce96c80b66df9afe311c4be7f0a21f97dc8c49bde6bdccb731562852  -",
+          "equalsSource": true
+        },
+        {
+          "kind": "jetstream",
+          "target": "ticketera-i041-l1-partial-jetstream-r2",
+          "digest": "719085a896b3ca338860632d5e70c2d06facef164796b806441c82bb67c5eedf  -",
+          "equalsSource": true
+        }
+      ],
+      "sql": [
+        {
+          "db": "identity_db",
+          "label": "identity_manifest",
+          "sql": "SELECT count(*),md5(string_agg(id::text||':'||role||':'||enabled::text||':'||auth_version::text,',' ORDER BY id)) FROM app.users",
+          "result": [
+            "449|d47d15a786eadc9a55044e8f6c3d77f9"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "identity_db",
+          "label": "identity_roles",
+          "sql": "SELECT role,count(*) FROM app.users GROUP BY role ORDER BY role",
+          "result": [
+            "ADMIN|1",
+            "CLIENT|438",
+            "EVENT_OWNER|10"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "catalog_db",
+          "label": "event_count",
+          "sql": "SELECT count(*) FROM app.event",
+          "result": [
+            "0"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "ticketing_db",
+          "label": "purchase_count",
+          "sql": "SELECT count(*) FROM app.purchase",
+          "result": [
+            "0"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "waiting_room_db",
+          "label": "queue_count",
+          "sql": "SELECT count(*) FROM app.queue",
+          "result": [
+            "0"
+          ],
+          "exitCode": 0
+        },
+        {
+          "db": "recommendations_db",
+          "label": "projection_count",
+          "sql": "SELECT count(*) FROM app.projected_purchase",
+          "result": [
+            "0"
+          ],
+          "exitCode": 0
+        }
+      ],
+      "sqlEqualsSource": true,
+      "stop": "ticketera-i041-l1-partial-pg-r2"
+    }
+  ],
+  "finishedAt": "2026-12-19T19:28:21.2174086Z"
+}

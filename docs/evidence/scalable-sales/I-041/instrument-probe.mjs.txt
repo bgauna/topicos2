@@ -1,0 +1,18 @@
+import {spawn,execFileSync} from 'node:child_process';
+import {createInterface} from 'node:readline';
+import {writeFileSync} from 'node:fs';
+import os from 'node:os';
+import {setTimeout as sleep} from 'node:timers/promises';
+const dir='D:/ticketera-i041-l1';
+const names=execFileSync('docker',['ps','--filter','label=com.docker.compose.project=ticketera-i041-l1-a','--format','{{.Names}}'],{encoding:'utf8'}).trim().split(/\r?\n/);
+if(names.length!==10)throw Error('stack propio incompleto');
+const sample={names,started:new Date().toISOString(),host:[],docker:[],proc:[]};
+const child=spawn('docker',['stats','--format','{{json .}}',...names],{windowsHide:true,stdio:['ignore','pipe','ignore']});
+const lines=createInterface({input:child.stdout});
+lines.on('line',line=>{const clean=line.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g,'').trim();try{sample.docker.push({at:Date.now(),...JSON.parse(clean)});}catch{}});
+function totals(){return os.cpus().reduce((a,c)=>{a.idle+=c.times.idle;a.total+=Object.values(c.times).reduce((x,y)=>x+y,0);return a;},{idle:0,total:0});}
+let p=totals();
+for(let i=0;i<16;i++){await sleep(1000);const r=totals();sample.host.push({at:Date.now(),cpuPct:100*(1-(r.idle-p.idle)/(r.total-p.total)),ramFree:os.freemem(),observerRss:process.memoryUsage().rss});p=r;}
+child.kill();lines.close();
+for(const name of names){const text=execFileSync('docker',['exec',name,'sh','-c','grep VmRSS /proc/1/status; for p in /sys/fs/cgroup/cpu/cpu.stat /sys/fs/cgroup/cpu,cpuacct/cpu.stat /sys/fs/cgroup/memory/memory.stat; do if [ -r "$p" ]; then echo "$p"; grep -E "nr_periods|nr_throttled|throttled_time|^swap |^total_swap " "$p" || true; fi; done'],{encoding:'utf8',timeout:10000});sample.proc.push({name,value:text.trim()});}
+sample.finished=new Date().toISOString();writeFileSync(dir+'/instrument-probe.json',JSON.stringify(sample,null,2));console.log(JSON.stringify({hostSamples:sample.host.length,containerRows:sample.docker.length,procChecks:sample.proc.length}));

@@ -1,0 +1,116 @@
+import {coreProject} from 'file:///C:/Users/Apuntes/Documents/topicos2/infra/core-project.js';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
+import {setTimeout as sleep} from 'node:timers/promises';
+import os from 'node:os';
+const dir='D:/ticketera-i041-l1';
+const project='ticketera-i041-l1-a';
+const core=coreProject(project,{recommendations:true,allowActivation:true});
+const report={project,seed:2026,startedAt:new Date().toISOString(),stage:'initial',completed:{owners:0,clients:0,events:0,published:0,purchases:0},http:{},host:[],events:[],clients:[],owners:[],purchases:[],checks:[]};
+const save=()=>writeFileSync(dir+'/preparation.json',JSON.stringify(report,null,2));
+const assert=(condition,label)=>{report.checks.push({label,ok:!!condition});save();if(!condition)throw Error(label);};
+function status(label){report.stage=label;console.log(new Date().toISOString(),label, JSON.stringify(report.completed));save();}
+function cpu(){return os.cpus().reduce((sum,c)=>{sum.idle+=c.times.idle;sum.total+=Object.values(c.times).reduce((a,b)=>a+b,0);return sum;},{idle:0,total:0});}
+let previous=cpu();const sampling=setInterval(()=>{const current=cpu();report.host.push({at:new Date().toISOString(),cpuPct:100*(1-(current.idle-previous.idle)/(current.total-previous.total)),freeBytes:os.freemem(),rss:process.memoryUsage().rss});previous=current;},1000);
+let gateway;
+function account(prefix,i){return {email:'i041-l1-'+prefix+'-'+String(i).padStart(4,'0')+'@example.invalid',password:randomBytes(24).toString('base64url')};}
+async function call(label,path,{method='GET',token,body,key,statuses=[200]}={}){
+ const start=performance.now();
+ const r=await fetch(gateway+'/api/v1'+path,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(10000)});
+ const parsed=await r.json();
+ const row=report.http[label]??={n:0,msTotal:0,maxMs:0,statuses:{}};
+ const elapsed=performance.now()-start;row.n++;row.msTotal+=elapsed;row.maxMs=Math.max(row.maxMs,elapsed);row.statuses[r.status]=(row.statuses[r.status]??0)+1;
+ if(!statuses.includes(r.status)){
+   report.failure={operation:label,path,status:r.status,code:parsed.code??parsed.error?.code??null,elapsedMs:elapsed};save();
+   throw Error(label+' HTTP '+r.status+' '+String(report.failure.code??''));
+ }
+ return parsed;
+}
+async function register(a){return (await call('register','/auth/register',{method:'POST',body:a,statuses:[201]})).id;}
+async function login(a){return (await call('login','/auth/login',{method:'POST',body:a})).token;}
+async function until(label,query,test,timeout=25000){const start=performance.now();do{const value=await query();if(test(value))return value;await sleep(250);}while(performance.now()-start<timeout);report.failure={operation:label,code:'observed timeout',elapsedMs:performance.now()-start};save();throw Error(label+' no alcanzó estado');}
+async function batches(items,unit,width=2){for(let n=0;n<items.length;n+=width){const settled=await Promise.allSettled(items.slice(n,n+width).map(unit));const failed=settled.find(result=>result.status==='rejected');if(failed)throw failed.reason;}}
+const owners=Array.from({length:10},(_,i)=>({i,...account('owner',i)}));
+const clients=Array.from({length:1200},(_,i)=>({i,...account('client',i)}));
+const events=Array.from({length:250},(_,i)=>({i}));
+const arrayLabels=['A','B','C','D','E','F','G','H','I','J'];
+let appStarted=false;
+try{
+ status('arranque L1 separado sin carga');const time=performance.now();core.start();appStarted=true;report.stackMs=performance.now()-time;gateway=core.origin('gateway',3000);
+ status('propietarios reales');const adminToken=await login(core.admin);
+ for(const a of owners){const id=await register({email:a.email,password:a.password});await call('promote','/admin/users/'+id+'/role',{method:'PATCH',token:adminToken,body:{role:'EVENT_OWNER'}});a.id=id;report.owners.push({i:a.i,id});report.completed.owners++;save();}
+ status('registro de 1200 usuarios');
+ await batches(clients,async a=>{a.id=await register({email:a.email,password:a.password});report.clients.push({i:a.i,id:a.id});report.completed.clients++;if(report.completed.clients%25===0)status('registro de 1200 usuarios');});
+ status('250 eventos e inventarios reales');
+ // Use a separate fresh Owner token per cohort; mutations via the public owner APIs.
+ for(const owner of owners){
+  const token=await login({email:owner.email,password:owner.password});
+  const group=events.filter(e=>Math.floor(e.i/25)===owner.i);
+  // Serial publication per owner to keep fixture preparation distinct from load measurement.
+  for(const e of group){
+   const i=e.i;
+   const category=['Teatro','Música','Deporte','Cine'][i%4];
+   const created=await call('event create','/owner/events',{method:'POST',token,body:{title:'L1 evento '+String(i).padStart(3,'0'),description:'Fixture sintética L1 semilla 2026.',category,organizer:'Owner '+owner.i,venue:'Sala '+(i%20),starts_at:'2027-11-01T20:00:00-03:00',display_tz:'America/Argentina/Buenos_Aires',participants:['Elenco sintético '+i]},statuses:[201]});
+   e.id=created.id;report.completed.events++;report.events.push({i,id:e.id,owner:owner.id,category});save();
+   const route='/owner/events/'+e.id+'/inventory';
+   let rev='0';
+   if(i===0){
+    for(let zone=0;zone<7;zone++){
+      const count=zone===6?20:80;
+      const seats=Array.from({length:count},(_,s)=>({seat_code:'S'+String(zone*80+s+1).padStart(3,'0'),enabled:true}));
+      const out=await call('numbered inventory',route,{method:'PUT',token,body:{expected_revision:rev,zones:[{zone_code:'NUM-'+arrayLabels[zone],mode:'NUMBERED',price:'100.00',seats}]}});
+      rev=out.revision;
+    }
+   }else{
+    const capacity=i===1?500:i===2?100:5;
+    await call('general inventory',route,{method:'PUT',token,body:{expected_revision:rev,zones:[{zone_code:'GENERAL',mode:'GENERAL',capacity,price:'100.00'}]}});
+   }
+   const op=randomUUID();
+   await call('publication','/owner/events/'+e.id+'/operations/'+op,{method:'PUT',token,body:{operation:'PUBLISH',expected_revision:'1',payload:{}},statuses:[202]});
+   const availability=await until('publicación '+i,()=>call('availability','/events/'+e.id+'/availability'),a=>a.status==='OPEN');
+   e.zone=availability.zones[0];report.completed.published++;if(report.completed.published%10===0)status('250 eventos e inventarios reales');
+  }
+ }
+ status('activación caliente');
+ const freshAdmin=await login(core.admin);
+ for(const e of events.slice(0,2)){
+  await call('mass activation','/admin/events/'+e.id+'/mass-sale',{method:'PUT',token:freshAdmin,body:{operation_id:randomUUID(),expected_generation:'0',enabled:true,capacity:500},statuses:[202]});
+  await until('modo MASS '+e.i,()=>call('mode status','/admin/events/'+e.id+'/mass-sale',{token:freshAdmin}),s=>s.mode==='MASS');
+ }
+ status('500 compras históricas fuera de calientes y control');
+ for(let i=0;i<500;i++){
+  const user=clients[i],e=events[3+i%247],token=await login({email:user.email,password:user.password});
+  const zone=e.zone;
+  const reservation=await call('reservation','/events/'+e.id+'/reservations',{method:'POST',token,body:{lines:[{zone_id:zone.id,mode:'GENERAL',quantity:1,price:zone.price,price_revision:zone.price_revision}]},statuses:[201]});
+  const purchase=await call('confirmation','/reservations/'+reservation.id+'/confirmation',{method:'POST',token,key:randomUUID(),body:{attemptRef:randomUUID(),contractVersion:1,simulationCase:'APPROVAL_PATH'},statuses:[201]});
+  report.purchases.push({i,id:purchase.id,customer:user.id,event:e.id,reservation:reservation.id});report.completed.purchases++;
+  if(report.completed.purchases%20===0)status('500 compras históricas fuera de calientes y control');
+ }
+ status('conciliación fixture L1 y proyección');
+ const queries=[
+ ['identity_db','clients',"SELECT count(*) FROM app.users WHERE role='CLIENT' AND enabled",'1200'],
+ ['identity_db','owners',"SELECT count(*) FROM app.users WHERE role='EVENT_OWNER' AND enabled",'10'],
+ ['catalog_db','published',"SELECT count(*) FROM app.event WHERE state='PUBLISHED'",'250'],
+ ['ticketing_db','purchases','SELECT count(*) FROM app.purchase','500'],
+ ['ticketing_db','tickets',"SELECT count(*) FROM app.ticket WHERE state='ACTIVE'",'500'],
+ ['ticketing_db','hot_numbered',"SELECT count(*) FROM app.seat WHERE enabled AND event_id='"+events[0].id+"'",'500'],
+ ['ticketing_db','hot_general',"SELECT capacity,reserved_count,sold_count FROM app.zone WHERE event_id='"+events[1].id+"'",'500|0|0'],
+ ['ticketing_db','hot_purchases',"SELECT count(*) FROM app.purchase WHERE event_id IN ('"+events[0].id+"','"+events[1].id+"','"+events[2].id+"')",'0'],
+ ['ticketing_db','reservation_confirmed',"SELECT count(*) FROM app.reservation WHERE state='CONFIRMED'",'500'],
+ ['waiting_room_db','mass_events',"SELECT count(*) FROM app.queue WHERE mode='MASS'",'2']
+ ];
+ report.sql=[];
+ for(const [db,label,sql,expected] of queries){const actual=core.sql(db,sql);report.sql.push({db,label,sql,actual,expected});assert(actual===expected,label+' completo');}
+ await until('proyección activa 250/500',async()=>core.sql('recommendations_db',"SELECT (SELECT count(*) FROM app.projected_catalog WHERE generation=c.active AND state='PUBLISHED'),(SELECT count(*) FROM app.projected_purchase WHERE generation=c.active),c.healthy FROM app.projection_control c"),v=>v==='250|500|t',120000);
+ report.projection=core.sql('recommendations_db',"SELECT (SELECT count(*) FROM app.projected_catalog WHERE generation=c.active AND state='PUBLISHED'),(SELECT count(*) FROM app.projected_purchase WHERE generation=c.active),c.healthy FROM app.projection_control c");
+ report.fixtureManifestHash=createHash('sha256').update(JSON.stringify({owners:report.owners.sort((a,b)=>a.i-b.i),clients:report.clients.sort((a,b)=>a.i-b.i),events:report.events.sort((a,b)=>a.i-b.i),purchases:report.purchases})).digest('hex');
+ report.fixtureComplete=true;status('fixture L1 completa antes de restauración');
+} catch(e){
+ report.error=String(e.message);console.error('Bloqueo de preparación L1:',report.error);process.exitCode=1;
+ // Preserve actual durable counts even after an unexpected response; no repeat of writes.
+ if(appStarted){for(const [db,label,sql] of [['identity_db','users','SELECT role,count(*) FROM app.users GROUP BY role ORDER BY role'],['catalog_db','events','SELECT state,count(*) FROM app.event GROUP BY state ORDER BY state'],['ticketing_db','purchases','SELECT count(*) FROM app.purchase']]){try{(report.partialCounts??=[]).push({db,label,result:core.sql(db,sql)});}catch(e){(report.partialCounts??=[]).push({db,label,error:e.message});}}}
+}finally{
+ clearInterval(sampling);
+ try{if(appStarted)core.compose('stop','--timeout','40','web','gateway','waiting-room','ticketing','catalog','identity','recommendations');core.stop();report.stopped=true;}catch(e){report.stopError=e.message;process.exitCode=1;}
+ report.finishedAt=new Date().toISOString();save();
+}

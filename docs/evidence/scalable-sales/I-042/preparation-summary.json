@@ -1,0 +1,80 @@
+{
+  "startExit": 75,
+  "resumeExit": 0,
+  "stackMs": 83192.7365,
+  "resumeMs": 1322080.0,
+  "prepared": 2978,
+  "verified": 2978,
+  "duplicatePrepared": 0,
+  "statuses": [
+    {
+      "Name": "200",
+      "Count": 266
+    },
+    {
+      "Name": "201",
+      "Count": 2460
+    },
+    {
+      "Name": "202",
+      "Count": 252
+    }
+  ],
+  "controlled": [
+    {
+      "at": "2026-12-19T19:42:56.679Z",
+      "type": "PREPARED",
+      "operation": "a80922d4-d4bf-5d65-862a-ca94763fbc2d",
+      "label": "client:0:register",
+      "attempt": 1,
+      "path": "/auth/register",
+      "method": "POST"
+    },
+    {
+      "at": "2026-12-19T19:42:56.939Z",
+      "type": "RESPONSE",
+      "operation": "a80922d4-d4bf-5d65-862a-ca94763fbc2d",
+      "label": "client:0:register",
+      "attempt": 1,
+      "response": {
+        "status": 201,
+        "code": null,
+        "ms": 259.1281000000017,
+        "ownerAssignedId": "cc78c88e-b2c1-405a-a314-25f5f31b13f6"
+      }
+    },
+    {
+      "at": "2026-12-19T19:42:56.94Z",
+      "type": "CONTROLLED_INTERRUPTION",
+      "operation": "a80922d4-d4bf-5d65-862a-ca94763fbc2d",
+      "label": "client:0:register",
+      "attempt": 1,
+      "reason": "Después de respuesta y antes de verificación"
+    },
+    {
+      "at": "2026-12-19T19:44:08.587Z",
+      "type": "VERIFIED",
+      "operation": "a80922d4-d4bf-5d65-862a-ca94763fbc2d",
+      "label": "client:0:register",
+      "attempt": 1,
+      "verification": "owner-reconciled-on-resume",
+      "status": 201,
+      "result": {
+        "id": "cc78c88e-b2c1-405a-a314-25f5f31b13f6",
+        "role": "CLIENT",
+        "email": "i042-l1-client-0000@example.invalid",
+        "enabled": true,
+        "auth_version": "1"
+      }
+    }
+  ],
+  "fixtureComplete": true,
+  "projection": {
+    "catalog": 250,
+    "healthy": true,
+    "purchases": 500
+  },
+  "minimumHostFreeBytes": 2178670592.0,
+  "maxPreparationHostCpu": 100.0,
+  "maxConsecutiveHostSamplesOver95": 2
+}

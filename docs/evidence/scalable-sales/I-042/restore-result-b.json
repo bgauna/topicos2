@@ -1,0 +1,748 @@
+{
+  "project": "ticketera-i042-l1-a",
+  "startedAt": "2026-12-20T19:17:07.983Z",
+  "fixtureManifestSha256": "a3d2b3865d25d67d35debb4bef57d4515224633c737764f79516dd6e8a530561",
+  "journalSummary": {
+    "operations": 2978,
+    "statuses": {
+      "200": 266,
+      "201": 2460,
+      "202": 252
+    },
+    "reconciled": 1,
+    "uncertainResolved": 0,
+    "controlledInterruption": true,
+    "journalSha256": "dc22a1d761ee16af1a0e5f5fb49ffb1d21dfa7c16b025a5ac033e63645aa14af"
+  },
+  "limits": [
+    {
+      "name": "postgres",
+      "nanoCpus": 1750000000,
+      "bytes": 2147483648,
+      "swapBytes": 2147483648
+    },
+    {
+      "name": "nats",
+      "nanoCpus": 500000000,
+      "bytes": 536870912,
+      "swapBytes": 536870912
+    },
+    {
+      "name": "recommendations-redis",
+      "nanoCpus": 150000000,
+      "bytes": 268435456,
+      "swapBytes": 268435456
+    },
+    {
+      "name": "gateway",
+      "nanoCpus": 500000000,
+      "bytes": 335544320,
+      "swapBytes": 335544320
+    },
+    {
+      "name": "waiting-room",
+      "nanoCpus": 500000000,
+      "bytes": 402653184,
+      "swapBytes": 402653184
+    },
+    {
+      "name": "ticketing",
+      "nanoCpus": 850000000,
+      "bytes": 805306368,
+      "swapBytes": 805306368
+    },
+    {
+      "name": "identity",
+      "nanoCpus": 1000000000,
+      "bytes": 402653184,
+      "swapBytes": 402653184
+    },
+    {
+      "name": "catalog",
+      "nanoCpus": 300000000,
+      "bytes": 335544320,
+      "swapBytes": 335544320
+    },
+    {
+      "name": "recommendations",
+      "nanoCpus": 300000000,
+      "bytes": 402653184,
+      "swapBytes": 402653184
+    },
+    {
+      "name": "web",
+      "nanoCpus": 150000000,
+      "bytes": 201326592,
+      "swapBytes": 201326592
+    }
+  ],
+  "restores": [
+    {
+      "repeat": 1,
+      "volumes": [
+        {
+          "kind": "postgres",
+          "target": "ticketera-i042-l1-a-restore-b-postgres-1",
+          "digest": "fd80eda56bc4600ffe1e201f478073b67e9ab08a5d4ef3c07bc15dfa7c9d047b  -",
+          "equalsSource": true
+        },
+        {
+          "kind": "jetstream",
+          "target": "ticketera-i042-l1-a-restore-b-jetstream-1",
+          "digest": "3371bebb73de71710e9c848a1dcf38a83f9f7ee8ac2a16b48b9dadd99edfd8b4  -",
+          "equalsSource": true
+        }
+      ],
+      "postgres": {
+        "counts": {
+          "users": 1211,
+          "clients": 1200,
+          "owners": 10,
+          "events": 250,
+          "participants": 250,
+          "purchases": 500,
+          "tickets": 500,
+          "hotNumbered": 500,
+          "hotGeneral": 500,
+          "control": 100,
+          "projectedCatalog": 250,
+          "projectedPurchases": 500,
+          "catalogOutbox": 500,
+          "purchaseOutbox": 500,
+          "queueCount": 2
+        },
+        "tables": {
+          "users": {
+            "count": 1211,
+            "sha256": "66c132194002222a22d30695e5b63ec487b49f4024515f719bbc7aa18eb01595",
+            "database": "identity_db"
+          },
+          "events": {
+            "count": 250,
+            "sha256": "2ce0c8a0e4872f135a5515341ac2e81c765e3fabc98a107ff3904e7595784f15",
+            "database": "catalog_db"
+          },
+          "participants": {
+            "count": 250,
+            "sha256": "81347387536714cd07a8772cb1f58dc93a7518b7228e8e99e8a2d99dafd04e88",
+            "database": "catalog_db"
+          },
+          "event_intents": {
+            "count": 250,
+            "sha256": "99688fb61c821d50c569e8e82a84acc2473cafb4b21d18cd368a31cee5f04f75",
+            "database": "catalog_db"
+          },
+          "catalog_outbox": {
+            "count": 500,
+            "sha256": "18e85719be340fa97a4295114e4ec80a21c6b80166c75f94a7ca13e66c676f7b",
+            "database": "catalog_db"
+          },
+          "event_sales": {
+            "count": 250,
+            "sha256": "7d355dccde77d5f9a0a9ea8377de5a9c8f12e6351d751a01ce74887a8753ec65",
+            "database": "ticketing_db"
+          },
+          "zones": {
+            "count": 256,
+            "sha256": "a44eec43231c460d32cedabae8ab3c4b2b39511daf7dd044f619d0eff7584f71",
+            "database": "ticketing_db"
+          },
+          "seats": {
+            "count": 500,
+            "sha256": "304e945302f3ddd2f397b538a8c7ccaa2115f9fa74c129c805b3659bdf751bf9",
+            "database": "ticketing_db"
+          },
+          "reservations": {
+            "count": 500,
+            "sha256": "4d7dfc12693b374d80d260c19daea48a81937f8993fd0b47afe5beb8fba12aad",
+            "database": "ticketing_db"
+          },
+          "reservation_lines": {
+            "count": 500,
+            "sha256": "e5514a5cc2ddaacbb9538d4f54299f1cd123e70ef7c510f10bc7ad02ee2ede2e",
+            "database": "ticketing_db"
+          },
+          "payment_attempts": {
+            "count": 500,
+            "sha256": "2f6a513865aa057671442916610d68159d511b05c3b238b1657a1915091a33f1",
+            "database": "ticketing_db"
+          },
+          "purchases": {
+            "count": 500,
+            "sha256": "6caac1bb63e5aaf73f4dba258c9f3580cee48075ed3bfb58b69770969952bdfe",
+            "database": "ticketing_db"
+          },
+          "purchase_lines": {
+            "count": 500,
+            "sha256": "b80428c7a30a61628049ff48bfc4e23b536bd0308880b0f7030fb60fb201b312",
+            "database": "ticketing_db"
+          },
+          "tickets": {
+            "count": 500,
+            "sha256": "4723bdaddaf813e3f0c9098b8660ef1c68411444dcbf368ae595a0448c5d72e1",
+            "database": "ticketing_db"
+          },
+          "purchase_outbox": {
+            "count": 500,
+            "sha256": "e92599fd4ed23cc33b4189d454a7a56c2a6ec2573809791d78d933d2b4b55830",
+            "database": "ticketing_db"
+          },
+          "mass_mode": {
+            "count": 2,
+            "sha256": "ab92776776b2f57116c390ceb835552fd1091aedce17018299b27ae1856c45e7",
+            "database": "ticketing_db"
+          },
+          "occupancies": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "database": "ticketing_db"
+          },
+          "queues": {
+            "count": 2,
+            "sha256": "b73adf654226d02feafd0fcc7099c626fc3f8a7f6d8d42dcb10deefde9266605",
+            "database": "waiting_room_db"
+          },
+          "entries": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "database": "waiting_room_db"
+          },
+          "mode_operations": {
+            "count": 2,
+            "sha256": "b2f601e43f4e896ed5a0d4aec6fafaa178de6964af8b7b4747f57c4d630ec478",
+            "database": "waiting_room_db"
+          },
+          "projected_catalog": {
+            "count": 250,
+            "sha256": "146e320c0468ee730ee4062ee9f3735fae33f7d23c86415b71ff27fa06285603",
+            "database": "recommendations_db"
+          },
+          "projected_purchases": {
+            "count": 500,
+            "sha256": "8ba65cbd295fad609bca85c19e5396a18fd5c26fb0403ce3054f699597f3f289",
+            "database": "recommendations_db"
+          },
+          "projection_control": {
+            "count": 1,
+            "sha256": "d05c00a1d68dee740f3de1a3b71beddbcd0cc27f49928ad637424fae1d70ab2c",
+            "database": "recommendations_db"
+          }
+        },
+        "equalsSource": true
+      },
+      "jetstream": {
+        "state": {
+          "health": "ok",
+          "streams": [
+            {
+              "name": "CORE_EVENTS",
+              "messages": 1000,
+              "firstSeq": 1,
+              "lastSeq": 1000,
+              "consumers": [
+                {
+                  "name": "CORE_INTEGRATION",
+                  "delivered": 0,
+                  "ackFloor": 0,
+                  "pending": 1000,
+                  "ackPending": 0
+                },
+                {
+                  "name": "RECOMMENDATIONS",
+                  "delivered": 1000,
+                  "ackFloor": 1000,
+                  "pending": 0,
+                  "ackPending": 0
+                }
+              ]
+            },
+            {
+              "name": "MASS_SALE_WORK",
+              "messages": 0,
+              "firstSeq": 0,
+              "lastSeq": 0,
+              "consumers": [
+                {
+                  "name": "MASS_SALE_WORKERS",
+                  "delivered": 0,
+                  "ackFloor": 0,
+                  "pending": 0,
+                  "ackPending": 0
+                }
+              ]
+            },
+            {
+              "name": "REFUND_EVENTS",
+              "messages": 0,
+              "firstSeq": 0,
+              "lastSeq": 0,
+              "consumers": []
+            }
+          ]
+        },
+        "equalsSource": true
+      },
+      "redis": {
+        "ping": "PONG",
+        "policy": "contenedor nuevo sin volumen, persistencia desactivada por configuración aprobada"
+      }
+    },
+    {
+      "repeat": 2,
+      "volumes": [
+        {
+          "kind": "postgres",
+          "target": "ticketera-i042-l1-a-restore-b-postgres-2",
+          "digest": "fd80eda56bc4600ffe1e201f478073b67e9ab08a5d4ef3c07bc15dfa7c9d047b  -",
+          "equalsSource": true
+        },
+        {
+          "kind": "jetstream",
+          "target": "ticketera-i042-l1-a-restore-b-jetstream-2",
+          "digest": "3371bebb73de71710e9c848a1dcf38a83f9f7ee8ac2a16b48b9dadd99edfd8b4  -",
+          "equalsSource": true
+        }
+      ],
+      "postgres": {
+        "counts": {
+          "users": 1211,
+          "clients": 1200,
+          "owners": 10,
+          "events": 250,
+          "participants": 250,
+          "purchases": 500,
+          "tickets": 500,
+          "hotNumbered": 500,
+          "hotGeneral": 500,
+          "control": 100,
+          "projectedCatalog": 250,
+          "projectedPurchases": 500,
+          "catalogOutbox": 500,
+          "purchaseOutbox": 500,
+          "queueCount": 2
+        },
+        "tables": {
+          "users": {
+            "count": 1211,
+            "sha256": "66c132194002222a22d30695e5b63ec487b49f4024515f719bbc7aa18eb01595",
+            "database": "identity_db"
+          },
+          "events": {
+            "count": 250,
+            "sha256": "2ce0c8a0e4872f135a5515341ac2e81c765e3fabc98a107ff3904e7595784f15",
+            "database": "catalog_db"
+          },
+          "participants": {
+            "count": 250,
+            "sha256": "81347387536714cd07a8772cb1f58dc93a7518b7228e8e99e8a2d99dafd04e88",
+            "database": "catalog_db"
+          },
+          "event_intents": {
+            "count": 250,
+            "sha256": "99688fb61c821d50c569e8e82a84acc2473cafb4b21d18cd368a31cee5f04f75",
+            "database": "catalog_db"
+          },
+          "catalog_outbox": {
+            "count": 500,
+            "sha256": "18e85719be340fa97a4295114e4ec80a21c6b80166c75f94a7ca13e66c676f7b",
+            "database": "catalog_db"
+          },
+          "event_sales": {
+            "count": 250,
+            "sha256": "7d355dccde77d5f9a0a9ea8377de5a9c8f12e6351d751a01ce74887a8753ec65",
+            "database": "ticketing_db"
+          },
+          "zones": {
+            "count": 256,
+            "sha256": "a44eec43231c460d32cedabae8ab3c4b2b39511daf7dd044f619d0eff7584f71",
+            "database": "ticketing_db"
+          },
+          "seats": {
+            "count": 500,
+            "sha256": "304e945302f3ddd2f397b538a8c7ccaa2115f9fa74c129c805b3659bdf751bf9",
+            "database": "ticketing_db"
+          },
+          "reservations": {
+            "count": 500,
+            "sha256": "4d7dfc12693b374d80d260c19daea48a81937f8993fd0b47afe5beb8fba12aad",
+            "database": "ticketing_db"
+          },
+          "reservation_lines": {
+            "count": 500,
+            "sha256": "e5514a5cc2ddaacbb9538d4f54299f1cd123e70ef7c510f10bc7ad02ee2ede2e",
+            "database": "ticketing_db"
+          },
+          "payment_attempts": {
+            "count": 500,
+            "sha256": "2f6a513865aa057671442916610d68159d511b05c3b238b1657a1915091a33f1",
+            "database": "ticketing_db"
+          },
+          "purchases": {
+            "count": 500,
+            "sha256": "6caac1bb63e5aaf73f4dba258c9f3580cee48075ed3bfb58b69770969952bdfe",
+            "database": "ticketing_db"
+          },
+          "purchase_lines": {
+            "count": 500,
+            "sha256": "b80428c7a30a61628049ff48bfc4e23b536bd0308880b0f7030fb60fb201b312",
+            "database": "ticketing_db"
+          },
+          "tickets": {
+            "count": 500,
+            "sha256": "4723bdaddaf813e3f0c9098b8660ef1c68411444dcbf368ae595a0448c5d72e1",
+            "database": "ticketing_db"
+          },
+          "purchase_outbox": {
+            "count": 500,
+            "sha256": "e92599fd4ed23cc33b4189d454a7a56c2a6ec2573809791d78d933d2b4b55830",
+            "database": "ticketing_db"
+          },
+          "mass_mode": {
+            "count": 2,
+            "sha256": "ab92776776b2f57116c390ceb835552fd1091aedce17018299b27ae1856c45e7",
+            "database": "ticketing_db"
+          },
+          "occupancies": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "database": "ticketing_db"
+          },
+          "queues": {
+            "count": 2,
+            "sha256": "b73adf654226d02feafd0fcc7099c626fc3f8a7f6d8d42dcb10deefde9266605",
+            "database": "waiting_room_db"
+          },
+          "entries": {
+            "count": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "database": "waiting_room_db"
+          },
+          "mode_operations": {
+            "count": 2,
+            "sha256": "b2f601e43f4e896ed5a0d4aec6fafaa178de6964af8b7b4747f57c4d630ec478",
+            "database": "waiting_room_db"
+          },
+          "projected_catalog": {
+            "count": 250,
+            "sha256": "146e320c0468ee730ee4062ee9f3735fae33f7d23c86415b71ff27fa06285603",
+            "database": "recommendations_db"
+          },
+          "projected_purchases": {
+            "count": 500,
+            "sha256": "8ba65cbd295fad609bca85c19e5396a18fd5c26fb0403ce3054f699597f3f289",
+            "database": "recommendations_db"
+          },
+          "projection_control": {
+            "count": 1,
+            "sha256": "d05c00a1d68dee740f3de1a3b71beddbcd0cc27f49928ad637424fae1d70ab2c",
+            "database": "recommendations_db"
+          }
+        },
+        "equalsSource": true
+      },
+      "jetstream": {
+        "state": {
+          "health": "ok",
+          "streams": [
+            {
+              "name": "CORE_EVENTS",
+              "messages": 1000,
+              "firstSeq": 1,
+              "lastSeq": 1000,
+              "consumers": [
+                {
+                  "name": "CORE_INTEGRATION",
+                  "delivered": 0,
+                  "ackFloor": 0,
+                  "pending": 1000,
+                  "ackPending": 0
+                },
+                {
+                  "name": "RECOMMENDATIONS",
+                  "delivered": 1000,
+                  "ackFloor": 1000,
+                  "pending": 0,
+                  "ackPending": 0
+                }
+              ]
+            },
+            {
+              "name": "MASS_SALE_WORK",
+              "messages": 0,
+              "firstSeq": 0,
+              "lastSeq": 0,
+              "consumers": [
+                {
+                  "name": "MASS_SALE_WORKERS",
+                  "delivered": 0,
+                  "ackFloor": 0,
+                  "pending": 0,
+                  "ackPending": 0
+                }
+              ]
+            },
+            {
+              "name": "REFUND_EVENTS",
+              "messages": 0,
+              "firstSeq": 0,
+              "lastSeq": 0,
+              "consumers": []
+            }
+          ]
+        },
+        "equalsSource": true
+      },
+      "redis": {
+        "ping": "PONG",
+        "policy": "contenedor nuevo sin volumen, persistencia desactivada por configuración aprobada"
+      }
+    }
+  ],
+  "archives": [
+    {
+      "kind": "postgres",
+      "sourceVolume": "ticketera-i042-l1-a_postgres-data",
+      "archive": "postgres.tar.gz",
+      "bytes": 20451073,
+      "sha256": "1888a92342ebe6c2ed5978abcb3aa86e4eefb3ae0074aaf6abf2a54803b3846a",
+      "fileDigest": "fd80eda56bc4600ffe1e201f478073b67e9ab08a5d4ef3c07bc15dfa7c9d047b  -"
+    },
+    {
+      "kind": "jetstream",
+      "sourceVolume": "ticketera-i042-l1-a_jetstream-data",
+      "archive": "jetstream.tar.gz",
+      "bytes": 175648,
+      "sha256": "6f2060954495fc6b1a2228fc9ee9d5c974a517aec66aa7dcc9eeb19cf97cfd10",
+      "fileDigest": "3371bebb73de71710e9c848a1dcf38a83f9f7ee8ac2a16b48b9dadd99edfd8b4  -"
+    }
+  ],
+  "quiescentRecovery": true,
+  "redisSource": {
+    "ping": "PONG",
+    "policy": "cold Redis, save disabled and appendonly no; no data volume"
+  },
+  "applicationStops": [
+    {
+      "name": "web",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "gateway",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "waiting-room",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "ticketing",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "catalog",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "identity",
+      "state": 137,
+      "oom": false
+    },
+    {
+      "name": "recommendations",
+      "state": 137,
+      "oom": false
+    }
+  ],
+  "source": {
+    "counts": {
+      "users": 1211,
+      "clients": 1200,
+      "owners": 10,
+      "events": 250,
+      "participants": 250,
+      "purchases": 500,
+      "tickets": 500,
+      "hotNumbered": 500,
+      "hotGeneral": 500,
+      "control": 100,
+      "projectedCatalog": 250,
+      "projectedPurchases": 500,
+      "catalogOutbox": 500,
+      "purchaseOutbox": 500,
+      "queueCount": 2
+    },
+    "tables": {
+      "users": {
+        "count": 1211,
+        "sha256": "66c132194002222a22d30695e5b63ec487b49f4024515f719bbc7aa18eb01595",
+        "database": "identity_db"
+      },
+      "events": {
+        "count": 250,
+        "sha256": "2ce0c8a0e4872f135a5515341ac2e81c765e3fabc98a107ff3904e7595784f15",
+        "database": "catalog_db"
+      },
+      "participants": {
+        "count": 250,
+        "sha256": "81347387536714cd07a8772cb1f58dc93a7518b7228e8e99e8a2d99dafd04e88",
+        "database": "catalog_db"
+      },
+      "event_intents": {
+        "count": 250,
+        "sha256": "99688fb61c821d50c569e8e82a84acc2473cafb4b21d18cd368a31cee5f04f75",
+        "database": "catalog_db"
+      },
+      "catalog_outbox": {
+        "count": 500,
+        "sha256": "18e85719be340fa97a4295114e4ec80a21c6b80166c75f94a7ca13e66c676f7b",
+        "database": "catalog_db"
+      },
+      "event_sales": {
+        "count": 250,
+        "sha256": "7d355dccde77d5f9a0a9ea8377de5a9c8f12e6351d751a01ce74887a8753ec65",
+        "database": "ticketing_db"
+      },
+      "zones": {
+        "count": 256,
+        "sha256": "a44eec43231c460d32cedabae8ab3c4b2b39511daf7dd044f619d0eff7584f71",
+        "database": "ticketing_db"
+      },
+      "seats": {
+        "count": 500,
+        "sha256": "304e945302f3ddd2f397b538a8c7ccaa2115f9fa74c129c805b3659bdf751bf9",
+        "database": "ticketing_db"
+      },
+      "reservations": {
+        "count": 500,
+        "sha256": "4d7dfc12693b374d80d260c19daea48a81937f8993fd0b47afe5beb8fba12aad",
+        "database": "ticketing_db"
+      },
+      "reservation_lines": {
+        "count": 500,
+        "sha256": "e5514a5cc2ddaacbb9538d4f54299f1cd123e70ef7c510f10bc7ad02ee2ede2e",
+        "database": "ticketing_db"
+      },
+      "payment_attempts": {
+        "count": 500,
+        "sha256": "2f6a513865aa057671442916610d68159d511b05c3b238b1657a1915091a33f1",
+        "database": "ticketing_db"
+      },
+      "purchases": {
+        "count": 500,
+        "sha256": "6caac1bb63e5aaf73f4dba258c9f3580cee48075ed3bfb58b69770969952bdfe",
+        "database": "ticketing_db"
+      },
+      "purchase_lines": {
+        "count": 500,
+        "sha256": "b80428c7a30a61628049ff48bfc4e23b536bd0308880b0f7030fb60fb201b312",
+        "database": "ticketing_db"
+      },
+      "tickets": {
+        "count": 500,
+        "sha256": "4723bdaddaf813e3f0c9098b8660ef1c68411444dcbf368ae595a0448c5d72e1",
+        "database": "ticketing_db"
+      },
+      "purchase_outbox": {
+        "count": 500,
+        "sha256": "e92599fd4ed23cc33b4189d454a7a56c2a6ec2573809791d78d933d2b4b55830",
+        "database": "ticketing_db"
+      },
+      "mass_mode": {
+        "count": 2,
+        "sha256": "ab92776776b2f57116c390ceb835552fd1091aedce17018299b27ae1856c45e7",
+        "database": "ticketing_db"
+      },
+      "occupancies": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "database": "ticketing_db"
+      },
+      "queues": {
+        "count": 2,
+        "sha256": "b73adf654226d02feafd0fcc7099c626fc3f8a7f6d8d42dcb10deefde9266605",
+        "database": "waiting_room_db"
+      },
+      "entries": {
+        "count": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "database": "waiting_room_db"
+      },
+      "mode_operations": {
+        "count": 2,
+        "sha256": "b2f601e43f4e896ed5a0d4aec6fafaa178de6964af8b7b4747f57c4d630ec478",
+        "database": "waiting_room_db"
+      },
+      "projected_catalog": {
+        "count": 250,
+        "sha256": "146e320c0468ee730ee4062ee9f3735fae33f7d23c86415b71ff27fa06285603",
+        "database": "recommendations_db"
+      },
+      "projected_purchases": {
+        "count": 500,
+        "sha256": "8ba65cbd295fad609bca85c19e5396a18fd5c26fb0403ce3054f699597f3f289",
+        "database": "recommendations_db"
+      },
+      "projection_control": {
+        "count": 1,
+        "sha256": "d05c00a1d68dee740f3de1a3b71beddbcd0cc27f49928ad637424fae1d70ab2c",
+        "database": "recommendations_db"
+      }
+    },
+    "jetstream": {
+      "health": "ok",
+      "streams": [
+        {
+          "name": "CORE_EVENTS",
+          "messages": 1000,
+          "firstSeq": 1,
+          "lastSeq": 1000,
+          "consumers": [
+            {
+              "name": "CORE_INTEGRATION",
+              "delivered": 0,
+              "ackFloor": 0,
+              "pending": 1000,
+              "ackPending": 0
+            },
+            {
+              "name": "RECOMMENDATIONS",
+              "delivered": 1000,
+              "ackFloor": 1000,
+              "pending": 0,
+              "ackPending": 0
+            }
+          ]
+        },
+        {
+          "name": "MASS_SALE_WORK",
+          "messages": 0,
+          "firstSeq": 0,
+          "lastSeq": 0,
+          "consumers": [
+            {
+              "name": "MASS_SALE_WORKERS",
+              "delivered": 0,
+              "ackFloor": 0,
+              "pending": 0,
+              "ackPending": 0
+            }
+          ]
+        },
+        {
+          "name": "REFUND_EVENTS",
+          "messages": 0,
+          "firstSeq": 0,
+          "lastSeq": 0,
+          "consumers": []
+        }
+      ]
+    }
+  },
+  "twoRestoresVerified": true,
+  "finishedAt": "2026-12-20T19:17:53.892Z"
+}
